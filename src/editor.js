@@ -55,6 +55,10 @@ export function sanitizeEdit(site, data) {
       accentColor: HEX.test(c.accentColor) ? c.accentColor : site.content.accentColor,
       theme: DESIGNS.some((d) => d.id === theme) ? theme : site.content.theme || 1,
       sections: sectionOrder({ sections: Array.isArray(c.sections) ? c.sections : [] }),
+      titles: Object.fromEntries(SECTION_KEYS.map((k) => [k, str(c.titles?.[k], 60)]).filter(([, v]) => v)),
+      sectionPhotos: Object.fromEntries(SECTION_KEYS.filter((k) => k !== 'gallery').map((k) => [k,
+        [...new Set((Array.isArray(c.sectionPhotos?.[k]) ? c.sectionPhotos[k] : []).map(String))]
+          .filter((p) => /^[\w.-]+$/.test(p) && fs.existsSync(path.join(imgDir, p))).slice(0, 6)]).filter(([, v]) => v.length)),
       services: (Array.isArray(c.services) ? c.services : []).slice(0, 12)
         .map((s) => ({ title: str(s?.title, 80), text: str(s?.text, 400) })).filter((s) => s.title || s.text),
     },
@@ -65,7 +69,7 @@ export function sanitizeEdit(site, data) {
 export function editorPage(site, token, { enhance = false, studio = false } = {}) {
   const data = {
     business: site.business,
-    content: { ...site.content, theme: site.content.theme || 1, sections: sectionOrder(site.content) },
+    content: { ...site.content, theme: site.content.theme || 1, sections: sectionOrder(site.content), titles: site.content.titles || {}, sectionPhotos: site.content.sectionPhotos || {} },
     photos: site.photos,
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
@@ -137,7 +141,7 @@ export function editorPage(site, token, { enhance = false, studio = false } = {}
   <div class="photos" id="photos"></div>
   <p><label class="add" style="display:inline-block;background:#1f6feb;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer">📷 הוסף תמונה<input type="file" accept="image/*" multiple id="upload" hidden></label></p>
 
-  <h2>סדר החלקים באתר</h2>
+  <h2>חלקי האתר: כותרות, תמונות וסדר</h2>
   <div id="sections"></div>
 </div>
 <div class="preview"><iframe id="frame" title="תצוגה מקדימה"></iframe></div>
@@ -209,23 +213,45 @@ async function enhance(i, style, btn) {
 }
 $('#upload').onchange = async (e) => {
   for (const f of e.target.files) {
-    status('מעלה תמונה...');
-    const image = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
-    const res = await fetch(\`/edit/\${SLUG}/photo\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, image }) });
-    if (!res.ok) { status('העלאת התמונה נכשלה'); continue; }
-    data.photos.push((await res.json()).name);
+    const name = await uploadPhoto(f);
+    if (name) data.photos.push(name);
   }
   e.target.value = ''; renderPhotos(); changed(); status('');
 };
 
 function renderSections() {
-  $('#sections').innerHTML = data.content.sections.map((k, i) => \`<div class="list-item row" style="justify-content:space-between"><span>\${NAMES[k]}</span>
-    <span class="tools"><button type="button" data-a="up" data-i="\${i}">⬆️</button><button type="button" data-a="down" data-i="\${i}">⬇️</button></span></div>\`).join('');
+  $('#sections').innerHTML = data.content.sections.map((k, i) => \`<div class="list-item">
+    <div class="row" style="justify-content:space-between"><small style="color:#888">\${NAMES[k]}</small>
+      <span class="tools"><button type="button" data-a="up" data-i="\${i}">⬆️</button><button type="button" data-a="down" data-i="\${i}">⬇️</button></span></div>
+    <label>כותרת החלק</label><input type="text" data-title="\${k}" value="\${escH(data.content.titles[k] || NAMES[k])}">
+    \${k === 'gallery' ? '<p style="margin:6px 0 0;color:#888;font-size:.8rem">את תמונות הגלריה מוסיפים ומסדרים בחלק "תמונות" למעלה.</p>' : \`
+    <div class="photos" style="margin-top:8px">\${(data.content.sectionPhotos[k] || []).map((p, j) => \`<div class="photo"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="">
+      <div class="tools"><button type="button" data-a="sdel" data-k="\${k}" data-j="\${j}">🗑️</button></div></div>\`).join('')}</div>
+    <label class="add" style="display:inline-block;background:#1f6feb;color:#fff;padding:6px 10px;border-radius:8px;cursor:pointer;margin-top:8px">📷 הוסף תמונה לחלק הזה<input type="file" accept="image/*" multiple hidden data-upload="\${k}"></label>\`}
+  </div>\`).join('');
 }
+$('#sections').addEventListener('input', (e) => { const k = e.target.dataset.title; if (!k) return; data.content.titles[k] = e.target.value; changed(); });
 $('#sections').addEventListener('click', (e) => {
-  const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
+  const a = e.target.dataset.a; if (!a) return;
+  if (a === 'sdel') { const k = e.target.dataset.k; data.content.sectionPhotos[k].splice(Number(e.target.dataset.j), 1); renderSections(); changed(); return; }
+  const i = Number(e.target.dataset.i);
   move(data.content.sections, i, a === 'up' ? -1 : 1); renderSections(); changed();
 });
+$('#sections').addEventListener('change', async (e) => {
+  const k = e.target.dataset.upload; if (!k) return;
+  for (const f of e.target.files) {
+    const name = await uploadPhoto(f);
+    if (name) (data.content.sectionPhotos[k] ||= []).push(name);
+  }
+  renderSections(); changed(); status('');
+});
+async function uploadPhoto(f) {
+  status('מעלה תמונה...');
+  const image = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+  const res = await fetch(\`/edit/\${SLUG}/photo\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, image }) });
+  if (!res.ok) { status('העלאת התמונה נכשלה'); return null; }
+  return (await res.json()).name;
+}
 
 const status = (t) => { $('#status').textContent = t; };
 let timer;

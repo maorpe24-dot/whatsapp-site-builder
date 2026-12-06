@@ -309,6 +309,8 @@ test('online editor: private link, live preview, upload, approve to publish', as
     const { name } = await r.json();
     assert.ok(fs.existsSync(path.join(tmp, 'sites', 'pitza-msha', 'img', name)));
     data.photos.push(name);
+    data.content.titles = { about: 'הסיפור שלנו' };
+    data.content.sectionPhotos = { about: [name], contact: ['../bad.jpg'] };
     r = await post('save', { t, data });
     assert.equal(r.status, 200);
     site = db.getSiteBySlug('pitza-msha');
@@ -318,7 +320,11 @@ test('online editor: private link, live preview, upload, approve to publish', as
     assert.match(site.content.primaryColor, /^#[0-9a-fA-F]{6}$/);
     assert.ok(!site.photos.includes('../../etc/passwd'));
     assert.equal(site.photos.at(-1), name);
-    assert.match(fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8'), /פיצה משה החדשה/);
+    const published = fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8');
+    assert.match(published, /פיצה משה החדשה/);
+    assert.match(published, /<h2>הסיפור שלנו<\/h2>/);
+    assert.match(published, new RegExp(`class="sec-photos"><img src="img/${name}"`));
+    assert.deepEqual(site.content.sectionPhotos, { about: [name] });
     assert.ok(io.sent.some((m) => /פורסמו/.test(m.text)));
   } finally { server.closeAllConnections(); server.close(); }
 });

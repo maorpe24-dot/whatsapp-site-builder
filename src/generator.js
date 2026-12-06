@@ -140,25 +140,30 @@ export function renderSite({ business, content, photos }, { theme = content.them
   const mapUrl = business.area ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${business.name} ${business.area}`)}` : null;
   const social = socialLinks(business);
 
+  const title = (k) => (c.titles?.[k] || '').trim() || SECTION_NAMES[k];
+  const secPhotos = (k) => {
+    const list = (c.sectionPhotos?.[k] || []).filter(Boolean);
+    return list.length ? `\n  <div class="sec-photos">${list.map((p) => `<img src="img/${esc(p)}" alt="${esc(business.name)}" loading="lazy">`).join('')}</div>` : '';
+  };
   const SECTIONS = {
     about: () => `<section><div class="wrap">
-  <h2>מי אנחנו</h2>
+  <h2>${esc(title('about'))}</h2>${secPhotos('about')}
   <p>${esc(c.about)}</p>
 </div></section>`,
     services: () => (c.services?.length ? `<section><div class="wrap">
-  <h2>מה אנחנו מציעים</h2>
+  <h2>${esc(title('services'))}</h2>${secPhotos('services')}
   <div class="services">
     ${c.services.map((s) => `<div class="card"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('\n    ')}
   </div>
 </div></section>` : ''),
     gallery: () => (gallery.length ? `<section><div class="wrap">
-  <h2>גלריה</h2>
+  <h2>${esc(title('gallery'))}</h2>${secPhotos('gallery')}
   <div class="gallery">
     ${gallery.map((p) => `<img src="img/${esc(p)}" alt="${esc(business.name)}" loading="lazy">`).join('\n    ')}
   </div>
 </div></section>` : ''),
     contact: () => `<section><div class="wrap">
-  <h2>יצירת קשר</h2>
+  <h2>${esc(title('contact'))}</h2>${secPhotos('contact')}
   <div class="info">
     <div class="card"><h3>טלפון</h3><p><a href="tel:+${esc(phone)}">${esc(business.phone)}</a></p></div>
     ${business.area ? `<div class="card"><h3>איפה אנחנו</h3><p>${mapUrl ? `<a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(business.area)}</a>` : esc(business.area)}</p></div>` : ''}
@@ -209,6 +214,8 @@ ${hero ? `<meta property="og:image" content="${esc(hero)}">` : ''}
     display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   .float-wa svg { width: 32px; height: 32px; fill: #fff; }
   section.alt { background: #fff; }
+  .sec-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 0 0 18px; }
+  .sec-photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; }
   .social a { display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; color: var(--p); text-decoration: none; font-weight: 700; }
   .social svg { width: 26px; height: 26px; fill: currentColor; }
   .credit { margin-top: 6px; font-size: .8rem; opacity: .75; }
