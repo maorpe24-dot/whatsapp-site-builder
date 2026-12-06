@@ -123,3 +123,6 @@ export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE 
 export function setSetting(key, value) {
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
 }
+export const settingsWithPrefix = (prefix) => Object.fromEntries(
+  db.prepare("SELECT key, value FROM settings WHERE key LIKE ? || '%'").all(prefix).map((r) => [r.key.slice(prefix.length), r.value]),
+);

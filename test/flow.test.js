@@ -18,6 +18,7 @@ const { handleIncoming, onApproved, localPhone } = await import('../src/bot.js')
 const { slugify, normalizeDomain } = await import('../src/slug.js');
 const { parseWebhook } = await import('../src/whatsapp.js');
 const { createApp } = await import('../src/server.js');
+const { config } = await import('../src/config.js');
 
 before(() => db.openDb(':memory:'));
 
@@ -113,12 +114,12 @@ test('http: host routing, caddy ask, admin auth, webhook verify', async () => {
     // requested (unpaid) custom domain must not get a certificate yet
     const site = db.getSiteBySlug('pitza-msha');
     r = await fetch(`${base}/caddy/ask?domain=${site.domain}`); assert.equal(r.status, 404);
-    r = await fetch(`${base}/admin`); assert.equal(r.status, 401);
+    r = await fetch(`${base}/admin`, { redirect: 'manual' }); assert.equal(r.headers.get('location'), '/login?next=%2Fadmin');
     r = await fetch(`${base}/admin`, { headers: { authorization: 'Basic ' + Buffer.from('admin:pw').toString('base64') } });
     assert.equal(r.status, 200);
     assert.match(await r.text(), /פיצה משה/);
     r = await fetch(`${base}/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=x`); assert.equal(r.status, 403);
-  } finally { server.close(); }
+  } finally { server.closeAllConnections(); server.close(); }
 });
 
 test('first-run setup sets a hashed admin password', async () => {
@@ -136,12 +137,12 @@ test('first-run setup sets a hashed admin password', async () => {
     assert.equal(r.status, 302);
     r = await fetch(`${base}/admin`, { headers: { authorization: 'Basic ' + Buffer.from('admin:correct horse battery').toString('base64') } });
     assert.equal(r.status, 200);
-    r = await fetch(`${base}/admin`, { headers: { authorization: 'Basic ' + Buffer.from('admin:wrong').toString('base64') } });
-    assert.equal(r.status, 401);
+    r = await fetch(`${base}/admin`, { redirect: 'manual', headers: { authorization: 'Basic ' + Buffer.from('admin:wrong').toString('base64') } });
+    assert.equal(r.status, 302);
     // setup can't be used again once a password exists
     r = await fetch(`${base}/setup`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: 'attacker-password', password2: 'attacker-password' }) });
     assert.equal(r.headers.get('location'), '/admin');
-  } finally { server.close(); config.admin.password = saved; }
+  } finally { server.closeAllConnections(); server.close(); config.admin.password = saved; }
 });
 
 test('helpers', () => {
@@ -156,4 +157,42 @@ test('helpers', () => {
     { id: 'c', from: '9725', type: 'interactive', interactive: { button_reply: { id: 'build', title: 'בנה' } } },
   ] } }] }] });
   assert.deepEqual(msgs.map((m) => [m.type, m.text || m.mediaId || '', m.buttonId || '']), [['text', 'hi', ''], ['image', 'img1', ''], ['button', 'בנה', 'build']]);
+});
+
+test('login page sets a session cookie; settings page saves keys', async () => {
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const savedToken = config.whatsapp.token, savedAdmin = config.admin.whatsapp;
+  try {
+    let r = await fetch(`${base}/login`, { method: 'POST', body: new URLSearchParams({ password: 'nope' }) });
+    assert.equal(r.status, 401);
+    r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: config.admin.password || 'pw', next: '//evil.com' }) });
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.get('location'), '/admin');
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    assert.match(r.headers.get('set-cookie'), /HttpOnly/);
+    r = await fetch(`${base}/admin`, { headers: { cookie } });
+    assert.equal(r.status, 200);
+    // forged cookie is rejected
+    r = await fetch(`${base}/admin`, { redirect: 'manual', headers: { cookie: `sb_admin=${Date.now() + 1e9}.abcd` } });
+    assert.equal(r.status, 302);
+    // POST without session -> 401
+    r = await fetch(`${base}/admin/settings`, { method: 'POST', body: new URLSearchParams({ 'whatsapp.token': 'x' }) });
+    assert.equal(r.status, 401);
+    r = await fetch(`${base}/admin/settings`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ 'whatsapp.token': 'tok-123', 'whatsapp.phoneNumberId': '555', 'admin.whatsapp': '050-1234567' }) });
+    assert.equal(r.status, 302);
+    assert.equal(config.whatsapp.token, 'tok-123');
+    assert.equal(config.admin.whatsapp, '972501234567');
+    r = await fetch(`${base}/admin/settings`, { headers: { cookie } });
+    const html = await r.text();
+    assert.doesNotMatch(html, /tok-123/); // secrets are never shown back
+    assert.match(html, /value="555"/);
+    // empty secret field keeps the old value; "clear" removes it
+    await fetch(`${base}/admin/settings`, { method: 'POST', headers: { cookie }, body: new URLSearchParams({ 'whatsapp.token': '', 'whatsapp.phoneNumberId': '555' }) });
+    assert.equal(config.whatsapp.token, 'tok-123');
+    await fetch(`${base}/admin/settings`, { method: 'POST', headers: { cookie }, body: new URLSearchParams({ 'clear:whatsapp.token': 'on', 'whatsapp.phoneNumberId': '' }) });
+    assert.equal(config.whatsapp.token, savedToken);
+    assert.equal(config.admin.whatsapp, savedAdmin);
+  } finally { server.closeAllConnections(); server.close(); }
 });

@@ -2,16 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
-import { config, sitesDir, siteUrl } from './config.js';
+import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook } from './whatsapp.js';
 import { registerDomain, checkDomains } from './domains.js';
-import { adminPage, simulatorPage, setupPage } from './pages.js';
+import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
   const app = express();
   app.set('trust proxy', true);
+  applySettings(db.settingsWithPrefix('cfg:'));
 
   // ---------- serve customer sites by Host header ----------
   app.use((req, res, next) => {
@@ -70,6 +71,26 @@ export function createApp({ io = whatsappIO } = {}) {
     return safeEq(crypto.scryptSync(pass, salt, 32).toString('hex'), hash);
   };
 
+  // Admin session: a signed cookie, so login works in any browser (no Basic-auth popup needed).
+  const COOKIE = 'sb_admin';
+  const SESSION_DAYS = 30;
+  const sessionSecret = () => {
+    let secret = db.getSetting('session_secret');
+    if (!secret) { secret = crypto.randomBytes(32).toString('hex'); db.setSetting('session_secret', secret); }
+    // Changing the password invalidates old sessions.
+    return secret + (db.getSetting('admin_password_hash') || config.admin.password);
+  };
+  const sign = (v) => crypto.createHmac('sha256', sessionSecret()).update(v).digest('hex');
+  const makeSession = () => { const exp = String(Date.now() + SESSION_DAYS * 864e5); return `${exp}.${sign(exp)}`; };
+  const validSession = (req) => {
+    const raw = (req.get('cookie') || '').split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+    if (!raw) return false;
+    const [exp, mac] = raw.split('.');
+    return !!mac && Number(exp) > Date.now() && safeEq(mac, sign(exp));
+  };
+  const setSession = (req, res) => res.set('Set-Cookie',
+    `${COOKIE}=${makeSession()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${req.secure ? '; Secure' : ''}`);
+
   app.get('/setup', (req, res) => {
     if (hasAdminPassword()) return res.redirect('/admin');
     res.send(setupPage());
@@ -80,16 +101,60 @@ export function createApp({ io = whatsappIO } = {}) {
     if (pass.length < 10 || pass !== req.body.password2) return res.send(setupPage('הסיסמה צריכה להיות לפחות 10 תווים, ושתי הסיסמאות צריכות להיות זהות.'));
     const salt = crypto.randomBytes(16).toString('hex');
     db.setSetting('admin_password_hash', `${salt}:${crypto.scryptSync(pass, salt, 32).toString('hex')}`);
+    setSession(req, res);
     res.redirect('/admin');
+  });
+
+  const failedLogins = new Map(); // ip -> { count, until }
+  app.get('/login', (req, res) => {
+    if (!hasAdminPassword()) return res.redirect('/setup');
+    res.send(loginPage());
+  });
+  app.post('/login', express.urlencoded({ extended: false }), (req, res) => {
+    if (!hasAdminPassword()) return res.redirect('/setup');
+    const f = failedLogins.get(req.ip);
+    if (f && f.count >= 5 && f.until > Date.now()) return res.status(429).send(loginPage('יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.'));
+    if (checkPassword(String(req.body.password || ''))) {
+      failedLogins.delete(req.ip);
+      setSession(req, res);
+      const next = String(req.body.next || '');
+      return res.redirect(next.startsWith('/') && !next.startsWith('//') ? next : '/admin');
+    }
+    failedLogins.set(req.ip, { count: (f?.count || 0) + 1, until: Date.now() + 10 * 60e3 });
+    res.status(401).send(loginPage('סיסמה שגויה'));
+  });
+  app.post('/logout', (req, res) => {
+    res.set('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+    res.redirect('/login');
   });
 
   const adminAuth = (req, res, next) => {
     if (!hasAdminPassword()) return res.redirect('/setup');
-    const [user, ...rest] = Buffer.from((req.get('authorization') || '').replace(/^Basic /, ''), 'base64').toString().split(':');
-    const ok = user === config.admin.user && checkPassword(rest.join(':'));
-    if (ok) return next();
-    res.set('WWW-Authenticate', 'Basic realm="admin"').status(401).send('Login required');
+    if (validSession(req)) return next();
+    // Basic auth still works (scripts, curl).
+    const header = req.get('authorization') || '';
+    if (header.startsWith('Basic ')) {
+      const [user, ...rest] = Buffer.from(header.slice(6), 'base64').toString().split(':');
+      if (user === config.admin.user && checkPassword(rest.join(':'))) return next();
+    }
+    if (req.method === 'GET') return res.redirect('/login?next=' + encodeURIComponent(req.originalUrl));
+    res.status(401).send('Login required');
   };
+
+  // Keys (WhatsApp, Claude, Porkbun) are set here instead of editing .env on the server.
+  app.get('/admin/settings', adminAuth, (req, res) => res.send(settingsPage({
+    fields: EDITABLE.map((f) => ({ ...f, value: getConfigValue(f.key) })),
+    msg: req.query.msg, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken,
+  })));
+  app.post('/admin/settings', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    for (const { key, secret } of EDITABLE) {
+      const value = String(req.body[key] ?? '').trim();
+      if (req.body[`clear:${key}`]) db.setSetting(`cfg:${key}`, '');
+      else if (value || !secret) db.setSetting(`cfg:${key}`, key === 'admin.whatsapp' ? value.replace(/\D/g, '').replace(/^0/, '972') : value);
+    }
+    applySettings(db.settingsWithPrefix('cfg:'));
+    res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו'));
+  });
 
   app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers(), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token })));
 

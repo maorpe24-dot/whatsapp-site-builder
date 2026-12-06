@@ -42,3 +42,34 @@ export function siteUrl(site) {
   if (config.baseDomain === 'localhost') return `${config.publicUrl}/s/${site.slug}/`;
   return `https://${site.slug}.${config.baseDomain}`;
 }
+
+/**
+ * Keys the admin can set from the /admin/settings page. Values saved there (in the DB)
+ * override the .env values, so the owner never has to edit files on the server.
+ */
+export const EDITABLE = [
+  { key: 'whatsapp.token', label: 'WhatsApp access token', secret: true },
+  { key: 'whatsapp.phoneNumberId', label: 'WhatsApp Phone number ID' },
+  { key: 'whatsapp.appSecret', label: 'Meta App secret', secret: true },
+  { key: 'admin.whatsapp', label: 'המספר שלך לקבלת התראות (למשל 972501234567)' },
+  { key: 'ai.apiKey', label: 'Anthropic API key (כתיבת תוכן לאתרים)', secret: true },
+  { key: 'porkbun.apiKey', label: 'Porkbun API key', secret: true },
+  { key: 'porkbun.secretKey', label: 'Porkbun secret key', secret: true },
+];
+
+const envDefaults = Object.fromEntries(EDITABLE.map(({ key }) => [key, getPath(key)]));
+
+function getPath(key) {
+  const [a, b] = key.split('.');
+  return config[a][b];
+}
+
+/** Applies saved settings ({ key: value }) on top of the .env defaults. Empty value = back to .env. */
+export function applySettings(saved) {
+  for (const { key } of EDITABLE) {
+    const [a, b] = key.split('.');
+    config[a][b] = saved[key] || envDefaults[key];
+  }
+}
+
+export const getConfigValue = getPath;

@@ -30,8 +30,14 @@ const SYSTEM = `אתה קופירייטר שכותב דפי נחיתה בעבר�
 (מחירים, שנות ותק, פרסים, ביקורות) שבעל העסק לא מסר.
 אם צורפו תמונות, השתמש בהן כדי להבין את סגנון העסק ולבחור צבעים מתאימים.`;
 
-let client;
-const getClient = () => (client ??= new Anthropic({ apiKey: config.ai.apiKey }));
+let client, clientKey;
+const getClient = () => {
+  if (!client || clientKey !== config.ai.apiKey) {
+    client = new Anthropic({ apiKey: config.ai.apiKey });
+    clientKey = config.ai.apiKey;
+  }
+  return client;
+};
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 

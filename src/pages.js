@@ -16,6 +16,9 @@ const STYLE = `<style>
   nav a{margin-left:14px}
 </style>`;
 
+const NAV = `<nav><a href="/admin">ניהול</a><a href="/admin/settings">הגדרות</a><a href="/sim">סימולטור צ'אט</a>
+  <form class="inline" method="post" action="/logout" style="float:left"><button class="grey">התנתק</button></form></nav>`;
+
 export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady }) {
   const pending = users.filter((u) => !u.approved);
   const approved = users.filter((u) => u.approved);
@@ -29,7 +32,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
 
   return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול</title>${STYLE}</head>
 <body><div class="wrap">
-<nav><a href="/admin">ניהול</a><a href="/sim">סימולטור צ'אט</a></nav>
+${NAV}
 <h1>פאנל ניהול</h1>
 ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
 
@@ -37,6 +40,7 @@ ${whatsappReady ? '' : `<div class="msg" style="background:#fff3cd;border-color:
   <b>וואטסאפ עוד לא מחובר.</b> בהגדרות ה-Webhook של Meta:<br>
   Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>
   Verify token: <code dir="ltr">${esc(verifyToken)}</code><br>
+  ואת המפתחות מדביקים ב<a href="/admin/settings">הגדרות</a>.
   בינתיים אפשר לבדוק הכול ב<a href="/sim">סימולטור</a>.</div>`}
 
 <h2>לקוחות שממתינים לאישור (${pending.length})</h2>
@@ -82,7 +86,7 @@ export function simulatorPage() {
   .bar{display:flex;gap:8px;margin-top:10px} .bar input[type=text]{flex:1}
   img.thumb{max-width:140px;border-radius:6px}
 </style></head><body><div class="wrap">
-<nav><a href="/admin">ניהול</a><a href="/sim">סימולטור צ'אט</a></nav>
+${NAV}
 <h1>סימולטור צ'אט</h1>
 <p>כאן אפשר לבדוק את הבוט בלי חשבון Meta. מספר חדש יקבל הודעת "ממתין לאישור" עד שתאשר אותו בפאנל הניהול.</p>
 <div class="bar"><label>מספר הלקוח: <input id="from" value="972500000001" dir="ltr"></label><label>שם: <input id="name" value="לקוח בדיקה"></label></div>
@@ -131,5 +135,43 @@ ${error ? `<div class="msg" style="background:#fde2e1;border-color:#f5b5b1">${es
   <p><input type="password" name="password2" placeholder="שוב את הסיסמה" required style="width:100%"></p>
   <button class="green">שמור והיכנס</button>
 </form>
+</div></body></html>`;
+}
+
+export function loginPage(error) {
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>כניסה</title>${STYLE}</head>
+<body><div class="wrap" style="max-width:420px">
+<h1>כניסה לניהול</h1>
+${error ? `<div class="msg" style="background:#fde2e1;border-color:#f5b5b1">${esc(error)}</div>` : ''}
+<form method="post" action="/login">
+  <input type="hidden" name="next" id="next">
+  <p><input type="password" name="password" placeholder="סיסמה" required autofocus style="width:100%"></p>
+  <button class="green">כניסה</button>
+</form>
+<script>document.getElementById('next').value = new URLSearchParams(location.search).get('next') || '/admin';</script>
+</div></body></html>`;
+}
+
+export function settingsPage({ fields, msg, webhookUrl, verifyToken }) {
+  const row = (f) => `<tr><td><label for="${esc(f.key)}">${esc(f.label)}</label></td><td>
+    ${f.secret
+      ? `<input type="password" id="${esc(f.key)}" name="${esc(f.key)}" autocomplete="off" dir="ltr" style="width:100%" placeholder="${f.value ? 'מוגדר ✓ (השאר ריק כדי לא לשנות)' : 'לא מוגדר'}">
+         ${f.value ? `<label><input type="checkbox" name="clear:${esc(f.key)}"> מחק</label>` : ''}`
+      : `<input id="${esc(f.key)}" name="${esc(f.key)}" value="${esc(f.value)}" dir="ltr" style="width:100%">`}
+  </td></tr>`;
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הגדרות</title>${STYLE}</head>
+<body><div class="wrap" style="max-width:800px">
+${NAV}
+<h1>הגדרות</h1>
+${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
+<div class="msg" style="background:#eef4ff;border-color:#c5d7fb">
+  <b>להגדרת ה-Webhook ב-Meta:</b><br>
+  Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>
+  Verify token: <code dir="ltr">${esc(verifyToken)}</code></div>
+<form method="post" action="/admin/settings">
+<table>${fields.map(row).join('')}</table>
+<p><button class="green">שמור</button></p>
+</form>
+<p><small>מפתחות סודיים לא מוצגים אחרי השמירה. אפשר רק להחליף או למחוק אותם.</small></p>
 </div></body></html>`;
 }
