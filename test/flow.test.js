@@ -322,3 +322,54 @@ test('online editor: private link, live preview, upload, approve to publish', as
     assert.ok(io.sent.some((m) => /פורסמו/.test(m.text)));
   } finally { server.closeAllConnections(); server.close(); }
 });
+
+test('professional photo editing via Photoroom (mocked): bot command and editor', async () => {
+  const sharp = (await import('sharp')).default;
+  const fakeJpg = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes('photoroom.com')) { calls.push(String(url)); return new Response(fakeJpg, { status: 200 }); }
+    return realFetch(url, opts);
+  };
+  config.photoroom.apiKey = 'test-key';
+  const io = fakeIO();
+  try {
+    await say(io, { text: 'שפר תמונה 1' });
+    assert.deepEqual(last(io).buttons.map((b) => b.id), ['enh_white', 'enh_studio', 'enh_cancel']);
+    const before = db.getSiteBySlug('pitza-msha').photos;
+    await say(io, { buttonId: 'enh_studio' });
+    assert.match(calls.at(-1), /image-api\.photoroom\.com\/v2\/edit/);
+    const after = db.getSiteBySlug('pitza-msha').photos;
+    assert.match(after[0], /^photo-studio-\d+\.jpg$/);
+    assert.deepEqual(after.slice(1), before.slice(1));
+    assert.match(last(io).text, /שופרה/);
+    await say(io, { buttonId: 'undo' });
+    assert.deepEqual(db.getSiteBySlug('pitza-msha').photos, before);
+    await say(io, { text: 'שפר תמונה 99' });
+    assert.match(last(io).text, /אין תמונה 99/);
+
+    const { editorUrl } = await import('../src/editor.js');
+    const site = db.getSiteBySlug('pitza-msha');
+    const t = new URL(editorUrl(site)).searchParams.get('t');
+    const app = createApp({ io });
+    config.photoroom.apiKey = 'test-key'; // createApp re-applies saved settings
+    const server = app.listen(0);
+    try {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      let r = await realFetch(`${base}/edit/pitza-msha?t=${t}`);
+      assert.match(await r.text(), /✨ רקע לבן/);
+      r = await realFetch(`${base}/edit/pitza-msha/enhance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, photo: site.photos[1], style: 'white' }) });
+      const body = await r.json();
+      assert.equal(r.status, 200, JSON.stringify(body));
+      const { name } = body;
+      assert.match(calls.at(-1), /sdk\.photoroom\.com\/v1\/segment/);
+      assert.ok(fs.existsSync(path.join(tmp, 'sites', 'pitza-msha', 'img', name)));
+      r = await realFetch(`${base}/edit/pitza-msha/enhance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, photo: '../x', style: 'white' }) });
+      assert.equal(r.status, 400);
+    } finally { server.closeAllConnections(); server.close(); }
+  } finally {
+    globalThis.fetch = realFetch;
+    config.photoroom.apiKey = '';
+  }
+});

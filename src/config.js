@@ -23,6 +23,10 @@ export const config = {
     apiKey: env.ANTHROPIC_API_KEY || '',
     model: env.CLAUDE_MODEL || 'claude-opus-5-5',
   },
+  photoroom: {
+    apiKey: env.PHOTOROOM_API_KEY || '',
+    studio: env.PHOTOROOM_STUDIO || 'true',
+  },
   porkbun: {
     apiKey: env.PORKBUN_API_KEY || '',
     secretKey: env.PORKBUN_SECRET_KEY || '',
@@ -60,6 +64,8 @@ export const EDITABLE = [
   { key: 'brand.name', label: 'שם השירות שלך (מופיע בתחתית כל אתר: "נבנה עם ...")' },
   { key: 'brand.whatsapp', label: 'מספר וואטסאפ לקישור בתחתית האתרים (ריק = המספר שלך לקבלת התראות)' },
   { key: 'ai.apiKey', label: 'Anthropic API key (כתיבת תוכן לאתרים)', secret: true },
+  { key: 'photoroom.apiKey', label: 'Photoroom API key (עריכת תמונות מקצועית)', secret: true },
+  { key: 'photoroom.studio', label: 'רקע סטודיו AI (true/false, דורש Plus plan)' },
   { key: 'porkbun.apiKey', label: 'Porkbun API key', secret: true },
   { key: 'porkbun.secretKey', label: 'Porkbun secret key', secret: true },
 ];

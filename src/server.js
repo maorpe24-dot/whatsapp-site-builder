@@ -9,6 +9,7 @@ import { whatsappIO, verifySignature, parseWebhook } from './whatsapp.js';
 import { registerDomain, checkDomains } from './domains.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
+import { editSitePhoto, photoEditOn, studioOn } from './photoedit.js';
 import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -243,7 +244,7 @@ export function createApp({ io = whatsappIO } = {}) {
   };
   app.get('/edit/:slug', (req, res) => {
     const site = editSite(req, res);
-    if (site) res.send(editorPage(site, req.query.t));
+    if (site) res.send(editorPage(site, req.query.t, { enhance: photoEditOn(), studio: studioOn() }));
   });
   app.post('/edit/:slug/preview', express.json({ limit: '1mb' }), (req, res) => {
     const site = editSite(req, res);
@@ -258,6 +259,20 @@ export function createApp({ io = whatsappIO } = {}) {
     if (!b64) return res.status(400).json({ error: 'bad image' });
     const [name] = await savePhotos(site.slug, [{ buffer: Buffer.from(b64, 'base64'), mime }], 1000 + crypto.randomInt(1e6));
     res.json({ name });
+  });
+  app.post('/edit/:slug/enhance', express.json({ limit: '10kb' }), async (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    const style = req.body.style === 'studio' ? 'studio' : 'white';
+    if (!photoEditOn() || (style === 'studio' && !studioOn())) return res.status(400).json({ error: 'off' });
+    const photo = String(req.body.photo || '');
+    if (!/^[\w.-]+$/.test(photo) || !fs.existsSync(path.join(sitesDir(), site.slug, 'img', photo))) return res.status(400).json({ error: 'bad photo' });
+    try {
+      res.json({ name: await editSitePhoto(site, photo, style) });
+    } catch (e) {
+      console.error('photo edit failed', e.message);
+      res.status(e.message === 'limit' ? 429 : 502).json({ error: e.message === 'limit' ? 'limit' : 'failed' });
+    }
   });
   app.post('/edit/:slug/save', express.json({ limit: '1mb' }), async (req, res) => {
     const site = editSite(req, res);

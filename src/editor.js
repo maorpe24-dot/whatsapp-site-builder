@@ -62,7 +62,7 @@ export function sanitizeEdit(site, data) {
   };
 }
 
-export function editorPage(site, token) {
+export function editorPage(site, token, { enhance = false, studio = false } = {}) {
   const data = {
     business: site.business,
     content: { ...site.content, theme: site.content.theme || 1, sections: sectionOrder(site.content) },
@@ -96,6 +96,8 @@ export function editorPage(site, token) {
   .photo .badge{position:absolute;top:4px;right:4px;background:#1f6feb;color:#fff;font-size:.7rem;padding:2px 6px;border-radius:99px}
   .photo .tools{position:absolute;bottom:4px;left:4px;right:4px;justify-content:space-between}
   .photo .tools button{padding:3px 7px;background:rgba(255,255,255,.9)}
+  .photo .enh{position:absolute;top:4px;left:4px;display:flex;flex-direction:column;gap:3px}
+  .photo .enh button{padding:3px 6px;font-size:.72rem;background:rgba(255,255,255,.92)}
   .bar{position:fixed;bottom:0;right:0;width:100%;background:#fff;border-top:1px solid #e3e6ea;padding:10px 16px;display:flex;gap:12px;align-items:center;z-index:5}
   @media(min-width:980px){.bar{width:420px}}
   #status{font-size:.9rem;color:#555}
@@ -148,6 +150,7 @@ export function editorPage(site, token) {
 <script>
 const SLUG = ${JSON.stringify(site.slug)}, TOKEN = ${JSON.stringify(token)};
 const NAMES = ${JSON.stringify(SECTION_NAMES)};
+const ENHANCE = ${JSON.stringify({ on: enhance, studio })};
 const data = ${json};
 let dirty = false;
 const $ = (s) => document.querySelector(s);
@@ -183,13 +186,27 @@ $('#addService').onclick = () => { data.content.services.push({ title: '', text:
 function renderPhotos() {
   $('#photos').innerHTML = data.photos.map((p, i) => \`<div class="photo"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="">
     \${i === 0 ? '<span class="badge">ראשית</span>' : ''}
-    <div class="tools"><button type="button" data-a="up" data-i="\${i}" title="הזז קדימה">➡️</button><button type="button" data-a="del" data-i="\${i}" title="מחק">🗑️</button><button type="button" data-a="down" data-i="\${i}" title="הזז אחורה">⬅️</button></div></div>\`).join('');
+    <div class="tools"><button type="button" data-a="up" data-i="\${i}" title="הזז קדימה">➡️</button><button type="button" data-a="del" data-i="\${i}" title="מחק">🗑️</button><button type="button" data-a="down" data-i="\${i}" title="הזז אחורה">⬅️</button></div>
+    \${ENHANCE.on ? \`<div class="enh"><button type="button" data-a="white" data-i="\${i}">✨ רקע לבן</button>\${ENHANCE.studio ? \`<button type="button" data-a="studio" data-i="\${i}">✨ סטודיו</button>\` : ''}</div>\` : ''}</div>\`).join('');
 }
 $('#photos').addEventListener('click', (e) => {
   const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
+  if (a === 'white' || a === 'studio') return enhance(i, a, e.target);
   if (a === 'del') { if (!confirm('למחוק את התמונה?')) return; data.photos.splice(i, 1); } else move(data.photos, i, a === 'up' ? -1 : 1);
   renderPhotos(); changed();
 });
+async function enhance(i, style, btn) {
+  btn.disabled = true; btn.textContent = '⏳'; status('משפר את התמונה...');
+  const res = await fetch(\`/edit/\${SLUG}/enhance\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, photo: data.photos[i], style }) });
+  if (!res.ok) { status(res.status === 429 ? 'הגעת למספר השיפורים המקסימלי' : 'השיפור נכשל, נסה תמונה אחרת'); renderPhotos(); return; }
+  const before = data.photos[i];
+  data.photos[i] = (await res.json()).name;
+  renderPhotos(); changed();
+  status('✨ התמונה שופרה. לא אהבת? ');
+  const u = document.createElement('button'); u.type = 'button'; u.textContent = '↩️ החזר מקור';
+  u.onclick = () => { data.photos[i] = before; renderPhotos(); changed(); };
+  $('#status').append(u);
+}
 $('#upload').onchange = async (e) => {
   for (const f of e.target.files) {
     status('מעלה תמונה...');

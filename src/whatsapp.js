@@ -26,6 +26,17 @@ export const whatsappIO = {
       action: { buttons: buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title.slice(0, 20) } })) },
     },
   }),
+  // Buttons message with an image on top (image must be a public https URL).
+  sendImageButtons: (to, link, text, buttons) => post({
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'button',
+      header: { type: 'image', image: { link } },
+      body: { text },
+      action: { buttons: buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title.slice(0, 20) } })) },
+    },
+  }),
   async fetchMedia(mediaId) {
     const auth = { Authorization: `Bearer ${config.whatsapp.token}` };
     const meta = await (await fetch(graph(mediaId), { headers: auth })).json();

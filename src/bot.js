@@ -8,6 +8,7 @@ import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
 import { editorUrl } from './editor.js';
+import { photoEditOn, studioOn, editSitePhoto, STYLES } from './photoedit.js';
 import { socialUrl } from './generator.js';
 
 const MAX_PHOTOS = 12;
@@ -15,6 +16,7 @@ const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
 const DONE = /^(סיום|סיימתי|זהו|done|בנה|תבנה)/i;
 const RESTART = /^(התחל מחדש|להתחיל מחדש|מההתחלה|התחלה|חזור להתחלה|חזרה להתחלה|אתר חדש|restart|start over)$/i;
 const EDIT = /^(ערוך|עריכה|ערוך אתר|לערוך|שינוי|שינויים|לשנות|תיקון)$/i;
+const ENHANCE = /^(?:שפר|תשפר|לשפר|שיפור)\s*(?:את\s*)?(?:ה)?תמונה(?:\s*מספר)?\s*(\d+)$/;
 const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
 const MENU = /^(תפריט|menu|עזרה|help)$/i;
 
@@ -120,7 +122,37 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   if (site && btn === 'social_have') { go('ask_social_links'); return say(T.sendSocial); }
   if (site && btn === 'social_help') { go('ask_social_links'); return say(T.socialHelp); }
   if (site && btn === 'social_skip') { go('site_ready'); return ask(T.built(siteUrl(site)), menuButtons(true)); }
-  if (site && (btn === 'edit' || EDIT.test(text))) { go('editing'); return ask(EDIT_HELP(!!config.ai.apiKey, editorUrl(site)), [DONE_EDIT_BTN]); }
+  const enh = ENHANCE.exec(text);
+  if (site && enh) {
+    if (!photoEditOn()) return say('שיפור תמונות מקצועי עוד לא זמין. בינתיים כל תמונה עוברת שיפור אוטומטי של תאורה וצבעים.');
+    const i = Number(enh[1]) - 1;
+    if (!site.photos[i]) return say(`אין תמונה ${enh[1]}. באתר יש ${site.photos.length} תמונות.`);
+    go(user.state, { ...user.draft, enhanceIdx: i });
+    return ask(`איך לשפר את תמונה ${enh[1]}?\n${Object.entries(STYLES).filter(([k]) => k === 'white' || studioOn()).map(([, v]) => `• *${v.title}*: ${v.desc}`).join('\n')}`,
+      [{ id: 'enh_white', title: STYLES.white.title }, ...(studioOn() ? [{ id: 'enh_studio', title: STYLES.studio.title }] : []), { id: 'enh_cancel', title: 'ביטול' }]);
+  }
+  if (site && btn === 'enh_cancel') return ask(T.menu, menuButtons(true));
+  if (site && (btn === 'enh_white' || btn === 'enh_studio')) {
+    const i = user.draft.enhanceIdx;
+    const style = btn.slice(4);
+    if (!site.photos[i] || (style === 'studio' && !studioOn())) return ask(T.menu, menuButtons(true));
+    await say('⏳ משפר את התמונה, זה לוקח כמה שניות...');
+    let name;
+    try { name = await editSitePhoto(site, site.photos[i], style); } catch (e) {
+      console.error('photo edit failed', e.message);
+      return say(e.message === 'limit' ? 'הגעת למספר השיפורים המקסימלי לאתר הזה.' : 'לא הצלחתי לשפר את התמונה הזו. נסה תמונה אחרת.');
+    }
+    const undo = { business: site.business, content: site.content, photos: site.photos };
+    const photos = site.photos.map((p, j) => (j === i ? name : p));
+    const updated = db.updateSite(site.id, { photos });
+    writeSite(updated);
+    go('editing', { ...user.draft, undo, enhanceIdx: undefined });
+    const link = `${siteUrl(updated).replace(/\/?$/, '/')}img/${name}`;
+    const caption = `✨ התמונה שופרה ועודכנה באתר:\n${siteUrl(updated)}`;
+    const btns = [DONE_EDIT_BTN, { id: 'undo', title: '↩️ החזר מקור' }];
+    return io.sendImageButtons ? io.sendImageButtons(user.phone, link, caption, btns) : ask(`${caption}\n${link}`, btns);
+  }
+  if (site && (btn === 'edit' || EDIT.test(text))) { go('editing'); return ask(EDIT_HELP(!!config.ai.apiKey, editorUrl(site), photoEditOn()), [DONE_EDIT_BTN]); }
   if (site && btn === 'done_edit') { go('site_ready'); return ask(T.built(siteUrl(site)), menuButtons(true)); }
   if (site && btn === 'undo') {
     if (!user.draft.undo) return ask(T.menu, menuButtons(true));
@@ -231,7 +263,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
         return ask(`✅ ${res.reply}\n${siteUrl(updated)}\n\nעוד שינוי? פשוט כתוב אותו.`, [DONE_EDIT_BTN, { id: 'undo', title: '↩️ בטל שינוי' }]);
       }
       if (res.reply) return ask(res.reply, user.state === 'editing' ? [DONE_EDIT_BTN] : menuButtons(true));
-      return user.state === 'editing' ? ask(EDIT_HELP(false, editorUrl(site)), [DONE_EDIT_BTN]) : ask(T.menu, menuButtons(true));
+      return user.state === 'editing' ? ask(EDIT_HELP(false, editorUrl(site), photoEditOn()), [DONE_EDIT_BTN]) : ask(T.menu, menuButtons(true));
     }
 
     default:
