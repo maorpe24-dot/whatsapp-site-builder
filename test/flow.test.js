@@ -379,3 +379,33 @@ test('professional photo editing via Photoroom (mocked): bot command and editor'
     config.photoroom.apiKey = '';
   }
 });
+
+test('free white-background editing on our own server (rembg, mocked)', async () => {
+  const sharp = (await import('sharp')).default;
+  const cutout = await sharp({ create: { width: 60, height: 30, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: await sharp({ create: { width: 20, height: 20, channels: 4, background: '#f00' } }).png().toBuffer(), left: 20, top: 5 }]).png().toBuffer();
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith('http://rembg:7000')) { calls.push(String(url)); return new Response(cutout, { status: 200 }); }
+    return realFetch(url, opts);
+  };
+  config.rembgUrl = 'http://rembg:7000';
+  const io = fakeIO();
+  try {
+    await say(io, { text: 'שפר תמונה 2' });
+    assert.deepEqual(last(io).buttons.map((b) => b.id), ['enh_white', 'enh_cancel'], 'no studio without Photoroom');
+    await say(io, { buttonId: 'enh_white' });
+    assert.equal(calls.at(-1), 'http://rembg:7000/api/remove');
+    const name = db.getSiteBySlug('pitza-msha').photos[1];
+    assert.match(name, /^photo-white-/);
+    const img = sharp(fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'img', name)));
+    const meta = await img.metadata();
+    assert.equal(meta.width, meta.height, 'square product shot');
+    const { data } = await img.raw().toBuffer({ resolveWithObject: true });
+    assert.ok(data[0] > 200 && data[1] > 200 && data[2] > 200, 'corner is white: ' + [...data.slice(0, 3)] + ' ' + JSON.stringify(meta));
+  } finally {
+    globalThis.fetch = realFetch;
+    config.rembgUrl = '';
+  }
+});

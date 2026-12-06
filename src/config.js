@@ -23,6 +23,8 @@ export const config = {
     apiKey: env.ANTHROPIC_API_KEY || '',
     model: env.CLAUDE_MODEL || 'claude-opus-5-5',
   },
+  // Self-hosted background removal (deploy/rembg). Free; used when there is no Photoroom key.
+  rembgUrl: (env.REMBG_URL || '').replace(/\/$/, ''),
   photoroom: {
     apiKey: env.PHOTOROOM_API_KEY || '',
     studio: env.PHOTOROOM_STUDIO || 'true',

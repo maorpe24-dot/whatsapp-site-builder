@@ -3,8 +3,16 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
+    environment:
+      - REMBG_URL=http://rembg:7000
     volumes:
       - ./data:/data
+  # Background removal service. In its own profile so a failed build never blocks app updates.
+  rembg:
+    build: ./deploy/rembg
+    restart: unless-stopped
+    profiles: ["photo"]
+    mem_limit: 2g
   caddy:
     image: caddy:2
     restart: unless-stopped

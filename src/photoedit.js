@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config, sitesDir } from './config.js';
 import * as db from './db.js';
+import sharp from 'sharp';
 import { enhancePhoto } from './generator.js';
 
 export const STYLES = {
@@ -12,8 +13,8 @@ export const STYLES = {
 };
 export const MAX_EDITS_PER_SITE = 40; // cost guard
 
-export const photoEditOn = () => !!config.photoroom.apiKey;
-export const studioOn = () => photoEditOn() && config.photoroom.studio !== 'false';
+export const photoEditOn = () => !!(config.photoroom.apiKey || config.rembgUrl);
+export const studioOn = () => !!config.photoroom.apiKey && config.photoroom.studio !== 'false';
 
 const STUDIO_PROMPT = (category) =>
   `Professional commercial product photo for a small business (${String(category || '').slice(0, 80)}): `
@@ -28,6 +29,7 @@ async function call(url, form) {
 /** Returns an edited JPEG buffer. style: 'white' (Basic plan, ~$0.02) or 'studio' (Plus plan, ~$0.10). */
 export async function editPhoto(buffer, style, category) {
   const form = new FormData();
+  if (style === 'white' && !config.photoroom.apiKey) return localWhite(buffer);
   if (style === 'white') {
     form.append('image_file', new Blob([buffer]), 'photo.jpg');
     form.append('bg_color', '#FFFFFF');
@@ -41,6 +43,30 @@ export async function editPhoto(buffer, style, category) {
   form.append('shadow.mode', 'ai.soft');
   const out = await call('https://image-api.photoroom.com/v2/edit', form);
   return (await enhancePhoto(out))?.buffer || out;
+}
+
+/** Background removal on our own server (rembg), then a clean square white "product shot". */
+async function localWhite(buffer) {
+  const form = new FormData();
+  form.append('file', new Blob([buffer]), 'photo.jpg');
+  form.append('model', 'isnet-general-use');
+  const res = await fetch(`${config.rembgUrl}/api/remove`, { method: 'POST', body: form, signal: AbortSignal.timeout(120_000) });
+  if (!res.ok) throw new Error(`rembg ${res.status}`);
+  const cutout = Buffer.from(await res.arrayBuffer());
+  const { data, info } = await sharp(cutout).trim({ threshold: 1 }).png().toBuffer({ resolveWithObject: true });
+  const side = Math.round(Math.max(info.width, info.height) * 1.18);
+  const padX = Math.floor((side - info.width) / 2), padY = Math.floor((side - info.height) / 2);
+  // sharp runs flatten before extend inside one pipeline, so pad first, then flatten in a second pass.
+  const padded = await sharp(data)
+    .ensureAlpha()
+    .extend({ top: padY, bottom: side - info.height - padY, left: padX, right: side - info.width - padX, background: { r: 255, g: 255, b: 255, alpha: 0 } })
+    .png()
+    .toBuffer();
+  return sharp(padded)
+    .flatten({ background: '#ffffff' })
+    .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 88, mozjpeg: true })
+    .toBuffer();
 }
 
 /** Edits one photo of a site and saves it as a new file. Returns the new file name. */
