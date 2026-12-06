@@ -261,3 +261,9 @@ test('customer edits the site text and photos from WhatsApp (no AI key)', async 
   await say(io, { text: 'טלפון: 052-7654321' });
   assert.match(html(), /052-7654321/);
 });
+
+test('every site has a "built with" credit linking to the owner WhatsApp', async () => {
+  const html = fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8');
+  assert.match(html, /נבנה עם/);
+  assert.match(html, /wa\.me\/972599999999\?text=/);
+});

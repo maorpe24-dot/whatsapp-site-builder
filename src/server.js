@@ -7,6 +7,7 @@ import * as db from './db.js';
 import { handleIncoming, onApproved } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook } from './whatsapp.js';
 import { registerDomain, checkDomains } from './domains.js';
+import { writeSite } from './generator.js';
 import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -153,6 +154,7 @@ export function createApp({ io = whatsappIO } = {}) {
       else if (value || !secret) db.setSetting(`cfg:${key}`, key === 'admin.whatsapp' ? value.replace(/\D/g, '').replace(/^0/, '972') : value);
     }
     applySettings(db.settingsWithPrefix('cfg:'));
+    rewriteAllSites();
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו'));
   });
 
@@ -229,6 +231,14 @@ export function createApp({ io = whatsappIO } = {}) {
       res.json(out);
     });
   }
+
+  // Re-render every site with the current code/settings (new footer, design fixes, etc.).
+  function rewriteAllSites() {
+    for (const site of db.listSites()) {
+      try { writeSite(site); } catch (e) { console.error('rewrite failed', site.slug, e.message); }
+    }
+  }
+  rewriteAllSites();
 
   app.get('/', (req, res) => res.send('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>בונה אתרים בוואטסאפ</title><body style="font-family:system-ui;text-align:center;padding:60px"><h1>אתר לעסק שלך, ישר מהוואטסאפ</h1><p>שלחו לנו הודעה ונבנה לכם אתר תוך דקות.</p></body></html>'));
   app.get('/healthz', (req, res) => res.send('ok'));

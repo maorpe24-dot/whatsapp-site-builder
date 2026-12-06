@@ -27,6 +27,11 @@ export const config = {
     apiKey: env.PORKBUN_API_KEY || '',
     secretKey: env.PORKBUN_SECRET_KEY || '',
   },
+  // "Built with ..." credit at the bottom of every customer site, linking to the owner's WhatsApp.
+  brand: {
+    name: env.BRAND_NAME || 'אתר בוואטסאפ',
+    whatsapp: env.BRAND_WHATSAPP || '',
+  },
   domainMarkupIls: Number(env.DOMAIN_MARKUP_ILS || 40),
   usdToIls: Number(env.USD_TO_ILS || 3.7),
   // Only numbers the admin approved (after payment) can use the bot.
@@ -52,6 +57,8 @@ export const EDITABLE = [
   { key: 'whatsapp.phoneNumberId', label: 'WhatsApp Phone number ID' },
   { key: 'whatsapp.appSecret', label: 'Meta App secret', secret: true },
   { key: 'admin.whatsapp', label: 'המספר שלך לקבלת התראות (למשל 972501234567)' },
+  { key: 'brand.name', label: 'שם השירות שלך (מופיע בתחתית כל אתר: "נבנה עם ...")' },
+  { key: 'brand.whatsapp', label: 'מספר וואטסאפ לקישור בתחתית האתרים (ריק = המספר שלך לקבלת התראות)' },
   { key: 'ai.apiKey', label: 'Anthropic API key (כתיבת תוכן לאתרים)', secret: true },
   { key: 'porkbun.apiKey', label: 'Porkbun API key', secret: true },
   { key: 'porkbun.secretKey', label: 'Porkbun secret key', secret: true },
