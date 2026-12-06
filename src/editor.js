@@ -1,0 +1,230 @@
+// Online editor: the customer gets a private link, edits the site visually, and presses "approve" to publish.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config, sitesDir } from './config.js';
+import * as db from './db.js';
+import { DESIGNS, SECTION_KEYS, SECTION_NAMES, sectionOrder, socialUrl } from './generator.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function editToken(site) {
+  const key = `edit_token:${site.id}`;
+  let t = db.getSetting(key);
+  if (!t) { t = crypto.randomBytes(18).toString('base64url'); db.setSetting(key, t); }
+  return t;
+}
+
+export const editorUrl = (site) => `${config.publicUrl}/edit/${site.slug}?t=${editToken(site)}`;
+
+export function checkToken(site, token) {
+  const t = db.getSetting(`edit_token:${site.id}`);
+  if (!t || typeof token !== 'string') return false;
+  const a = Buffer.from(t), b = Buffer.from(token);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const str = (v, max) => String(v ?? '').trim().slice(0, max);
+
+/** Turns what the editor sent into safe site fields. Photos must be files that exist in the site's folder. */
+export function sanitizeEdit(site, data) {
+  const b = data?.business || {};
+  const c = data?.content || {};
+  const imgDir = path.join(sitesDir(), site.slug, 'img');
+  const photos = [...new Set((Array.isArray(data?.photos) ? data.photos : []).map(String))]
+    .filter((p) => /^[\w.-]+$/.test(p) && fs.existsSync(path.join(imgDir, p))).slice(0, 20);
+  const theme = Number(c.theme);
+  return {
+    business: {
+      ...site.business,
+      name: str(b.name, 80) || site.business.name,
+      phone: str(b.phone, 30) || site.business.phone,
+      area: str(b.area, 150),
+      hours: str(b.hours, 200),
+      facebook: socialUrl('facebook', b.facebook),
+      instagram: socialUrl('instagram', b.instagram),
+    },
+    content: {
+      ...site.content,
+      headline: str(c.headline, 120) || site.content.headline,
+      tagline: str(c.tagline, 250),
+      about: str(c.about, 2000),
+      cta: str(c.cta, 40) || site.content.cta,
+      primaryColor: HEX.test(c.primaryColor) ? c.primaryColor : site.content.primaryColor,
+      accentColor: HEX.test(c.accentColor) ? c.accentColor : site.content.accentColor,
+      theme: DESIGNS.some((d) => d.id === theme) ? theme : site.content.theme || 1,
+      sections: sectionOrder({ sections: Array.isArray(c.sections) ? c.sections : [] }),
+      services: (Array.isArray(c.services) ? c.services : []).slice(0, 12)
+        .map((s) => ({ title: str(s?.title, 80), text: str(s?.text, 400) })).filter((s) => s.title || s.text),
+    },
+    photos,
+  };
+}
+
+export function editorPage(site, token) {
+  const data = {
+    business: site.business,
+    content: { ...site.content, theme: site.content.theme || 1, sections: sectionOrder(site.content) },
+    photos: site.photos,
+  };
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>עריכת האתר: ${esc(site.business.name)}</title>
+<meta name="robots" content="noindex">
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f1f3f6;color:#222}
+  .layout{display:grid;grid-template-columns:1fr;gap:0;min-height:100vh}
+  @media(min-width:980px){.layout{grid-template-columns:420px 1fr}.panel{height:100vh;overflow:auto}.preview{position:sticky;top:0;height:100vh}}
+  .panel{background:#fff;padding:16px 16px 110px;border-left:1px solid #e3e6ea}
+  h1{font-size:1.25rem;margin:4px 0 14px} h2{font-size:1rem;margin:22px 0 8px;color:#1f6feb}
+  label{display:block;font-size:.85rem;color:#555;margin:8px 0 3px}
+  input[type=text],textarea{width:100%;padding:9px;border:1px solid #cfd5dc;border-radius:8px;font:inherit}
+  textarea{min-height:90px;resize:vertical}
+  .row{display:flex;gap:8px;align-items:center}
+  .list-item{border:1px solid #e3e6ea;border-radius:10px;padding:8px;margin:8px 0;background:#fafbfc}
+  .tools{display:flex;gap:4px;justify-content:flex-end}
+  button{cursor:pointer;border:0;border-radius:8px;padding:7px 11px;font:inherit;font-size:.85rem;background:#e9edf2}
+  button.primary{background:#1a7f37;color:#fff;font-size:1.05rem;padding:12px 18px;font-weight:700}
+  button.add{background:#1f6feb;color:#fff}
+  .designs{display:flex;gap:8px} .designs label{flex:1;border:2px solid #e3e6ea;border-radius:10px;padding:10px;text-align:center;cursor:pointer;margin:0;color:#222}
+  .designs input{display:none} .designs input:checked+span{color:#1f6feb;font-weight:700}
+  .designs label:has(input:checked){border-color:#1f6feb;background:#eef4ff}
+  .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .photo{position:relative;border-radius:8px;overflow:hidden;background:#ddd}
+  .photo img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+  .photo .badge{position:absolute;top:4px;right:4px;background:#1f6feb;color:#fff;font-size:.7rem;padding:2px 6px;border-radius:99px}
+  .photo .tools{position:absolute;bottom:4px;left:4px;right:4px;justify-content:space-between}
+  .photo .tools button{padding:3px 7px;background:rgba(255,255,255,.9)}
+  .bar{position:fixed;bottom:0;right:0;width:100%;background:#fff;border-top:1px solid #e3e6ea;padding:10px 16px;display:flex;gap:12px;align-items:center;z-index:5}
+  @media(min-width:980px){.bar{width:420px}}
+  #status{font-size:.9rem;color:#555}
+  .preview iframe{width:100%;height:100%;border:0;background:#fff;min-height:80vh}
+  .toggle{display:none} @media(max-width:979px){.toggle{display:inline-block}.preview{display:none}.show-preview .preview{display:block;position:fixed;inset:0 0 64px 0;z-index:4}}
+</style></head>
+<body><div class="layout" id="layout">
+<div class="panel">
+  <h1>✏️ עריכת האתר</h1>
+  <p style="margin:0;color:#666;font-size:.9rem">שנה מה שתרצה. התצוגה מתעדכנת מיד, והאתר עצמו משתנה רק אחרי "אישור ופרסום".</p>
+
+  <h2>עיצוב</h2>
+  <div class="designs">${DESIGNS.map((d) => `<label><input type="radio" name="theme" value="${d.id}"><span>${esc(d.name)}</span></label>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><label style="margin:0">צבע ראשי</label><input type="color" data-k="content.primaryColor">
+    <label style="margin:0">צבע משני</label><input type="color" data-k="content.accentColor"></div>
+
+  <h2>טקסטים</h2>
+  <label>כותרת ראשית</label><input type="text" data-k="content.headline">
+  <label>משפט מתחת לכותרת</label><input type="text" data-k="content.tagline">
+  <label>טקסט הכפתור</label><input type="text" data-k="content.cta">
+  <label>מי אנחנו</label><textarea data-k="content.about"></textarea>
+
+  <h2>פרטי העסק</h2>
+  <label>שם העסק</label><input type="text" data-k="business.name">
+  <label>טלפון</label><input type="text" data-k="business.phone" dir="ltr">
+  <label>כתובת / אזור</label><input type="text" data-k="business.area">
+  <label>שעות פעילות</label><input type="text" data-k="business.hours">
+  <label>דף פייסבוק (קישור)</label><input type="text" data-k="business.facebook" dir="ltr" placeholder="https://facebook.com/...">
+  <label>אינסטגרם (קישור או @שם)</label><input type="text" data-k="business.instagram" dir="ltr" placeholder="@...">
+
+  <h2>שירותים</h2>
+  <div id="services"></div>
+  <button class="add" type="button" id="addService">+ הוסף שירות</button>
+
+  <h2>תמונות</h2>
+  <p style="margin:0 0 8px;color:#666;font-size:.85rem">התמונה הראשונה היא התמונה הגדולה בראש האתר.</p>
+  <div class="photos" id="photos"></div>
+  <p><label class="add" style="display:inline-block;background:#1f6feb;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer">📷 הוסף תמונה<input type="file" accept="image/*" multiple id="upload" hidden></label></p>
+
+  <h2>סדר החלקים באתר</h2>
+  <div id="sections"></div>
+</div>
+<div class="preview"><iframe id="frame" title="תצוגה מקדימה"></iframe></div>
+</div>
+<div class="bar">
+  <button class="primary" id="save" type="button">✅ אישור ופרסום</button>
+  <button class="toggle" id="toggle" type="button">👁️ תצוגה</button>
+  <span id="status"></span>
+</div>
+<script>
+const SLUG = ${JSON.stringify(site.slug)}, TOKEN = ${JSON.stringify(token)};
+const NAMES = ${JSON.stringify(SECTION_NAMES)};
+const data = ${json};
+let dirty = false;
+const $ = (s) => document.querySelector(s);
+const get = (k) => k.split('.').reduce((o, p) => o?.[p], data);
+const set = (k, v) => { const ps = k.split('.'); ps.slice(0, -1).reduce((o, p) => o[p] ??= {}, data)[ps.at(-1)] = v; };
+const escH = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
+
+document.querySelectorAll('[data-k]').forEach((el) => {
+  el.value = get(el.dataset.k) || (el.type === 'color' ? '#1f6feb' : '');
+  el.addEventListener('input', () => { set(el.dataset.k, el.value); changed(); });
+});
+document.querySelectorAll('input[name=theme]').forEach((r) => {
+  r.checked = Number(r.value) === Number(data.content.theme);
+  r.addEventListener('change', () => { data.content.theme = Number(r.value); changed(); });
+});
+
+function renderServices() {
+  data.content.services ||= [];
+  $('#services').innerHTML = data.content.services.map((s, i) => \`<div class="list-item">
+    <input type="text" placeholder="שם השירות" value="\${escH(s.title)}" data-i="\${i}" data-f="title">
+    <textarea placeholder="תיאור קצר" data-i="\${i}" data-f="text" style="min-height:60px;margin-top:6px">\${escH(s.text)}</textarea>
+    <div class="tools"><button type="button" data-a="up" data-i="\${i}">⬆️</button><button type="button" data-a="down" data-i="\${i}">⬇️</button><button type="button" data-a="del" data-i="\${i}">🗑️</button></div></div>\`).join('');
+}
+$('#services').addEventListener('input', (e) => { const i = e.target.dataset.i; if (i == null) return; data.content.services[i][e.target.dataset.f] = e.target.value; changed(); });
+$('#services').addEventListener('click', (e) => {
+  const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
+  if (a === 'del') data.content.services.splice(i, 1); else move(data.content.services, i, a === 'up' ? -1 : 1);
+  renderServices(); changed();
+});
+$('#addService').onclick = () => { data.content.services.push({ title: '', text: '' }); renderServices(); changed(); };
+
+function renderPhotos() {
+  $('#photos').innerHTML = data.photos.map((p, i) => \`<div class="photo"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="">
+    \${i === 0 ? '<span class="badge">ראשית</span>' : ''}
+    <div class="tools"><button type="button" data-a="up" data-i="\${i}" title="הזז קדימה">➡️</button><button type="button" data-a="del" data-i="\${i}" title="מחק">🗑️</button><button type="button" data-a="down" data-i="\${i}" title="הזז אחורה">⬅️</button></div></div>\`).join('');
+}
+$('#photos').addEventListener('click', (e) => {
+  const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
+  if (a === 'del') { if (!confirm('למחוק את התמונה?')) return; data.photos.splice(i, 1); } else move(data.photos, i, a === 'up' ? -1 : 1);
+  renderPhotos(); changed();
+});
+$('#upload').onchange = async (e) => {
+  for (const f of e.target.files) {
+    status('מעלה תמונה...');
+    const image = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+    const res = await fetch(\`/edit/\${SLUG}/photo\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, image }) });
+    if (!res.ok) { status('העלאת התמונה נכשלה'); continue; }
+    data.photos.push((await res.json()).name);
+  }
+  e.target.value = ''; renderPhotos(); changed(); status('');
+};
+
+function renderSections() {
+  $('#sections').innerHTML = data.content.sections.map((k, i) => \`<div class="list-item row" style="justify-content:space-between"><span>\${NAMES[k]}</span>
+    <span class="tools"><button type="button" data-a="up" data-i="\${i}">⬆️</button><button type="button" data-a="down" data-i="\${i}">⬇️</button></span></div>\`).join('');
+}
+$('#sections').addEventListener('click', (e) => {
+  const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
+  move(data.content.sections, i, a === 'up' ? -1 : 1); renderSections(); changed();
+});
+
+const status = (t) => { $('#status').textContent = t; };
+let timer;
+function changed() { dirty = true; status('יש שינויים שלא פורסמו'); clearTimeout(timer); timer = setTimeout(refresh, 350); }
+async function refresh() {
+  const res = await fetch(\`/edit/\${SLUG}/preview\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, data }) });
+  if (res.ok) { const y = $('#frame').contentWindow?.scrollY || 0; $('#frame').srcdoc = await res.text(); $('#frame').onload = () => $('#frame').contentWindow.scrollTo(0, y); }
+}
+$('#save').onclick = async () => {
+  status('מפרסם...');
+  const res = await fetch(\`/edit/\${SLUG}/save\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, data }) });
+  if (res.ok) { dirty = false; const r = await res.json(); status('✅ פורסם! '); const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.textContent = 'לצפייה באתר'; $('#status').append(a); }
+  else status('השמירה נכשלה, נסה שוב');
+};
+$('#toggle').onclick = () => { $('#layout').classList.toggle('show-preview'); $('#toggle').textContent = $('#layout').classList.contains('show-preview') ? '✏️ עריכה' : '👁️ תצוגה'; };
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+renderServices(); renderPhotos(); renderSections(); refresh();
+</script></body></html>`;
+}

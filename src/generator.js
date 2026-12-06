@@ -89,6 +89,39 @@ const THEME_CSS = {
   footer { background: #000; }`,
 };
 
+export const SECTION_KEYS = ['about', 'services', 'gallery', 'contact'];
+export const SECTION_NAMES = { about: 'מי אנחנו', services: 'מה אנחנו מציעים', gallery: 'גלריה', contact: 'יצירת קשר' };
+export function sectionOrder(c) {
+  const order = (c.sections || []).filter((k) => SECTION_KEYS.includes(k));
+  return [...new Set([...order, ...SECTION_KEYS])];
+}
+
+const ICONS = {
+  facebook: '<svg viewBox="0 0 24 24"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24"><path d="M12 2.2c3.2 0 3.6 0 4.8.1 3.3.1 4.8 1.7 4.9 4.9.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 3.2-1.7 4.8-4.9 4.9-1.3.1-1.6.1-4.8.1s-3.6 0-4.8-.1c-3.3-.1-4.8-1.7-4.9-4.9C2.2 15.6 2.2 15.2 2.2 12s0-3.6.1-4.8C2.4 3.9 3.9 2.4 7.2 2.3 8.4 2.2 8.8 2.2 12 2.2zM12 0C8.7 0 8.3 0 7.1.1 2.7.3.3 2.7.1 7.1 0 8.3 0 8.7 0 12s0 3.7.1 4.9c.2 4.4 2.6 6.8 7 7 1.2.1 1.6.1 4.9.1s3.7 0 4.9-.1c4.4-.2 6.8-2.6 7-7 .1-1.2.1-1.6.1-4.9s0-3.7-.1-4.9c-.2-4.4-2.6-6.8-7-7C15.7 0 15.3 0 12 0zm0 5.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 0 0 0-12.4zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.4-11.8a1.4 1.4 0 1 0 0 2.9 1.4 1.4 0 0 0 0-2.9z"/></svg>',
+};
+
+/** Normalizes what a customer sends ("@pizza", "instagram.com/pizza", full URL) into a URL. */
+export function socialUrl(kind, value) {
+  let v = String(value || '').trim();
+  if (!v) return '';
+  const host = kind === 'facebook' ? 'facebook.com' : 'instagram.com';
+  if (/^@?[\w.]+$/.test(v) && !v.includes(host)) return `https://www.${host}/${v.replace(/^@/, '')}`;
+  if (!/^https?:\/\//.test(v)) v = `https://${v}`;
+  try {
+    const u = new URL(v);
+    const ok = kind === 'facebook' ? /(^|\.)(facebook\.com|fb\.com|fb\.me)$/.test(u.hostname) : /(^|\.)instagram\.com$/.test(u.hostname);
+    return ok ? u.href : '';
+  } catch { return ''; }
+}
+
+function socialLinks(business) {
+  return [
+    business.facebook && { url: business.facebook, label: 'פייסבוק', icon: ICONS.facebook },
+    business.instagram && { url: business.instagram, label: 'אינסטגרם', icon: ICONS.instagram },
+  ].filter(Boolean);
+}
+
 function creditHtml() {
   const name = config.brand.name;
   if (!name) return '';
@@ -98,18 +131,51 @@ function creditHtml() {
   return `<div class="credit">${link}</div>`;
 }
 
-export function renderSite({ business, content, photos }, { theme = content.theme || 1, preview = false } = {}) {
+export function renderSite({ business, content, photos }, { theme = content.theme || 1, preview = false, baseHref = '' } = {}) {
   const c = content;
   const phone = intlPhone(business.phone);
   const wa = `https://wa.me/${phone}?text=${encodeURIComponent(`היי, הגעתי מהאתר של ${business.name}`)}`;
   const hero = photos[0] ? `img/${photos[0]}` : null;
   const gallery = photos.slice(1);
   const mapUrl = business.area ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${business.name} ${business.area}`)}` : null;
+  const social = socialLinks(business);
+
+  const SECTIONS = {
+    about: () => `<section><div class="wrap">
+  <h2>מי אנחנו</h2>
+  <p>${esc(c.about)}</p>
+</div></section>`,
+    services: () => (c.services?.length ? `<section><div class="wrap">
+  <h2>מה אנחנו מציעים</h2>
+  <div class="services">
+    ${c.services.map((s) => `<div class="card"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('\n    ')}
+  </div>
+</div></section>` : ''),
+    gallery: () => (gallery.length ? `<section><div class="wrap">
+  <h2>גלריה</h2>
+  <div class="gallery">
+    ${gallery.map((p) => `<img src="img/${esc(p)}" alt="${esc(business.name)}" loading="lazy">`).join('\n    ')}
+  </div>
+</div></section>` : ''),
+    contact: () => `<section><div class="wrap">
+  <h2>יצירת קשר</h2>
+  <div class="info">
+    <div class="card"><h3>טלפון</h3><p><a href="tel:+${esc(phone)}">${esc(business.phone)}</a></p></div>
+    ${business.area ? `<div class="card"><h3>איפה אנחנו</h3><p>${mapUrl ? `<a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(business.area)}</a>` : esc(business.area)}</p></div>` : ''}
+    ${business.hours ? `<div class="card"><h3>שעות פעילות</h3><p>${esc(business.hours)}</p></div>` : ''}
+    ${social.length ? `<div class="card"><h3>עקבו אחרינו</h3><p class="social">${social.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${s.label}">${s.icon}<span>${s.label}</span></a>`).join(' ')}</p></div>` : ''}
+  </div>
+</div></section>`,
+  };
+  // Alternate backgrounds by position, so any order looks right.
+  const sectionsHtml = sectionOrder(c).map((k) => SECTIONS[k]()).filter(Boolean)
+    .map((h, i) => (i % 2 ? h.replace('<section>', '<section class="alt">') : h)).join('\n\n');
 
   return `<!doctype html>
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
+${baseHref ? `<base href="${esc(baseHref)}">` : ''}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(business.name)} | ${esc(c.tagline)}</title>
 <meta name="description" content="${esc(c.about)}">
@@ -143,6 +209,8 @@ ${hero ? `<meta property="og:image" content="${esc(hero)}">` : ''}
     display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   .float-wa svg { width: 32px; height: 32px; fill: #fff; }
   section.alt { background: #fff; }
+  .social a { display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; color: var(--p); text-decoration: none; font-weight: 700; }
+  .social svg { width: 26px; height: 26px; fill: currentColor; }
   .credit { margin-top: 6px; font-size: .8rem; opacity: .75; }
   .credit a { color: inherit; }
 ${(THEME_CSS[theme] || '').replace('${HERO3}', hero ? `linear-gradient(135deg, color-mix(in srgb, var(--p) 85%, transparent), rgba(0,0,0,.75)), url('${esc(hero)}') center/cover` : 'linear-gradient(135deg, var(--p), #000)')}
@@ -163,33 +231,7 @@ ${preview ? `<div class="preview-bar">תצוגה מקדימה: עיצוב ${them
   </div>
 </header>
 
-<section><div class="wrap">
-  <h2>מי אנחנו</h2>
-  <p>${esc(c.about)}</p>
-</div></section>
-
-${c.services?.length ? `<section class="alt"><div class="wrap">
-  <h2>מה אנחנו מציעים</h2>
-  <div class="services">
-    ${c.services.map((s) => `<div class="card"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('\n    ')}
-  </div>
-</div></section>` : ''}
-
-${gallery.length ? `<section><div class="wrap">
-  <h2>גלריה</h2>
-  <div class="gallery">
-    ${gallery.map((p) => `<img src="img/${esc(p)}" alt="${esc(business.name)}" loading="lazy">`).join('\n    ')}
-  </div>
-</div></section>` : ''}
-
-<section class="alt"><div class="wrap">
-  <h2>יצירת קשר</h2>
-  <div class="info">
-    <div class="card"><h3>טלפון</h3><p><a href="tel:+${esc(phone)}">${esc(business.phone)}</a></p></div>
-    ${business.area ? `<div class="card"><h3>איפה אנחנו</h3><p>${mapUrl ? `<a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(business.area)}</a>` : esc(business.area)}</p></div>` : ''}
-    ${business.hours ? `<div class="card"><h3>שעות פעילות</h3><p>${esc(business.hours)}</p></div>` : ''}
-  </div>
-</div></section>
+${sectionsHtml}
 
 <footer>© ${new Date().getFullYear()} ${esc(business.name)}${creditHtml()}</footer>
 

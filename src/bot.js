@@ -7,6 +7,8 @@ import { savePhotos, writeSite, DESIGNS } from './generator.js';
 import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
+import { editorUrl } from './editor.js';
+import { socialUrl } from './generator.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
@@ -28,6 +30,11 @@ const T = {
   built: (url) => `🎉 האתר שלך מוכן!\n${url}\n\nרוצה כתובת משלך, כמו www.העסק-שלך.com? לחץ על "דומיין משלי".\nשליחת תמונות נוספות תעדכן את האתר אוטומטית.`,
   chooseDesign: (links) => `✨ הכנתי לך 3 עיצובים. כנס לכל קישור ותבחר את מה שהכי מתאים לך:\n\n${links}\n\nהתמונות שלך שופרו אוטומטית (תאורה, צבעים וחדות).`,
   pickDesign: 'איזה עיצוב לבחור?',
+  askSocial: '📣 יש לעסק דף *פייסבוק* או *אינסטגרם*? אחבר אותם לאתר עם כפתורים, כדי שלקוחות יוכלו לעקוב אחריך.',
+  sendSocial: 'שלח לי את הקישורים (אחד או שניים), למשל:\nfacebook.com/pizzamoshe\n@pizzamoshe',
+  socialHelp: `בשמחה! כך פותחים (לוקח כמה דקות):\n\n*פייסבוק:* כנס מהחשבון האישי שלך ל-\nhttps://www.facebook.com/pages/create\nבחר שם לעסק וקטגוריה, והעלה לוגו ותמונת נושא.\n\n*אינסטגרם:* באפליקציה לחץ על השם שלך למעלה ← "הוסף חשבון" ← "צור חשבון חדש". אחר כך בהגדרות ← "סוג החשבון" ← "חשבון עסקי", וחבר אותו לדף הפייסבוק.\n\n(את הדפים חייבים לפתוח מהחשבון שלך, Meta לא מאפשרת לפתוח בשם של מישהו אחר.)\n\nכשיהיו לך הקישורים, פשוט שלח אותם לי ואני אחבר אותם לאתר.`,
+  socialSaved: (names, url) => `✅ חיברתי את ${names} לאתר:\n${url}`,
+  socialBad: 'לא זיהיתי קישור לפייסבוק או לאינסטגרם. שלח קישור מלא (facebook.com/...) או שם משתמש באינסטגרם (@...).',
   updated: (url) => `✅ האתר עודכן עם התמונות החדשות:\n${url}`,
   askDomain: 'איזה דומיין היית רוצה? כתוב שם באנגלית (למשל *pizzamoshe*) או דומיין מלא (למשל *pizzamoshe.com*).',
   checking: '🔎 בודק זמינות...',
@@ -109,7 +116,11 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   }
   if (MENU.test(text)) return ask(T.menu, menuButtons(!!site));
   if (btn === 'view' && site) return say(siteUrl(site));
-  if (site && (btn === 'edit' || EDIT.test(text))) { go('editing'); return ask(EDIT_HELP(!!config.ai.apiKey), [DONE_EDIT_BTN]); }
+  if (site && /(facebook\.com|fb\.com|fb\.me|instagram\.com)/i.test(text)) return saveSocial(user, site, text, io);
+  if (site && btn === 'social_have') { go('ask_social_links'); return say(T.sendSocial); }
+  if (site && btn === 'social_help') { go('ask_social_links'); return say(T.socialHelp); }
+  if (site && btn === 'social_skip') { go('site_ready'); return ask(T.built(siteUrl(site)), menuButtons(true)); }
+  if (site && (btn === 'edit' || EDIT.test(text))) { go('editing'); return ask(EDIT_HELP(!!config.ai.apiKey, editorUrl(site)), [DONE_EDIT_BTN]); }
   if (site && btn === 'done_edit') { go('site_ready'); return ask(T.built(siteUrl(site)), menuButtons(true)); }
   if (site && btn === 'undo') {
     if (!user.draft.undo) return ask(T.menu, menuButtons(true));
@@ -195,11 +206,18 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
       return say(T.requested(offer.domain, offer.priceIls));
     }
 
+    case 'ask_social_links':
+      if (site && text) return saveSocial(user, site, text, io);
+      return say(T.sendSocial);
+
     case 'choose_design':
       if (msg.type === 'image' && site) return addPhotoToSite(site, msg, io, ackDelayMs);
       if (/^[123]$/.test(text) && site) return applyDesign(user, site, Number(text), io);
       return sendDesigns(site, io);
 
+    case 'ask_social':
+      if (site && /^@[\w.]+/.test(text)) return saveSocial(user, site, text, io);
+    // falls through
     case 'editing':
     case 'site_ready': {
       if (msg.type === 'image' && site) return addPhotoToSite(site, msg, io, ackDelayMs);
@@ -213,7 +231,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
         return ask(`✅ ${res.reply}\n${siteUrl(updated)}\n\nעוד שינוי? פשוט כתוב אותו.`, [DONE_EDIT_BTN, { id: 'undo', title: '↩️ בטל שינוי' }]);
       }
       if (res.reply) return ask(res.reply, user.state === 'editing' ? [DONE_EDIT_BTN] : menuButtons(true));
-      return user.state === 'editing' ? ask(EDIT_HELP(false), [DONE_EDIT_BTN]) : ask(T.menu, menuButtons(true));
+      return user.state === 'editing' ? ask(EDIT_HELP(false, editorUrl(site)), [DONE_EDIT_BTN]) : ask(T.menu, menuButtons(true));
     }
 
     default:
@@ -250,8 +268,32 @@ async function applyDesign(user, site, id, io) {
   const updated = db.updateSite(site.id, { content: { ...site.content, theme: id } });
   writeSite(updated);
   user.state = 'site_ready';
+  const firstTime = !user.draft.socialAsked && !site.business.facebook && !site.business.instagram;
+  user.draft = { ...user.draft, socialAsked: true };
   db.saveUser(user);
-  return io.sendButtons(user.phone, T.built(siteUrl(updated)), menuButtons(true));
+  await io.sendButtons(user.phone, T.built(siteUrl(updated)), menuButtons(true));
+  if (firstTime) {
+    user.state = 'ask_social';
+    db.saveUser(user);
+    return io.sendButtons(user.phone, T.askSocial, [
+      { id: 'social_have', title: 'יש לי, אשלח קישור' }, { id: 'social_help', title: 'תעזור לי לפתוח' }, { id: 'social_skip', title: 'לא עכשיו' },
+    ]);
+  }
+}
+
+async function saveSocial(user, site, text, io) {
+  const words = text.split(/\s+/);
+  const fb = words.map((w) => socialUrl('facebook', w)).find(Boolean);
+  const igWord = words.find((w) => /instagram\.com/i.test(w)) || words.find((w) => /^@[\w.]+$/.test(w));
+  const ig = igWord ? socialUrl('instagram', igWord) : '';
+  if (!fb && !ig) return io.sendText(user.phone, T.socialBad);
+  const business = { ...site.business, ...(fb && { facebook: fb }), ...(ig && { instagram: ig }) };
+  const updated = db.updateSite(site.id, { business });
+  writeSite(updated);
+  user.state = 'site_ready';
+  db.saveUser(user);
+  const names = [fb && 'פייסבוק', ig && 'אינסטגרם'].filter(Boolean).join(' ו');
+  return io.sendButtons(user.phone, T.socialSaved(names, siteUrl(updated)), menuButtons(true));
 }
 
 async function addPhotoToSite(site, msg, io, ackDelayMs) {

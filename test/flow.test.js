@@ -71,8 +71,18 @@ test('full flow after approval: details, photos, site built', async () => {
   assert.equal(db.getSiteBySlug('pitza-msha').content.theme, 2);
   assert.match(fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8'), /Frank Ruhl Libre/);
 
-  assert.match(last(io).text, /האתר שלך מוכן/);
-  assert.match(last(io).text, /https:\/\/pitza-msha\.example\.co\.il/);
+  assert.match(io.sent.at(-2).text, /האתר שלך מוכן/);
+  assert.match(io.sent.at(-2).text, /https:\/\/pitza-msha\.example\.co\.il/);
+  // then offers to connect Facebook / Instagram
+  assert.deepEqual(last(io).buttons.map((b) => b.id), ['social_have', 'social_help', 'social_skip']);
+  await say(io, { buttonId: 'social_help' });
+  assert.match(last(io).text, /facebook\.com\/pages\/create/);
+  await say(io, { text: 'הנה: facebook.com/pizzamoshe וגם @pizza.moshe' });
+  assert.match(last(io).text, /חיברתי את פייסבוק ואינסטגרם/);
+  const withSocial = fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8');
+  assert.match(withSocial, /https:\/\/facebook\.com\/pizzamoshe/);
+  assert.match(withSocial, /https:\/\/www\.instagram\.com\/pizza\.moshe/);
+  assert.equal(db.getUser(PHONE).state, 'site_ready');
   const site = db.getSiteBySlug('pitza-msha');
   assert.equal(site.business.phone, '050-1234567');
   assert.equal(site.business.hours, '');
@@ -266,4 +276,49 @@ test('every site has a "built with" credit linking to the owner WhatsApp', async
   const html = fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8');
   assert.match(html, /נבנה עם/);
   assert.match(html, /wa\.me\/972599999999\?text=/);
+});
+
+test('online editor: private link, live preview, upload, approve to publish', async () => {
+  const { editorUrl } = await import('../src/editor.js');
+  const io = fakeIO();
+  const app = createApp({ io });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    let site = db.getSiteBySlug('pitza-msha');
+    const url = new URL(editorUrl(site));
+    const t = url.searchParams.get('t');
+    let r = await fetch(`${base}/edit/pitza-msha?t=wrong`); assert.equal(r.status, 403);
+    r = await fetch(`${base}/edit/pitza-msha?t=${t}`); assert.equal(r.status, 200);
+    assert.match(await r.text(), /אישור ופרסום/);
+    const post = (p, body) => fetch(`${base}/edit/pitza-msha/${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = { business: { ...site.business, name: 'פיצה משה החדשה', facebook: 'javascript:alert(1)' },
+      content: { ...site.content, headline: 'כותרת <b>חדשה</b>', theme: 3, sections: ['gallery', 'about'], primaryColor: 'red' },
+      photos: [...site.photos].reverse().concat(['../../etc/passwd']) };
+    r = await post('preview', { t: 'nope', data }); assert.equal(r.status, 403);
+    r = await post('preview', { t, data });
+    const prev = await r.text();
+    assert.match(prev, /<base href="\/s\/pitza-msha\/">/);
+    assert.match(prev, /כותרת &lt;b&gt;חדשה&lt;\/b&gt;/);
+    assert.ok(prev.indexOf('<h2>גלריה</h2>') < prev.indexOf('<h2>מי אנחנו</h2>'), 'section order applied');
+    // preview doesn't publish
+    assert.equal(db.getSiteBySlug('pitza-msha').business.name, 'פיצה משה');
+    const sharp = (await import('sharp')).default;
+    const jpg = await sharp({ create: { width: 50, height: 50, channels: 3, background: '#f00' } }).jpeg().toBuffer();
+    r = await post('photo', { t, image: `data:image/jpeg;base64,${jpg.toString('base64')}` });
+    const { name } = await r.json();
+    assert.ok(fs.existsSync(path.join(tmp, 'sites', 'pitza-msha', 'img', name)));
+    data.photos.push(name);
+    r = await post('save', { t, data });
+    assert.equal(r.status, 200);
+    site = db.getSiteBySlug('pitza-msha');
+    assert.equal(site.business.name, 'פיצה משה החדשה');
+    assert.equal(site.business.facebook, '');
+    assert.equal(site.content.theme, 3);
+    assert.match(site.content.primaryColor, /^#[0-9a-fA-F]{6}$/);
+    assert.ok(!site.photos.includes('../../etc/passwd'));
+    assert.equal(site.photos.at(-1), name);
+    assert.match(fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8'), /פיצה משה החדשה/);
+    assert.ok(io.sent.some((m) => /פורסמו/.test(m.text)));
+  } finally { server.closeAllConnections(); server.close(); }
 });

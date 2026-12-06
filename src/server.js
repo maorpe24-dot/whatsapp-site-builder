@@ -7,7 +7,8 @@ import * as db from './db.js';
 import { handleIncoming, onApproved } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook } from './whatsapp.js';
 import { registerDomain, checkDomains } from './domains.js';
-import { writeSite } from './generator.js';
+import { writeSite, renderSite, savePhotos } from './generator.js';
+import { editorPage, checkToken, sanitizeEdit } from './editor.js';
 import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -231,6 +232,41 @@ export function createApp({ io = whatsappIO } = {}) {
       res.json(out);
     });
   }
+
+  // ---------- online editor for customers (private link with a token) ----------
+  const editSite = (req, res) => {
+    const site = db.getSiteBySlug(req.params.slug);
+    const token = req.query.t ?? req.body?.t;
+    if (!site || !checkToken(site, token)) { res.status(403).send('הקישור לא תקין. בקש קישור חדש מהבוט: כתוב "ערוך".'); return null; }
+    res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex');
+    return site;
+  };
+  app.get('/edit/:slug', (req, res) => {
+    const site = editSite(req, res);
+    if (site) res.send(editorPage(site, req.query.t));
+  });
+  app.post('/edit/:slug/preview', express.json({ limit: '1mb' }), (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    const next = sanitizeEdit(site, req.body.data);
+    res.type('html').send(renderSite(next, { baseHref: `/s/${site.slug}/` }));
+  });
+  app.post('/edit/:slug/photo', express.json({ limit: '15mb' }), async (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    const [, mime, b64] = /^data:(image\/[\w+.-]+);base64,(.*)$/s.exec(String(req.body.image || '')) || [];
+    if (!b64) return res.status(400).json({ error: 'bad image' });
+    const [name] = await savePhotos(site.slug, [{ buffer: Buffer.from(b64, 'base64'), mime }], 1000 + crypto.randomInt(1e6));
+    res.json({ name });
+  });
+  app.post('/edit/:slug/save', express.json({ limit: '1mb' }), async (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    const updated = db.updateSite(site.id, sanitizeEdit(site, req.body.data));
+    writeSite(updated);
+    res.json({ ok: true, url: siteUrl(updated) });
+    io.sendText(site.owner_phone, `✅ השינויים שעשית בעורך פורסמו באתר:\n${siteUrl(updated)}`).catch(() => {});
+  });
 
   // Re-render every site with the current code/settings (new footer, design fixes, etc.).
   function rewriteAllSites() {
