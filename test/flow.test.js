@@ -121,6 +121,29 @@ test('http: host routing, caddy ask, admin auth, webhook verify', async () => {
   } finally { server.close(); }
 });
 
+test('first-run setup sets a hashed admin password', async () => {
+  const saved = process.env.ADMIN_PASSWORD;
+  const { config } = await import('../src/config.js');
+  config.admin.password = '';
+  const server = createApp({ io: fakeIO() }).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    let r = await fetch(`${base}/admin`, { redirect: 'manual' });
+    assert.equal(r.headers.get('location'), '/setup');
+    r = await fetch(`${base}/setup`, { method: 'POST', body: new URLSearchParams({ password: 'short', password2: 'short' }) });
+    assert.match(await r.text(), /לפחות 10/);
+    r = await fetch(`${base}/setup`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: 'correct horse battery', password2: 'correct horse battery' }) });
+    assert.equal(r.status, 302);
+    r = await fetch(`${base}/admin`, { headers: { authorization: 'Basic ' + Buffer.from('admin:correct horse battery').toString('base64') } });
+    assert.equal(r.status, 200);
+    r = await fetch(`${base}/admin`, { headers: { authorization: 'Basic ' + Buffer.from('admin:wrong').toString('base64') } });
+    assert.equal(r.status, 401);
+    // setup can't be used again once a password exists
+    r = await fetch(`${base}/setup`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: 'attacker-password', password2: 'attacker-password' }) });
+    assert.equal(r.headers.get('location'), '/admin');
+  } finally { server.close(); config.admin.password = saved; }
+});
+
 test('helpers', () => {
   assert.equal(slugify('Pizza Moshe!'), 'pizza-moshe');
   assert.equal(slugify('מספרת יוסי'), 'msprt-yosi');

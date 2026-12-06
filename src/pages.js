@@ -16,7 +16,7 @@ const STYLE = `<style>
   nav a{margin-left:14px}
 </style>`;
 
-export function adminPage({ sites, users, siteUrl, msg, requireApproval }) {
+export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady }) {
   const pending = users.filter((u) => !u.approved);
   const approved = users.filter((u) => u.approved);
   const userRow = (u) => `<tr>
@@ -32,6 +32,12 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval }) {
 <nav><a href="/admin">ניהול</a><a href="/sim">סימולטור צ'אט</a></nav>
 <h1>פאנל ניהול</h1>
 ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
+
+${whatsappReady ? '' : `<div class="msg" style="background:#fff3cd;border-color:#f0d58c">
+  <b>וואטסאפ עוד לא מחובר.</b> בהגדרות ה-Webhook של Meta:<br>
+  Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>
+  Verify token: <code dir="ltr">${esc(verifyToken)}</code><br>
+  בינתיים אפשר לבדוק הכול ב<a href="/sim">סימולטור</a>.</div>`}
 
 <h2>לקוחות שממתינים לאישור (${pending.length})</h2>
 ${requireApproval ? '' : '<p>⚠️ אישור לקוחות כבוי (REQUIRE_APPROVAL=false): כל מספר יכול להשתמש בבוט.</p>'}
@@ -112,4 +118,18 @@ document.getElementById('file').onchange = async (e) => {
   e.target.value = '';
 };
 </script></div></body></html>`;
+}
+
+export function setupPage(error) {
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הגדרה ראשונית</title>${STYLE}</head>
+<body><div class="wrap" style="max-width:480px">
+<h1>ברוך הבא! 👋</h1>
+<p>בחר סיסמה לפאנל הניהול. שם המשתמש הוא <b>admin</b>.</p>
+${error ? `<div class="msg" style="background:#fde2e1;border-color:#f5b5b1">${esc(error)}</div>` : ''}
+<form method="post" action="/setup">
+  <p><input type="password" name="password" placeholder="סיסמה (לפחות 10 תווים)" required minlength="10" style="width:100%"></p>
+  <p><input type="password" name="password2" placeholder="שוב את הסיסמה" required style="width:100%"></p>
+  <button class="green">שמור והיכנס</button>
+</form>
+</div></body></html>`;
 }

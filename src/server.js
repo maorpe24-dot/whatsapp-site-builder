@@ -7,7 +7,7 @@ import * as db from './db.js';
 import { handleIncoming, onApproved } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook } from './whatsapp.js';
 import { registerDomain, checkDomains } from './domains.js';
-import { adminPage, simulatorPage } from './pages.js';
+import { adminPage, simulatorPage, setupPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
   const app = express();
@@ -60,14 +60,38 @@ export function createApp({ io = whatsappIO } = {}) {
   });
 
   // ---------- admin ----------
+  // First run: if no admin password is configured, the owner sets one at /setup (stored hashed).
+  const hasAdminPassword = () => !!(config.admin.password || db.getSetting('admin_password_hash'));
+  const checkPassword = (pass) => {
+    if (config.admin.password) return safeEq(pass, config.admin.password);
+    const stored = db.getSetting('admin_password_hash');
+    if (!stored) return false;
+    const [salt, hash] = stored.split(':');
+    return safeEq(crypto.scryptSync(pass, salt, 32).toString('hex'), hash);
+  };
+
+  app.get('/setup', (req, res) => {
+    if (hasAdminPassword()) return res.redirect('/admin');
+    res.send(setupPage());
+  });
+  app.post('/setup', express.urlencoded({ extended: false }), (req, res) => {
+    if (hasAdminPassword()) return res.redirect('/admin');
+    const pass = String(req.body.password || '');
+    if (pass.length < 10 || pass !== req.body.password2) return res.send(setupPage('הסיסמה צריכה להיות לפחות 10 תווים, ושתי הסיסמאות צריכות להיות זהות.'));
+    const salt = crypto.randomBytes(16).toString('hex');
+    db.setSetting('admin_password_hash', `${salt}:${crypto.scryptSync(pass, salt, 32).toString('hex')}`);
+    res.redirect('/admin');
+  });
+
   const adminAuth = (req, res, next) => {
-    const [user, pass] = Buffer.from((req.get('authorization') || '').replace(/^Basic /, ''), 'base64').toString().split(':');
-    const ok = config.admin.password && user === config.admin.user && safeEq(pass || '', config.admin.password);
+    if (!hasAdminPassword()) return res.redirect('/setup');
+    const [user, ...rest] = Buffer.from((req.get('authorization') || '').replace(/^Basic /, ''), 'base64').toString().split(':');
+    const ok = user === config.admin.user && checkPassword(rest.join(':'));
     if (ok) return next();
     res.set('WWW-Authenticate', 'Basic realm="admin"').status(401).send('Login required');
   };
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers(), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers(), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token })));
 
   // Approve / block a customer's number (after they paid).
   app.post('/admin/users', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
@@ -154,7 +178,7 @@ function safeEq(a, b) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   db.openDb();
   fs.mkdirSync(sitesDir(), { recursive: true });
-  if (!config.admin.password) console.warn('⚠️  ADMIN_PASSWORD is not set: /admin and /sim are locked.');
+  if (!config.admin.password && !db.getSetting('admin_password_hash')) console.warn(`⚠️  No admin password yet: open ${config.publicUrl}/setup to set one.`);
   if (!config.whatsapp.token) console.warn('ℹ️  WhatsApp is not configured. Use the simulator at /sim to test.');
   createApp().listen(config.port, () => console.log(`site-bot listening on :${config.port}`));
 }

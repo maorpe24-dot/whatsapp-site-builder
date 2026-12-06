@@ -31,6 +31,10 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS processed_messages (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -112,4 +116,10 @@ export function markProcessed(id) {
   if (!id) return true;
   const r = db.prepare('INSERT OR IGNORE INTO processed_messages (id) VALUES (?)').run(id);
   return r.changes > 0;
+}
+
+// ---------- settings ----------
+export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
+export function setSetting(key, value) {
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
 }
