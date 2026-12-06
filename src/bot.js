@@ -6,11 +6,13 @@ import { generateContent } from './ai.js';
 import { savePhotos, writeSite, DESIGNS } from './generator.js';
 import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
+import { applyEdit, EDIT_HELP } from './edit.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
 const DONE = /^(סיום|סיימתי|זהו|done|בנה|תבנה)/i;
 const RESTART = /^(התחל מחדש|להתחיל מחדש|מההתחלה|התחלה|חזור להתחלה|חזרה להתחלה|אתר חדש|restart|start over)$/i;
+const EDIT = /^(ערוך|עריכה|ערוך אתר|לערוך|שינוי|שינויים|לשנות|תיקון)$/i;
 const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
 const MENU = /^(תפריט|menu|עזרה|help)$/i;
 
@@ -39,9 +41,10 @@ const T = {
   needText: 'כרגע אני מחכה לתשובה בטקסט 🙂',
 };
 
+const DONE_EDIT_BTN = { id: 'done_edit', title: 'סיימתי' };
 const RESTART_BTN = { id: 'restart', title: '🔄 התחל מחדש' };
 const menuButtons = (hasSite) => hasSite
-  ? [{ id: 'domain', title: 'דומיין משלי' }, { id: 'design', title: 'החלף עיצוב' }, { id: 'restart', title: 'אתר חדש' }]
+  ? [{ id: 'edit', title: '✏️ ערוך אתר' }, { id: 'design', title: 'החלף עיצוב' }, { id: 'domain', title: 'דומיין משלי' }]
   : [{ id: 'restart', title: 'בניית אתר' }];
 
 // One message at a time per user (photos often arrive as a burst of parallel webhooks).
@@ -106,6 +109,15 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   }
   if (MENU.test(text)) return ask(T.menu, menuButtons(!!site));
   if (btn === 'view' && site) return say(siteUrl(site));
+  if (site && (btn === 'edit' || EDIT.test(text))) { go('editing'); return ask(EDIT_HELP(!!config.ai.apiKey), [DONE_EDIT_BTN]); }
+  if (site && btn === 'done_edit') { go('site_ready'); return ask(T.built(siteUrl(site)), menuButtons(true)); }
+  if (site && btn === 'undo') {
+    if (!user.draft.undo) return ask(T.menu, menuButtons(true));
+    const restored = db.updateSite(site.id, user.draft.undo);
+    writeSite(restored);
+    go('editing', { ...user.draft, undo: undefined });
+    return ask(`↩️ ביטלתי את השינוי האחרון.\n${siteUrl(restored)}`, [DONE_EDIT_BTN]);
+  }
   if (site && (btn === 'design' || DESIGN.test(text))) { go('choose_design'); return sendDesigns(site, io); }
   const designPick = /^design_(\d)$/.exec(btn || '');
   if (site && designPick) return applyDesign(user, site, Number(designPick[1]), io);
@@ -188,9 +200,21 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
       if (/^[123]$/.test(text) && site) return applyDesign(user, site, Number(text), io);
       return sendDesigns(site, io);
 
-    case 'site_ready':
+    case 'editing':
+    case 'site_ready': {
       if (msg.type === 'image' && site) return addPhotoToSite(site, msg, io, ackDelayMs);
-      return ask(T.menu, menuButtons(!!site));
+      if (!site || !text) return ask(T.menu, menuButtons(!!site));
+      const res = await applyEdit(site, text);
+      if (res.changed) {
+        const undo = { business: site.business, content: site.content, photos: site.photos };
+        const updated = db.updateSite(site.id, res.fields);
+        writeSite(updated);
+        go('editing', { ...user.draft, undo });
+        return ask(`✅ ${res.reply}\n${siteUrl(updated)}\n\nעוד שינוי? פשוט כתוב אותו.`, [DONE_EDIT_BTN, { id: 'undo', title: '↩️ בטל שינוי' }]);
+      }
+      if (res.reply) return ask(res.reply, user.state === 'editing' ? [DONE_EDIT_BTN] : menuButtons(true));
+      return user.state === 'editing' ? ask(EDIT_HELP(false), [DONE_EDIT_BTN]) : ask(T.menu, menuButtons(true));
+    }
 
     default:
       go('new', {});

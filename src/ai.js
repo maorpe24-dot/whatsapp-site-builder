@@ -89,3 +89,59 @@ export function fallbackContent(business) {
     accentColor: '#f59e0b',
   };
 }
+
+const EDIT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['changed', 'reply', 'business', 'content', 'removePhotos', 'heroPhoto'],
+  properties: {
+    changed: { type: 'boolean', description: 'true אם ביצעת שינוי באתר' },
+    reply: { type: 'string', description: 'משפט קצר ללקוח: מה שינית, או שאלת הבהרה אם הבקשה לא ברורה' },
+    business: {
+      type: 'object', additionalProperties: false,
+      required: ['name', 'phone', 'area', 'hours'],
+      properties: { name: { type: 'string' }, phone: { type: 'string' }, area: { type: 'string' }, hours: { type: 'string' } },
+    },
+    content: {
+      type: 'object', additionalProperties: false,
+      required: ['headline', 'tagline', 'about', 'services', 'cta', 'primaryColor', 'accentColor'],
+      properties: {
+        headline: { type: 'string' }, tagline: { type: 'string' }, about: { type: 'string' }, cta: { type: 'string' },
+        primaryColor: { type: 'string' }, accentColor: { type: 'string' },
+        services: {
+          type: 'array',
+          items: { type: 'object', additionalProperties: false, required: ['title', 'text'], properties: { title: { type: 'string' }, text: { type: 'string' } } },
+        },
+      },
+    },
+    removePhotos: { type: 'array', items: { type: 'integer' }, description: 'מספרי תמונות למחיקה (1 = הראשונה). ריק אם לא ביקשו' },
+    heroPhoto: { type: 'integer', description: 'מספר התמונה שתהיה התמונה הראשית, או 0 בלי שינוי' },
+  },
+};
+
+const EDIT_SYSTEM = `אתה עורך את התוכן של דף נחיתה בעברית לעסק קטן, לפי בקשה של בעל העסק בוואטסאפ.
+החזר את כל השדות במצבם המעודכן. שנה רק את מה שהתבקש, והשאר את כל השאר בדיוק כמו שהוא.
+אל תמציא עובדות שבעל העסק לא מסר. אם הבקשה לא ברורה או לא קשורה לאתר, אל תשנה כלום (changed=false) ושאל שאלה קצרה ב-reply.
+התמונות ממוספרות לפי הסדר באתר: 1 היא התמונה הראשית, 2 והלאה בגלריה.`;
+
+/** Applies a free-text change request to a site with Claude. Returns null if AI isn't configured. */
+export async function aiEdit(site, request) {
+  if (!config.ai.apiKey) return null;
+  const { theme, ...content } = site.content;
+  const current = { business: site.business, content, photoCount: site.photos.length };
+  const res = await getClient().beta.messages.create({
+    model: config.ai.model,
+    max_tokens: 6000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: EDIT_SCHEMA } },
+    system: EDIT_SYSTEM,
+    messages: [{ role: 'user', content: `האתר כרגע:\n${JSON.stringify(current, null, 2)}\n\nהבקשה של בעל העסק:\n${request}` }],
+  });
+  if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') throw new Error(`stop_reason ${res.stop_reason}`);
+  const out = JSON.parse(res.content.find((b) => b.type === 'text')?.text);
+  if (!HEX.test(out.content.primaryColor)) out.content.primaryColor = content.primaryColor;
+  if (!HEX.test(out.content.accentColor)) out.content.accentColor = content.accentColor;
+  out.content.services = out.content.services.slice(0, 8);
+  return out;
+}

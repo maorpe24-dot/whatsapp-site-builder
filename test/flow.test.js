@@ -232,3 +232,32 @@ test('photos are enhanced (rotated, resized, jpeg)', async () => {
   assert.equal(meta.width, 1800);
   assert.equal(await enhancePhoto(Buffer.from('not an image')), null);
 });
+
+test('customer edits the site text and photos from WhatsApp (no AI key)', async () => {
+  const io = fakeIO();
+  const html = () => fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8');
+  await say(io, { buttonId: 'edit' });
+  assert.match(last(io).text, /שעות:/);
+  await say(io, { text: 'שעות: א-ה 8:00-20:00' });
+  assert.match(last(io).text, /עדכנתי את שעות הפעילות/);
+  assert.match(html(), /א-ה 8:00-20:00/);
+  await say(io, { text: 'הוסף שירות: משלוחים - עד הבית תוך 30 דקות' });
+  assert.match(html(), /משלוחים/);
+  assert.match(html(), /עד הבית תוך 30 דקות/);
+  await say(io, { buttonId: 'undo' });
+  assert.doesNotMatch(html(), /משלוחים/);
+  const before = db.getSiteBySlug('pitza-msha').photos;
+  await say(io, { text: 'תמונה ראשית 3' });
+  assert.equal(db.getSiteBySlug('pitza-msha').photos[0], before[2]);
+  await say(io, { text: 'מחק תמונה 2' });
+  assert.equal(db.getSiteBySlug('pitza-msha').photos.length, before.length - 1);
+  await say(io, { text: 'מחק תמונה 99' });
+  assert.match(last(io).text, /לא מצאתי/);
+  await say(io, { text: 'בלה בלה' }); // unknown, no AI -> help
+  assert.match(last(io).text, /בפורמט הזה/);
+  await say(io, { buttonId: 'done_edit' });
+  assert.equal(db.getUser(PHONE).state, 'site_ready');
+  // free text from the main menu also works as an edit
+  await say(io, { text: 'טלפון: 052-7654321' });
+  assert.match(html(), /052-7654321/);
+});
