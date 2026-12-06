@@ -1,0 +1,136 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sitebot-'));
+process.env.DATA_DIR = tmp;
+process.env.BASE_DOMAIN = 'example.co.il';
+process.env.ADMIN_WHATSAPP = '972599999999';
+process.env.ADMIN_PASSWORD = 'pw';
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.PORKBUN_API_KEY;
+
+const db = await import('../src/db.js');
+const { handleIncoming, onApproved, localPhone } = await import('../src/bot.js');
+const { slugify, normalizeDomain } = await import('../src/slug.js');
+const { parseWebhook } = await import('../src/whatsapp.js');
+const { createApp } = await import('../src/server.js');
+
+before(() => db.openDb(':memory:'));
+
+function fakeIO() {
+  const sent = [];
+  return {
+    sent,
+    sendText: async (to, text) => sent.push({ to, text }),
+    sendButtons: async (to, text, buttons) => sent.push({ to, text, buttons }),
+    fetchMedia: async () => ({ buffer: Buffer.from('fakejpg'), mime: 'image/jpeg' }),
+  };
+}
+const PHONE = '972501234567';
+const say = (io, m) => handleIncoming({ from: PHONE, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
+const last = (io) => io.sent.at(-1);
+
+test('unapproved number gets pending reply and admin is notified once', async () => {
+  const io = fakeIO();
+  await say(io, { text: 'היי' });
+  await say(io, { text: 'שוב' });
+  const toAdmin = io.sent.filter((m) => m.to === '972599999999');
+  assert.equal(toAdmin.length, 1);
+  assert.match(toAdmin[0].text, /פנייה חדשה/);
+  assert.match(last(io).text, /לקוחות רשומים/);
+});
+
+test('full flow after approval: details, photos, site built', async () => {
+  const io = fakeIO();
+  db.setApproved(PHONE, true);
+  await onApproved(PHONE, io);
+  assert.match(last(io).text, /אושר/);
+
+  await say(io, { text: 'פיצה משה' });
+  await say(io, { text: 'פיצריה עם תנור אבן' });
+  await say(io, { buttonId: 'same_phone' });
+  await say(io, { text: 'חיפה' });
+  await say(io, { buttonId: 'skip' });
+  await handleIncoming({ from: PHONE, type: 'image', mediaId: 'm1' }, io, { ackDelayMs: 0 });
+  await handleIncoming({ from: PHONE, type: 'image', mediaId: 'm2' }, io, { ackDelayMs: 0 });
+  assert.match(last(io).text, /קיבלתי 2 תמונות/);
+  await say(io, { buttonId: 'build' });
+
+  assert.match(last(io).text, /האתר שלך מוכן/);
+  assert.match(last(io).text, /https:\/\/pitza-msha\.example\.co\.il/);
+  const site = db.getSiteBySlug('pitza-msha');
+  assert.equal(site.business.phone, '050-1234567');
+  assert.equal(site.business.hours, '');
+  assert.equal(site.photos.length, 2);
+  const html = fs.readFileSync(path.join(tmp, 'sites', site.slug, 'index.html'), 'utf8');
+  assert.match(html, /dir="rtl"/);
+  assert.match(html, /wa\.me\/972501234567/);
+  assert.match(html, /img\/photo-1\.jpg/);
+});
+
+test('domain request flow (demo mode) creates a lead for the admin', async () => {
+  const io = fakeIO();
+  await say(io, { buttonId: 'domain' });
+  await say(io, { text: 'pizzamoshe' });
+  const offer = last(io);
+  assert.ok(offer.buttons.length >= 1, 'offers buttons');
+  assert.match(offer.text, /₪/);
+  await say(io, { buttonId: 'pick_0' });
+  assert.match(last(io).text, /שמרתי לך/);
+  assert.ok(io.sent.some((m) => m.to === '972599999999' && /ליד חדש/.test(m.text)));
+  const site = db.getSiteBySlug('pitza-msha');
+  assert.equal(site.domain_status, 'requested');
+  assert.equal(site.domain, offer.buttons[0].title);
+});
+
+test('extra photo after build updates the site', async () => {
+  const io = fakeIO();
+  await handleIncoming({ from: PHONE, type: 'image', mediaId: 'm3' }, io, { ackDelayMs: 0 });
+  assert.match(last(io).text, /עודכן/);
+  assert.equal(db.getSiteBySlug('pitza-msha').photos.length, 3);
+});
+
+test('http: host routing, caddy ask, admin auth, webhook verify', async () => {
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    // fetch() ignores a custom Host header, so use http.get for host routing.
+    const page = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: server.address().port, path: '/', headers: { host: 'pitza-msha.example.co.il' } }, (res) => {
+        let body = ''; res.on('data', (c) => { body += c; }); res.on('end', () => resolve({ status: res.statusCode, body }));
+      }).on('error', reject);
+    });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /dir="rtl"/);
+    let r;
+    r = await fetch(`${base}/caddy/ask?domain=pitza-msha.example.co.il`); assert.equal(r.status, 200);
+    r = await fetch(`${base}/caddy/ask?domain=evil.com`); assert.equal(r.status, 404);
+    // requested (unpaid) custom domain must not get a certificate yet
+    const site = db.getSiteBySlug('pitza-msha');
+    r = await fetch(`${base}/caddy/ask?domain=${site.domain}`); assert.equal(r.status, 404);
+    r = await fetch(`${base}/admin`); assert.equal(r.status, 401);
+    r = await fetch(`${base}/admin`, { headers: { authorization: 'Basic ' + Buffer.from('admin:pw').toString('base64') } });
+    assert.equal(r.status, 200);
+    assert.match(await r.text(), /פיצה משה/);
+    r = await fetch(`${base}/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=x`); assert.equal(r.status, 403);
+  } finally { server.close(); }
+});
+
+test('helpers', () => {
+  assert.equal(slugify('Pizza Moshe!'), 'pizza-moshe');
+  assert.equal(slugify('מספרת יוסי'), 'msprt-yosi');
+  assert.equal(normalizeDomain('https://www.Pizza-Moshe.com/'), 'pizza-moshe.com');
+  assert.equal(normalizeDomain('not a domain'), null);
+  assert.equal(localPhone('972501234567'), '050-1234567');
+  const msgs = parseWebhook({ entry: [{ changes: [{ value: { contacts: [{ profile: { name: 'Dana' } }], messages: [
+    { id: 'a', from: '9725', type: 'text', text: { body: 'hi' } },
+    { id: 'b', from: '9725', type: 'image', image: { id: 'img1' } },
+    { id: 'c', from: '9725', type: 'interactive', interactive: { button_reply: { id: 'build', title: 'בנה' } } },
+  ] } }] }] });
+  assert.deepEqual(msgs.map((m) => [m.type, m.text || m.mediaId || '', m.buttonId || '']), [['text', 'hi', ''], ['image', 'img1', ''], ['button', 'בנה', 'build']]);
+});

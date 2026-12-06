@@ -1,0 +1,115 @@
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const STYLE = `<style>
+  body{font-family:system-ui,Arial,sans-serif;margin:0;background:#f4f5f7;color:#222}
+  .wrap{max-width:1100px;margin:0 auto;padding:24px}
+  h1{margin:0 0 16px} h2{margin:32px 0 12px}
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden}
+  th,td{padding:10px;border-bottom:1px solid #eee;text-align:right;vertical-align:top;font-size:14px}
+  th{background:#fafafa}
+  .msg{background:#e7f5ec;border:1px solid #b7e2c4;padding:10px 14px;border-radius:8px;margin-bottom:16px}
+  button{cursor:pointer;border:0;border-radius:6px;padding:6px 10px;margin:2px;background:#1f6feb;color:#fff;font-size:13px}
+  button.grey{background:#888} button.red{background:#d33} button.green{background:#1a7f37}
+  .badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#eee}
+  .requested{background:#fff3cd} .active{background:#d1f2dc} .pending{background:#fde2e1}
+  form.inline{display:inline} input{padding:7px;border:1px solid #ccc;border-radius:6px}
+  nav a{margin-left:14px}
+</style>`;
+
+export function adminPage({ sites, users, siteUrl, msg, requireApproval }) {
+  const pending = users.filter((u) => !u.approved);
+  const approved = users.filter((u) => u.approved);
+  const userRow = (u) => `<tr>
+    <td dir="ltr">+${esc(u.phone)}</td><td>${esc(u.name || '')}</td><td>${esc(u.note || '')}</td><td>${esc(u.updated_at)}</td>
+    <td><form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}">
+      ${u.approved
+        ? '<button class="red" name="action" value="block">חסום</button>'
+        : '<button class="green" name="action" value="approve">✅ שילם, אשר</button>'}
+    </form></td></tr>`;
+
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול</title>${STYLE}</head>
+<body><div class="wrap">
+<nav><a href="/admin">ניהול</a><a href="/sim">סימולטור צ'אט</a></nav>
+<h1>פאנל ניהול</h1>
+${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
+
+<h2>לקוחות שממתינים לאישור (${pending.length})</h2>
+${requireApproval ? '' : '<p>⚠️ אישור לקוחות כבוי (REQUIRE_APPROVAL=false): כל מספר יכול להשתמש בבוט.</p>'}
+<table><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
+${pending.map(userRow).join('') || '<tr><td colspan="5">אין ממתינים</td></tr>'}</table>
+
+<h2>הוספת לקוח ששילם</h2>
+<form method="post" action="/admin/users">
+  <input name="phone" placeholder="מספר טלפון, למשל 050-1234567" required dir="ltr">
+  <input name="note" placeholder="הערה (למשל: שילם 199 ₪ בביט)">
+  <button class="green" name="action" value="approve">אשר</button>
+</form>
+
+<h2>לקוחות מאושרים (${approved.length})</h2>
+<table><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
+${approved.map(userRow).join('') || '<tr><td colspan="5">עדיין אין</td></tr>'}</table>
+
+<h2>אתרים (${sites.length})</h2>
+<table><tr><th>עסק</th><th>בעלים</th><th>כתובת</th><th>דומיין</th><th>פעולות</th></tr>
+${sites.map((s) => `<tr>
+  <td><b>${esc(s.business.name)}</b><br><small>${esc(s.business.category)}</small></td>
+  <td dir="ltr">+${esc(s.owner_phone)}</td>
+  <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a></td>
+  <td>${s.domain ? `${esc(s.domain)}<br><span class="badge ${esc(s.domain_status)}">${s.domain_status === 'active' ? 'פעיל' : 'ממתין לתשלום'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}` : '—'}</td>
+  <td>${s.domain && s.domain_status !== 'active' ? `<form class="inline" method="post" action="/admin/sites/${s.id}/domain">
+      <button class="grey" name="action" value="quote">בדיקת מחיר (בלי חיוב)</button>
+      <button name="action" value="register" onclick="return confirm('לרשום את ${esc(s.domain)}? זה יחייב את היתרה ב-Porkbun.')">שולם, רשום דומיין</button>
+      <button class="grey" name="action" value="activate">כבר רשום, הפעל</button>
+      <button class="red" name="action" value="cancel">בטל</button></form>` : ''}</td>
+</tr>`).join('') || '<tr><td colspan="5">עדיין אין אתרים</td></tr>'}
+</table>
+</div></body></html>`;
+}
+
+export function simulatorPage() {
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>סימולטור</title>${STYLE}
+<style>
+  #chat{background:#e5ddd5;height:60vh;overflow:auto;padding:16px;border-radius:10px}
+  .b{max-width:75%;padding:8px 12px;border-radius:8px;margin:6px 0;white-space:pre-wrap;word-break:break-word}
+  .me{background:#dcf8c6;margin-right:auto} .bot{background:#fff}
+  .bot button{display:block;margin-top:6px;background:#fff;color:#1f6feb;border:1px solid #1f6feb}
+  .bar{display:flex;gap:8px;margin-top:10px} .bar input[type=text]{flex:1}
+  img.thumb{max-width:140px;border-radius:6px}
+</style></head><body><div class="wrap">
+<nav><a href="/admin">ניהול</a><a href="/sim">סימולטור צ'אט</a></nav>
+<h1>סימולטור צ'אט</h1>
+<p>כאן אפשר לבדוק את הבוט בלי חשבון Meta. מספר חדש יקבל הודעת "ממתין לאישור" עד שתאשר אותו בפאנל הניהול.</p>
+<div class="bar"><label>מספר הלקוח: <input id="from" value="972500000001" dir="ltr"></label><label>שם: <input id="name" value="לקוח בדיקה"></label></div>
+<div id="chat"></div>
+<div class="bar">
+  <input type="text" id="text" placeholder="כתוב הודעה..." autofocus>
+  <label><button type="button" onclick="document.getElementById('file').click()">📷 תמונות</button><input type="file" id="file" accept="image/*" multiple hidden></label>
+  <button id="send">שלח</button>
+</div>
+<script>
+const chat = document.getElementById('chat');
+const linkify = (t) => t.replace(/[&<>]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/(https?:\\/\\/\\S+)/g, '<a href="$1" target="_blank">$1</a>');
+function bubble(cls, html) { const d = document.createElement('div'); d.className = 'b ' + cls; d.innerHTML = html; chat.appendChild(d); chat.scrollTop = 1e9; return d; }
+async function send(payload, label) {
+  if (label) bubble('me', label);
+  const res = await fetch('/sim/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: document.getElementById('from').value, name: document.getElementById('name').value, ...payload }) });
+  for (const m of await res.json()) {
+    const d = bubble('bot', linkify(m.text));
+    for (const b of m.buttons || []) {
+      const btn = document.createElement('button'); btn.textContent = b.title;
+      btn.onclick = () => send({ buttonId: b.id, text: b.title }, b.title); d.appendChild(btn);
+    }
+  }
+}
+document.getElementById('send').onclick = () => { const t = document.getElementById('text'); if (!t.value) return; const v = t.value; t.value = ''; send({ text: v }, linkify(v)); };
+document.getElementById('text').onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('send').click(); };
+document.getElementById('file').onchange = async (e) => {
+  for (const f of e.target.files) {
+    const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+    await send({ image: data }, '<img class="thumb" src="' + data + '">');
+  }
+  e.target.value = '';
+};
+</script></div></body></html>`;
+}
