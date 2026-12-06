@@ -1,19 +1,44 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { sitesDir } from './config.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
 
-/** Saves incoming photos into the site's folder and returns their file names. */
-export function savePhotos(slug, photos, startIndex = 0) {
+/**
+ * Makes a phone photo look more professional: fixes rotation, crops to a max size,
+ * stretches contrast a little, warms up colors and sharpens. Falls back to the original.
+ */
+export async function enhancePhoto(buffer) {
+  try {
+    const out = await sharp(buffer, { failOn: 'none' })
+      .rotate()
+      .resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
+      .normalise({ lower: 1, upper: 99 })
+      .modulate({ brightness: 1.04, saturation: 1.15 })
+      .linear(1.06, -6)
+      .sharpen({ sigma: 0.9 })
+      .jpeg({ quality: 84, mozjpeg: true })
+      .toBuffer();
+    return { buffer: out, mime: 'image/jpeg' };
+  } catch {
+    return null;
+  }
+}
+
+/** Saves incoming photos (enhanced) into the site's folder and returns their file names. */
+export async function savePhotos(slug, photos, startIndex = 0) {
   const dir = path.join(sitesDir(), slug, 'img');
   fs.mkdirSync(dir, { recursive: true });
-  return photos.map((p, i) => {
-    const name = `photo-${startIndex + i + 1}.${EXT[p.mime] || 'jpg'}`;
-    fs.writeFileSync(path.join(dir, name), p.buffer);
-    return name;
-  });
+  const names = [];
+  for (const [i, p] of photos.entries()) {
+    const photo = (await enhancePhoto(p.buffer)) || p;
+    const name = `photo-${startIndex + i + 1}.${EXT[photo.mime] || 'jpg'}`;
+    fs.writeFileSync(path.join(dir, name), photo.buffer);
+    names.push(name);
+  }
+  return names;
 }
 
 /** Israeli local number → international digits for wa.me / tel links. */
@@ -23,7 +48,48 @@ export function intlPhone(phone) {
   return d;
 }
 
-export function renderSite({ business, content, photos }) {
+export const DESIGNS = [
+  { id: 1, name: 'מודרני', desc: 'תמונה גדולה במסך מלא, כרטיסים נקיים' },
+  { id: 2, name: 'אלגנטי', desc: 'רקע בהיר, גופן קלאסי, תמונה בצד' },
+  { id: 3, name: 'נועז', desc: 'רקע כהה, כותרות גדולות וצבעוניות' },
+];
+
+const THEME_CSS = {
+  1: '',
+  2: `
+  body { background: #fbf8f3; font-family: "Assistant", system-ui, Arial, sans-serif; }
+  h1, h2, h3 { font-family: "Frank Ruhl Libre", "David Libre", David, Georgia, serif; font-weight: 700; }
+  header.hero { min-height: auto; padding: 56px 0; color: #1c1c1c; background: linear-gradient(180deg, #fff, #fbf8f3); border-bottom: 1px solid #eee3d3; }
+  .hero-inner { display: grid; grid-template-columns: 1fr; gap: 32px; align-items: center; }
+  @media (min-width: 760px) { .hero-inner.has-img { grid-template-columns: 1.1fr 1fr; } }
+  .hero-img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 4px; box-shadow: -14px 14px 0 var(--a); margin-left: 14px; }
+  header.hero h1 { color: var(--p); }
+  .btn-call { border: 2px solid var(--p); }
+  h2 { text-align: center; }
+  h2::after { content: ""; display: block; width: 56px; height: 2px; background: var(--a); margin: .4em auto 0; }
+  section .wrap > p { text-align: center; max-width: 44em; margin: 0 auto; }
+  .card { box-shadow: none; border: 1px solid #eee3d3; border-top: 1px solid #eee3d3; border-radius: 4px; text-align: center; }
+  .gallery img { border-radius: 4px; }
+  section.alt { background: #fff; }
+  footer { background: #fbf8f3; color: #777; border-top: 1px solid #eee3d3; }`,
+  3: `
+  body { background: #0f0f13; color: #e9e9ee; }
+  header.hero { min-height: 88vh; background: ${'${HERO3}'}; }
+  header.hero h1 { font-size: clamp(2.8rem, 9vw, 5.2rem); font-weight: 900; letter-spacing: -.02em; }
+  header.hero p { font-size: 1.4rem; opacity: .92; }
+  .btn { border-radius: 10px; text-transform: none; }
+  .btn-call { background: transparent; color: #fff; border: 2px solid #fff; }
+  h2 { color: var(--a); font-size: 2.4rem; font-weight: 900; }
+  .card { background: #1a1a22; color: #e9e9ee; box-shadow: none; border-top: 0; border-right: 4px solid var(--a); border-radius: 8px; }
+  .card a { color: var(--a); }
+  .gallery { gap: 6px; }
+  .gallery img { border-radius: 0; transition: transform .3s; }
+  .gallery img:hover { transform: scale(1.03); }
+  section.alt { background: #15151b; }
+  footer { background: #000; }`,
+};
+
+export function renderSite({ business, content, photos }, { theme = content.theme || 1, preview = false } = {}) {
   const c = content;
   const phone = intlPhone(business.phone);
   const wa = `https://wa.me/${phone}?text=${encodeURIComponent(`היי, הגעתי מהאתר של ${business.name}`)}`;
@@ -43,6 +109,8 @@ export function renderSite({ business, content, photos }) {
 ${hero ? `<meta property="og:image" content="${esc(hero)}">` : ''}
 <style>
   :root { --p: ${c.primaryColor}; --a: ${c.accentColor}; }
+  .hero-img { display: none; }
+  .preview-bar { position: sticky; top: 0; z-index: 9; background: #111; color: #fff; text-align: center; padding: 8px; font-size: .95rem; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "Assistant", "Rubik", system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: #1c1c1c; line-height: 1.6; background: #fafafa; }
   .wrap { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
@@ -65,15 +133,22 @@ ${hero ? `<meta property="og:image" content="${esc(hero)}">` : ''}
   .float-wa { position: fixed; bottom: 18px; left: 18px; width: 58px; height: 58px; border-radius: 50%; background: #25d366;
     display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   .float-wa svg { width: 32px; height: 32px; fill: #fff; }
+  section.alt { background: #fff; }
+${(THEME_CSS[theme] || '').replace('${HERO3}', hero ? `linear-gradient(135deg, color-mix(in srgb, var(--p) 85%, transparent), rgba(0,0,0,.75)), url('${esc(hero)}') center/cover` : 'linear-gradient(135deg, var(--p), #000)')}
+${theme === 2 ? '  .hero-img { display: block; }' : ''}
 </style>
 </head>
 <body>
+${preview ? `<div class="preview-bar">תצוגה מקדימה: עיצוב ${theme} (${esc(DESIGNS[theme - 1]?.name)})</div>` : ''}
 <header class="hero">
-  <div class="wrap">
-    <h1>${esc(c.headline)}</h1>
-    <p>${esc(c.tagline)}</p>
-    <a class="btn btn-wa" href="${esc(wa)}">${esc(c.cta)}</a>
-    <a class="btn btn-call" href="tel:+${esc(phone)}">התקשרו: ${esc(business.phone)}</a>
+  <div class="wrap hero-inner${hero ? ' has-img' : ''}">
+    <div class="hero-text">
+      <h1>${esc(c.headline)}</h1>
+      <p>${esc(c.tagline)}</p>
+      <a class="btn btn-wa" href="${esc(wa)}">${esc(c.cta)}</a>
+      <a class="btn btn-call" href="tel:+${esc(phone)}">התקשרו: ${esc(business.phone)}</a>
+    </div>
+    ${hero ? `<img class="hero-img" src="${esc(hero)}" alt="${esc(business.name)}">` : ''}
   </div>
 </header>
 
@@ -82,7 +157,7 @@ ${hero ? `<meta property="og:image" content="${esc(hero)}">` : ''}
   <p>${esc(c.about)}</p>
 </div></section>
 
-${c.services?.length ? `<section style="background:#fff"><div class="wrap">
+${c.services?.length ? `<section class="alt"><div class="wrap">
   <h2>מה אנחנו מציעים</h2>
   <div class="services">
     ${c.services.map((s) => `<div class="card"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('\n    ')}
@@ -96,7 +171,7 @@ ${gallery.length ? `<section><div class="wrap">
   </div>
 </div></section>` : ''}
 
-<section style="background:#fff"><div class="wrap">
+<section class="alt"><div class="wrap">
   <h2>יצירת קשר</h2>
   <div class="info">
     <div class="card"><h3>טלפון</h3><p><a href="tel:+${esc(phone)}">${esc(business.phone)}</a></p></div>
@@ -119,5 +194,7 @@ export function writeSite(site) {
   const dir = path.join(sitesDir(), site.slug);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'index.html'), renderSite(site));
+  // Previews of all designs, so the owner can compare and switch at any time.
+  for (const d of DESIGNS) fs.writeFileSync(path.join(dir, `design-${d.id}.html`), renderSite(site, { theme: d.id, preview: true }));
   return dir;
 }

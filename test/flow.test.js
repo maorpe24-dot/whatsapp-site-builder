@@ -61,6 +61,16 @@ test('full flow after approval: details, photos, site built', async () => {
   assert.match(last(io).text, /קיבלתי 2 תמונות/);
   await say(io, { buttonId: 'build' });
 
+  // 3 designs to choose from, each with a preview page
+  const designs = io.sent.at(-2).text;
+  assert.match(designs, /3 עיצובים/);
+  assert.match(designs, /https:\/\/pitza-msha\.example\.co\.il\/design-3\.html/);
+  assert.deepEqual(last(io).buttons.map((b) => b.id), ['design_1', 'design_2', 'design_3']);
+  for (const n of [1, 2, 3]) assert.ok(fs.existsSync(path.join(tmp, 'sites', 'pitza-msha', `design-${n}.html`)));
+  await say(io, { buttonId: 'design_2' });
+  assert.equal(db.getSiteBySlug('pitza-msha').content.theme, 2);
+  assert.match(fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8'), /Frank Ruhl Libre/);
+
   assert.match(last(io).text, /האתר שלך מוכן/);
   assert.match(last(io).text, /https:\/\/pitza-msha\.example\.co\.il/);
   const site = db.getSiteBySlug('pitza-msha');
@@ -195,4 +205,30 @@ test('login page sets a session cookie; settings page saves keys', async () => {
     assert.equal(config.whatsapp.token, savedToken);
     assert.equal(config.admin.whatsapp, savedAdmin);
   } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('restart from the middle of the questions', async () => {
+  const io = fakeIO();
+  const p = '972501112233';
+  db.setApproved(p, true);
+  await onApproved(p, io);
+  await handleIncoming({ from: p, type: 'text', text: 'עסק כלשהו' }, io);
+  await handleIncoming({ from: p, type: 'text', text: 'משהו' }, io);
+  assert.ok(last(io).buttons.some((b) => b.id === 'restart'), 'restart button offered');
+  await handleIncoming({ from: p, type: 'button', buttonId: 'restart' }, io);
+  assert.match(last(io).text, /מה שם העסק/);
+  await handleIncoming({ from: p, type: 'text', text: 'מההתחלה' }, io);
+  assert.match(last(io).text, /מה שם העסק/);
+  assert.equal(db.getUser(p).state, 'ask_name');
+});
+
+test('photos are enhanced (rotated, resized, jpeg)', async () => {
+  const { enhancePhoto } = await import('../src/generator.js');
+  const sharp = (await import('sharp')).default;
+  const png = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#808080' } }).png().toBuffer();
+  const out = await enhancePhoto(png);
+  assert.equal(out.mime, 'image/jpeg');
+  const meta = await sharp(out.buffer).metadata();
+  assert.equal(meta.width, 1800);
+  assert.equal(await enhancePhoto(Buffer.from('not an image')), null);
 });

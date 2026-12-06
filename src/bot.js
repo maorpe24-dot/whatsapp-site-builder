@@ -3,18 +3,19 @@ import path from 'node:path';
 import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { generateContent } from './ai.js';
-import { savePhotos, writeSite } from './generator.js';
+import { savePhotos, writeSite, DESIGNS } from './generator.js';
 import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
 const DONE = /^(סיום|סיימתי|זהו|done|בנה|תבנה)/i;
-const RESTART = /^(התחל מחדש|אתר חדש|restart)$/i;
+const RESTART = /^(התחל מחדש|להתחיל מחדש|מההתחלה|התחלה|חזור להתחלה|חזרה להתחלה|אתר חדש|restart|start over)$/i;
+const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
 const MENU = /^(תפריט|menu|עזרה|help)$/i;
 
 const T = {
-  welcome: (name) => `היי${name ? ` ${name}` : ''}! 👋\nאני בונה לך אתר לעסק תוך כמה דקות, ישר מהוואטסאפ.\n\nנתחיל: *מה שם העסק?*`,
+  welcome: (name) => `היי${name ? ` ${name}` : ''}! 👋\nאני בונה לך אתר לעסק תוך כמה דקות, ישר מהוואטסאפ.\n(בכל שלב אפשר לכתוב *התחל מחדש* כדי לחזור להתחלה)\n\nנתחיל: *מה שם העסק?*`,
   askCategory: 'מעולה! *במה העסק עוסק?* (למשל: "מספרה לגברים", "שיפוצים כלליים", "קונדיטוריה ביתית")\nכמה מילים על מה שאתם עושים יעזרו לי לכתוב אתר טוב יותר.',
   askPhone: (p) => `איזה *מספר טלפון* להציג באתר?\nאפשר ללחוץ על הכפתור כדי להשתמש במספר הזה (${p}), או לכתוב מספר אחר.`,
   askArea: '*איפה העסק נמצא?* (עיר, כתובת או אזור שירות)\nאפשר לכתוב "דלג".',
@@ -23,6 +24,8 @@ const T = {
   gotPhotos: (n) => `${n === 1 ? 'קיבלתי תמונה אחת' : `קיבלתי ${n} תמונות`} ✅ אפשר לשלוח עוד, או לבנות את האתר עכשיו.`,
   building: '⏳ בונה לך את האתר... זה לוקח בערך דקה.',
   built: (url) => `🎉 האתר שלך מוכן!\n${url}\n\nרוצה כתובת משלך, כמו www.העסק-שלך.com? לחץ על "דומיין משלי".\nשליחת תמונות נוספות תעדכן את האתר אוטומטית.`,
+  chooseDesign: (links) => `✨ הכנתי לך 3 עיצובים. כנס לכל קישור ותבחר את מה שהכי מתאים לך:\n\n${links}\n\nהתמונות שלך שופרו אוטומטית (תאורה, צבעים וחדות).`,
+  pickDesign: 'איזה עיצוב לבחור?',
   updated: (url) => `✅ האתר עודכן עם התמונות החדשות:\n${url}`,
   askDomain: 'איזה דומיין היית רוצה? כתוב שם באנגלית (למשל *pizzamoshe*) או דומיין מלא (למשל *pizzamoshe.com*).',
   checking: '🔎 בודק זמינות...',
@@ -36,8 +39,9 @@ const T = {
   needText: 'כרגע אני מחכה לתשובה בטקסט 🙂',
 };
 
+const RESTART_BTN = { id: 'restart', title: '🔄 התחל מחדש' };
 const menuButtons = (hasSite) => hasSite
-  ? [{ id: 'domain', title: 'דומיין משלי' }, { id: 'view', title: 'הצג את האתר' }, { id: 'restart', title: 'אתר חדש' }]
+  ? [{ id: 'domain', title: 'דומיין משלי' }, { id: 'design', title: 'החלף עיצוב' }, { id: 'restart', title: 'אתר חדש' }]
   : [{ id: 'restart', title: 'בניית אתר' }];
 
 // One message at a time per user (photos often arrive as a burst of parallel webhooks).
@@ -102,6 +106,9 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   }
   if (MENU.test(text)) return ask(T.menu, menuButtons(!!site));
   if (btn === 'view' && site) return say(siteUrl(site));
+  if (site && (btn === 'design' || DESIGN.test(text))) { go('choose_design'); return sendDesigns(site, io); }
+  const designPick = /^design_(\d)$/.exec(btn || '');
+  if (site && designPick) return applyDesign(user, site, Number(designPick[1]), io);
   if (btn === 'domain' && site) { go('ask_domain'); return say(T.askDomain); }
 
   switch (user.state) {
@@ -117,22 +124,22 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
     case 'ask_category':
       if (!text) return say(T.needText);
       go('ask_phone', { ...user.draft, category: text.slice(0, 300) });
-      return ask(T.askPhone(localPhone(user.phone)), [{ id: 'same_phone', title: 'כן, המספר הזה' }]);
+      return ask(T.askPhone(localPhone(user.phone)), [{ id: 'same_phone', title: 'כן, המספר הזה' }, RESTART_BTN]);
 
     case 'ask_phone': {
       const phone = btn === 'same_phone' ? localPhone(user.phone) : text.replace(/[^\d+\-\s]/g, '').trim();
-      if (!phone || phone.replace(/\D/g, '').length < 9) return ask(T.askPhone(localPhone(user.phone)), [{ id: 'same_phone', title: 'כן, המספר הזה' }]);
+      if (!phone || phone.replace(/\D/g, '').length < 9) return ask(T.askPhone(localPhone(user.phone)), [{ id: 'same_phone', title: 'כן, המספר הזה' }, RESTART_BTN]);
       go('ask_area', { ...user.draft, phone });
-      return ask(T.askArea, [{ id: 'skip', title: 'דלג' }]);
+      return ask(T.askArea, [{ id: 'skip', title: 'דלג' }, RESTART_BTN]);
     }
 
     case 'ask_area':
       go('ask_hours', { ...user.draft, area: btn === 'skip' || SKIP.test(text) ? '' : text.slice(0, 150) });
-      return ask(T.askHours, [{ id: 'skip', title: 'דלג' }]);
+      return ask(T.askHours, [{ id: 'skip', title: 'דלג' }, RESTART_BTN]);
 
     case 'ask_hours':
       go('ask_photos', { ...user.draft, hours: btn === 'skip' || SKIP.test(text) ? '' : text.slice(0, 200), photos: [] });
-      return ask(T.askPhotos, [{ id: 'build', title: 'בנה את האתר' }]);
+      return ask(T.askPhotos, [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN]);
 
     case 'ask_photos': {
       if (msg.type === 'image') {
@@ -145,10 +152,10 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
         fs.writeFileSync(file, media.buffer);
         photos.push({ file, mime: media.mime });
         go('ask_photos', { ...user.draft, photos });
-        return scheduleAck(user.phone, io, T.gotPhotos(photos.length), [{ id: 'build', title: 'בנה את האתר' }], ackDelayMs);
+        return scheduleAck(user.phone, io, T.gotPhotos(photos.length), [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN], ackDelayMs);
       }
       if (btn === 'build' || DONE.test(text)) return buildSite(user, io);
-      return ask(T.askPhotos, [{ id: 'build', title: 'בנה את האתר' }]);
+      return ask(T.askPhotos, [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN]);
     }
 
     case 'ask_domain': {
@@ -176,6 +183,11 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
       return say(T.requested(offer.domain, offer.priceIls));
     }
 
+    case 'choose_design':
+      if (msg.type === 'image' && site) return addPhotoToSite(site, msg, io, ackDelayMs);
+      if (/^[123]$/.test(text) && site) return applyDesign(user, site, Number(text), io);
+      return sendDesigns(site, io);
+
     case 'site_ready':
       if (msg.type === 'image' && site) return addPhotoToSite(site, msg, io, ackDelayMs);
       return ask(T.menu, menuButtons(!!site));
@@ -192,21 +204,36 @@ async function buildSite(user, io) {
   const photos = (user.draft.photos || []).filter((p) => fs.existsSync(p.file)).map((p) => ({ buffer: fs.readFileSync(p.file), mime: p.mime }));
   const content = await generateContent(business, photos);
   const slug = uniqueSlug(business.name, db.slugTaken);
-  const photoNames = savePhotos(slug, photos);
+  const photoNames = await savePhotos(slug, photos);
   let site = db.createSite({ owner_phone: user.phone, slug, business, content, photos: photoNames });
   writeSite(site);
   fs.rmSync(uploadsDir(user.phone), { recursive: true, force: true });
-  user.state = 'site_ready';
+  user.state = 'choose_design';
   user.draft = {};
   user.site_id = site.id;
   db.saveUser(user);
-  return io.sendButtons(user.phone, T.built(siteUrl(site)), menuButtons(true));
+  return sendDesigns(site, io);
+}
+
+const designUrl = (site, id) => `${siteUrl(site).replace(/\/?$/, '/')}design-${id}.html`;
+
+async function sendDesigns(site, io) {
+  await io.sendText(site.owner_phone, T.chooseDesign(DESIGNS.map((d) => `*${d.id}. ${d.name}* (${d.desc})\n${designUrl(site, d.id)}`).join('\n\n')));
+  return io.sendButtons(site.owner_phone, T.pickDesign, DESIGNS.map((d) => ({ id: `design_${d.id}`, title: `${d.id}. ${d.name}` })));
+}
+
+async function applyDesign(user, site, id, io) {
+  const updated = db.updateSite(site.id, { content: { ...site.content, theme: id } });
+  writeSite(updated);
+  user.state = 'site_ready';
+  db.saveUser(user);
+  return io.sendButtons(user.phone, T.built(siteUrl(updated)), menuButtons(true));
 }
 
 async function addPhotoToSite(site, msg, io, ackDelayMs) {
   if (site.photos.length >= MAX_PHOTOS) return;
   const media = await readPhoto(msg, io);
-  const [name] = savePhotos(site.slug, [media], site.photos.length + Date.now() % 100000);
+  const [name] = await savePhotos(site.slug, [media], site.photos.length + Date.now() % 100000);
   const updated = db.updateSite(site.id, { photos: [...site.photos, name] });
   writeSite(updated);
   return scheduleAck(site.owner_phone, io, T.updated(siteUrl(updated)), menuButtons(true), ackDelayMs);
