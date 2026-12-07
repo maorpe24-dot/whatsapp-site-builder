@@ -89,12 +89,25 @@ const THEME_CSS = {
   footer { background: #000; }`,
 };
 
-export const SECTION_KEYS = ['about', 'services', 'gallery', 'contact'];
-export const SECTION_NAMES = { about: 'מי אנחנו', services: 'מה אנחנו מציעים', gallery: 'גלריה', contact: 'יצירת קשר' };
+export const SECTION_KEYS = ['products', 'about', 'services', 'gallery', 'contact'];
+export const SECTION_NAMES = { products: 'המוצרים שלנו', about: 'מי אנחנו', services: 'מה אנחנו מציעים', gallery: 'גלריה', contact: 'יצירת קשר' };
 export function sectionOrder(c) {
   const order = (c.sections || []).filter((k) => SECTION_KEYS.includes(k));
+  // Sites saved before the store existed have no "products" in their order: put it first.
+  if (order.length && !order.includes('products')) order.unshift('products');
   return [...new Set([...order, ...SECTION_KEYS])];
 }
+
+/** "פיצה משפחתית - 59" / "עוגת שוקולד: 120 ₪ - בהזמנה מראש" → { name, price, desc } */
+export function parseProduct(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  const m = /^(.+?)\s*[-–:]\s*₪?\s*(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:₪|ש"ח|שח|שקל(?:ים)?)?\s*(?:[-–:,]\s*(.+))?$/s.exec(t);
+  if (m) return { name: m[1].trim().slice(0, 80), price: Number(m[2].replace(',', '.')), desc: (m[3] || '').trim().slice(0, 300) };
+  return { name: t.split('\n')[0].slice(0, 80), price: null, desc: t.split('\n').slice(1).join(' ').trim().slice(0, 300) };
+}
+
+export const formatPrice = (p) => (p == null || p === '' || Number.isNaN(Number(p)) ? '' : `${Number(p).toLocaleString('he-IL', { maximumFractionDigits: 2 })} ₪`);
 
 const ICONS = {
   facebook: '<svg viewBox="0 0 24 24"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>',
@@ -122,6 +135,52 @@ function socialLinks(business) {
   ].filter(Boolean);
 }
 
+function cartHtml(products, business, phone) {
+  const data = JSON.stringify(products.map((p) => ({ name: p.name, price: p.price ?? null }))).replace(/</g, '\\u003c');
+  return `<button class="cart-btn" id="cartBtn">🛒 הסל שלי (<span id="cartCount">0</span>)</button>
+<div class="cart" id="cart"><div class="panel">
+  <h2 style="margin-top:0">הסל שלי</h2>
+  <div id="cartLines"></div>
+  <p style="font-weight:700;font-size:1.1rem">סה"כ: <span id="cartTotal"></span></p>
+  <input id="cName" placeholder="שם מלא">
+  <textarea id="cNote" rows="2" placeholder="כתובת למשלוח / הערות להזמנה"></textarea>
+  <button class="send" id="cartSend">שליחת ההזמנה בוואטסאפ</button>
+  ${business.paymentLink ? `<a class="pay" href="${esc(business.paymentLink)}" target="_blank" rel="noopener">💳 לתשלום</a>` : ''}
+  <p style="text-align:center"><a href="#" id="cartClose">המשך קנייה</a></p>
+</div></div>
+<script>
+(() => {
+  const P = ${data}, KEY = 'cart:' + location.pathname, $ = (id) => document.getElementById(id);
+  let cart = {}; try { cart = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const fmt = (n) => n.toLocaleString('he-IL', { maximumFractionDigits: 2 }) + ' ₪';
+  const save = () => { localStorage.setItem(KEY, JSON.stringify(cart)); draw(); };
+  function draw() {
+    const items = Object.entries(cart).filter(([i, q]) => P[i] && q > 0);
+    const count = items.reduce((s, [, q]) => s + q, 0);
+    $('cartCount').textContent = count; $('cartBtn').style.display = count ? 'block' : 'none';
+    $('cartLines').innerHTML = items.map(([i, q]) => '<div class="line"><span>' + P[i].name.replace(/</g, '&lt;') + (P[i].price != null ? ' · ' + fmt(P[i].price) : '') + '</span><span class="qty"><button data-d="-1" data-i="' + i + '">−</button> ' + q + ' <button data-d="1" data-i="' + i + '">+</button></span></div>').join('');
+    const total = items.reduce((s, [i, q]) => s + (P[i].price || 0) * q, 0);
+    $('cartTotal').textContent = fmt(total) + (items.some(([i]) => P[i].price == null) ? ' + פריטים במחיר לפי בירור' : '');
+  }
+  document.querySelectorAll('.product .add').forEach((b) => b.onclick = () => { const i = b.dataset.i; cart[i] = (cart[i] || 0) + 1; save(); b.textContent = '✓ נוסף'; setTimeout(() => { b.textContent = 'הוסף לסל'; }, 1200); });
+  $('cartLines').onclick = (e) => { const i = e.target.dataset.i; if (i == null) return; cart[i] = Math.max(0, (cart[i] || 0) + Number(e.target.dataset.d)); save(); };
+  $('cartBtn').onclick = () => $('cart').classList.add('open');
+  $('cartClose').onclick = (e) => { e.preventDefault(); $('cart').classList.remove('open'); };
+  $('cart').onclick = (e) => { if (e.target.id === 'cart') $('cart').classList.remove('open'); };
+  $('cartSend').onclick = () => {
+    const items = Object.entries(cart).filter(([i, q]) => P[i] && q > 0);
+    if (!items.length) return;
+    const lines = items.map(([i, q]) => q + ' × ' + P[i].name + (P[i].price != null ? ' (' + fmt(P[i].price * q) + ')' : ''));
+    const text = 'היי, אני רוצה להזמין מהאתר:\\n' + lines.join('\\n') + '\\nסה"כ: ' + $('cartTotal').textContent
+      + ($('cName').value ? '\\nשם: ' + $('cName').value : '') + ($('cNote').value ? '\\nהערות: ' + $('cNote').value : '');
+    window.open('https://wa.me/${phone}?text=' + encodeURIComponent(text), '_blank');
+    cart = {}; save(); $('cart').classList.remove('open');
+  };
+  draw();
+})();
+</script>`;
+}
+
 function creditHtml() {
   const name = config.brand.name;
   if (!name) return '';
@@ -145,7 +204,19 @@ export function renderSite({ business, content, photos }, { theme = content.them
     const list = (c.sectionPhotos?.[k] || []).filter(Boolean);
     return list.length ? `\n  <div class="sec-photos">${list.map((p) => `<img src="img/${esc(p)}" alt="${esc(business.name)}" loading="lazy">`).join('')}</div>` : '';
   };
+  const products = (c.products || []).filter((p) => p && p.name);
+  const isStore = business.siteType === 'store';
   const SECTIONS = {
+    products: () => (products.length ? `<section id="shop"><div class="wrap">
+  <h2>${esc(title('products'))}</h2>${secPhotos('products')}
+  <div class="products">
+    ${products.map((p, i) => `<div class="product">
+      ${p.photo ? `<img src="img/${esc(p.photo)}" alt="${esc(p.name)}" loading="lazy">` : ''}
+      <div class="pbody"><h3>${esc(p.name)}</h3>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}
+      <div class="prow"><b>${formatPrice(p.price) || 'מחיר בטלפון'}</b>${isStore ? `<button class="add" data-i="${i}">הוסף לסל</button>` : ''}</div></div>
+    </div>`).join('\n    ')}
+  </div>
+</div></section>` : ''),
     about: () => `<section><div class="wrap">
   <h2>${esc(title('about'))}</h2>${secPhotos('about')}
   <p>${esc(c.about)}</p>
@@ -216,6 +287,23 @@ ${hero ? `<meta property="og:image" content="${esc(hero)}">` : ''}
   section.alt { background: #fff; }
   .sec-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 0 0 18px; }
   .sec-photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 12px; }
+  .product { background: #fff; color: #1c1c1c; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.07); display: flex; flex-direction: column; }
+  .product img { width: 100%; aspect-ratio: 1; object-fit: cover; background: #f3f3f3; }
+  .product .pbody { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { margin: 0 0 4px; font-size: 1.05rem; } .product p { margin: 0 0 10px; font-size: .9rem; color: #555; }
+  .product .prow { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .product .prow b { color: var(--p); font-size: 1.1rem; }
+  .product .add { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--p); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  .cart-btn { position: fixed; bottom: 18px; right: 18px; z-index: 8; border: 0; border-radius: 999px; padding: 14px 20px; background: var(--p); color: #fff; font: inherit; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; display: none; }
+  .cart { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.45); display: none; }
+  .cart.open { display: block; }
+  .cart .panel { position: absolute; bottom: 0; right: 0; left: 0; max-height: 88vh; overflow: auto; background: #fff; color: #1c1c1c; border-radius: 18px 18px 0 0; padding: 18px; max-width: 560px; margin: 0 auto; }
+  .cart .line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .cart .qty button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #ccc; background: #fff; font-size: 1rem; cursor: pointer; }
+  .cart input, .cart textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 10px; font: inherit; margin-top: 8px; }
+  .cart .send { width: 100%; margin-top: 12px; border: 0; border-radius: 999px; padding: 14px; background: #25d366; color: #fff; font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+  .cart .pay { display: block; text-align: center; margin-top: 10px; padding: 12px; border-radius: 999px; border: 2px solid var(--p); color: var(--p); font-weight: 700; text-decoration: none; }
   .social a { display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; color: var(--p); text-decoration: none; font-weight: 700; }
   .social svg { width: 26px; height: 26px; fill: currentColor; }
   .credit { margin-top: 6px; font-size: .8rem; opacity: .75; }
@@ -231,7 +319,7 @@ ${preview ? `<div class="preview-bar">תצוגה מקדימה: עיצוב ${them
     <div class="hero-text">
       <h1>${esc(c.headline)}</h1>
       <p>${esc(c.tagline)}</p>
-      <a class="btn btn-wa" href="${esc(wa)}">${esc(c.cta)}</a>
+      ${isStore && products.length ? '<a class="btn btn-wa" href="#shop">🛒 לחנות</a>' : `<a class="btn btn-wa" href="${esc(wa)}">${esc(c.cta)}</a>`}
       <a class="btn btn-call" href="tel:+${esc(phone)}">התקשרו: ${esc(business.phone)}</a>
     </div>
     ${hero ? `<img class="hero-img" src="${esc(hero)}" alt="${esc(business.name)}">` : ''}
@@ -242,6 +330,7 @@ ${sectionsHtml}
 
 <footer>© ${new Date().getFullYear()} ${esc(business.name)}${creditHtml()}</footer>
 
+${isStore && products.length ? cartHtml(products, business, phone) : ''}
 <a class="float-wa" href="${esc(wa)}" aria-label="וואטסאפ">
   <svg viewBox="0 0 32 32"><path d="M16 3C9 3 3.3 8.6 3.3 15.6c0 2.2.6 4.4 1.7 6.3L3.2 29l7.3-1.9c1.8 1 3.9 1.5 5.9 1.5 7 0 12.7-5.7 12.7-12.6C29.1 8.6 23 3 16 3zm0 23.1c-1.9 0-3.7-.5-5.3-1.4l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1-1.6-1.5-3.5-1.5-5.4 0-5.8 4.8-10.5 10.6-10.5s10.6 4.7 10.6 10.5S21.8 26.1 16 26.1zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7.1c-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.6-1.8-1.7-2.1s0-.5.1-.6l.5-.6c.2-.2.2-.4.3-.6s0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.1-1.2 2.7 1.2 3.1 1.4 3.3 2.4 3.6 5.7 5c.8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5s.3-1.4.2-1.5c-.1-.2-.3-.3-.7-.4z"/></svg>
 </a>

@@ -52,6 +52,8 @@ test('full flow after approval: details, photos, site built', async () => {
   assert.match(last(io).text, /אושר/);
 
   await say(io, { text: 'פיצה משה' });
+  assert.deepEqual(last(io).buttons.map((b) => b.id), ['type_showcase', 'type_store']);
+  await say(io, { buttonId: 'type_showcase' });
   await say(io, { text: 'פיצריה עם תנור אבן' });
   await say(io, { buttonId: 'same_phone' });
   await say(io, { text: 'חיפה' });
@@ -223,6 +225,7 @@ test('restart from the middle of the questions', async () => {
   db.setApproved(p, true);
   await onApproved(p, io);
   await handleIncoming({ from: p, type: 'text', text: 'עסק כלשהו' }, io);
+  await handleIncoming({ from: p, type: 'button', buttonId: 'type_showcase' }, io);
   await handleIncoming({ from: p, type: 'text', text: 'משהו' }, io);
   assert.ok(last(io).buttons.some((b) => b.id === 'restart'), 'restart button offered');
   await handleIncoming({ from: p, type: 'button', buttonId: 'restart' }, io);
@@ -408,4 +411,82 @@ test('free white-background editing on our own server (rembg, mocked)', async ()
     globalThis.fetch = realFetch;
     config.rembgUrl = '';
   }
+});
+
+test('online store: products from WhatsApp (photo + caption), catalog with cart on the site', async () => {
+  const io = fakeIO();
+  const p = '972507770000';
+  const S = (m) => handleIncoming({ from: p, type: m.buttonId ? 'button' : (m.image ? 'image' : 'text'), ...m }, io, { ackDelayMs: 0 });
+  db.setApproved(p, true);
+  await onApproved(p, io);
+  await S({ text: 'הקונדיטוריה של דנה' });
+  await S({ buttonId: 'type_store' });
+  await S({ text: 'עוגות בעבודת יד' });
+  await S({ buttonId: 'same_phone' });
+  await S({ buttonId: 'skip' });
+  await S({ buttonId: 'skip' });
+  await S({ type: 'image', image: true, mediaId: 'm1' });
+  await S({ buttonId: 'build' });
+  assert.match(last(io).text, /מוצרים/);
+  await S({ buttonId: 'build' });
+  assert.match(last(io).text, /עוד לא הוספת מוצרים/);
+  await S({ type: 'image', image: true, mediaId: 'm2', text: 'עוגת שוקולד - 120 - ללא גלוטן' });
+  assert.match(last(io).text, /נוסף: \*עוגת שוקולד\* – 120 ₪/);
+  await S({ type: 'image', image: true, mediaId: 'm3' }); // photo without caption
+  assert.match(last(io).text, /השם והמחיר/);
+  await S({ text: 'עוגת גבינה: 95 ₪' });
+  assert.match(last(io).text, /עוגת גבינה/);
+  await S({ text: 'משלוח עד הבית - 25' }); // product without photo
+  await S({ buttonId: 'build' });
+  const site = db.listSites().find((x) => x.owner_phone === p);
+  assert.equal(site.business.siteType, 'store');
+  assert.deepEqual(site.content.products.map((x) => [x.name, x.price, !!x.photo]), [['עוגת שוקולד', 120, true], ['עוגת גבינה', 95, true], ['משלוח עד הבית', 25, false]]);
+  const html = fs.readFileSync(path.join(tmp, 'sites', site.slug, 'index.html'), 'utf8');
+  assert.match(html, /class="cart-btn"/);
+  assert.match(html, /הוסף לסל/);
+  assert.match(html, /href="#shop"/);
+  assert.ok(html.indexOf('id="shop"') < html.indexOf('<h2>מי אנחנו</h2>'), 'products come first');
+});
+
+test('store: manage products from WhatsApp and the online editor', async () => {
+  const io = fakeIO();
+  const p = '972507770000';
+  const S = (m) => handleIncoming({ from: p, type: m.buttonId ? 'button' : (m.image ? 'image' : 'text'), ...m }, io, { ackDelayMs: 0 });
+  const site0 = db.listSites().find((x) => x.owner_phone === p);
+  await S({ buttonId: 'social_skip' });
+  await S({ text: 'מחיר מוצר 1: 99' });
+  assert.match(last(io).text, /עודכן ל-99 ₪/);
+  await S({ text: 'הוסף מוצר: עוגיות - 30' });
+  await S({ type: 'image', image: true, mediaId: 'm9', text: 'מגש פירות - 150' });
+  assert.match(last(io).text, /מגש פירות/);
+  await S({ text: 'מחק מוצר 3' });
+  let site = db.getSite(site0.id);
+  assert.deepEqual(site.content.products.map((x) => [x.name, x.price]), [['עוגת שוקולד', 99], ['עוגת גבינה', 95], ['עוגיות', 30], ['מגש פירות', 150]]);
+  assert.ok(site.content.products[3].photo);
+
+  const { editorUrl } = await import('../src/editor.js');
+  const t = new URL(editorUrl(site)).searchParams.get('t');
+  const app = createApp({ io });
+  const server = app.listen(0);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    let r = await fetch(`${base}/edit/${site.slug}?t=${t}`);
+    assert.match(await r.text(), /הוסף מוצר/);
+    const data = { business: { ...site.business, paymentLink: 'https://pay.example.co.il/dana' },
+      content: { ...site.content, products: [{ name: 'עוגה חדשה', price: '45.5', desc: 'טעים', photo: site.content.products[3].photo }, { name: '', price: 3 }, { name: 'בלי מחיר', price: '' }, { name: 'רע', price: 5, photo: '../../x' }] },
+      photos: site.photos };
+    r = await fetch(`${base}/edit/${site.slug}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, data }) });
+    assert.equal(r.status, 200);
+    site = db.getSite(site0.id);
+    assert.deepEqual(site.content.products, [{ name: 'עוגה חדשה', price: 45.5, desc: 'טעים', photo: data.content.products[0].photo }, { name: 'בלי מחיר', price: null, desc: '' }, { name: 'רע', price: 5, desc: '' }]);
+    const html = fs.readFileSync(path.join(tmp, 'sites', site.slug, 'index.html'), 'utf8');
+    assert.match(html, /href="https:\/\/pay\.example\.co\.il\/dana"/);
+    assert.match(html, /מחיר בטלפון/);
+    // switching to a showcase site keeps the catalog but removes the cart
+    data.business.siteType = 'showcase';
+    await fetch(`${base}/edit/${site.slug}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, data }) });
+    const html2 = fs.readFileSync(path.join(tmp, 'sites', site.slug, 'index.html'), 'utf8');
+    assert.doesNotMatch(html2, /class="cart-btn"/);
+    assert.match(html2, /עוגה חדשה/);
+  } finally { server.closeAllConnections(); server.close(); }
 });

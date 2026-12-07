@@ -42,6 +42,8 @@ export function sanitizeEdit(site, data) {
       phone: str(b.phone, 30) || site.business.phone,
       area: str(b.area, 150),
       hours: str(b.hours, 200),
+      siteType: b.siteType === 'store' ? 'store' : 'showcase',
+      paymentLink: /^https:\/\/[^\s"'<>]{4,300}$/.test(String(b.paymentLink || '').trim()) ? String(b.paymentLink).trim() : '',
       facebook: socialUrl('facebook', b.facebook),
       instagram: socialUrl('instagram', b.instagram),
     },
@@ -59,6 +61,11 @@ export function sanitizeEdit(site, data) {
       sectionPhotos: Object.fromEntries(SECTION_KEYS.filter((k) => k !== 'gallery').map((k) => [k,
         [...new Set((Array.isArray(c.sectionPhotos?.[k]) ? c.sectionPhotos[k] : []).map(String))]
           .filter((p) => /^[\w.-]+$/.test(p) && fs.existsSync(path.join(imgDir, p))).slice(0, 6)]).filter(([, v]) => v.length)),
+      products: (Array.isArray(c.products) ? c.products : []).slice(0, 100).map((p) => {
+        const price = p?.price === '' || p?.price == null ? null : Number(String(p.price).replace(',', '.'));
+        const photo = /^[\w.-]+$/.test(String(p?.photo || '')) && fs.existsSync(path.join(imgDir, p.photo)) ? p.photo : undefined;
+        return { name: str(p?.name, 80), price: Number.isFinite(price) && price >= 0 ? price : null, desc: str(p?.desc, 300), ...(photo && { photo }) };
+      }).filter((p) => p.name),
       services: (Array.isArray(c.services) ? c.services : []).slice(0, 12)
         .map((s) => ({ title: str(s?.title, 80), text: str(s?.text, 400) })).filter((s) => s.title || s.text),
     },
@@ -69,7 +76,7 @@ export function sanitizeEdit(site, data) {
 export function editorPage(site, token, { enhance = false, studio = false } = {}) {
   const data = {
     business: site.business,
-    content: { ...site.content, theme: site.content.theme || 1, sections: sectionOrder(site.content), titles: site.content.titles || {}, sectionPhotos: site.content.sectionPhotos || {} },
+    content: { ...site.content, products: site.content.products || [], theme: site.content.theme || 1, sections: sectionOrder(site.content), titles: site.content.titles || {}, sectionPhotos: site.content.sectionPhotos || {} },
     photos: site.photos,
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
@@ -132,6 +139,15 @@ export function editorPage(site, token, { enhance = false, studio = false } = {}
   <label>דף פייסבוק (קישור)</label><input type="text" data-k="business.facebook" dir="ltr" placeholder="https://facebook.com/...">
   <label>אינסטגרם (קישור או @שם)</label><input type="text" data-k="business.instagram" dir="ltr" placeholder="@...">
 
+  <h2>סוג האתר</h2>
+  <div class="designs"><label><input type="radio" name="siteType" value="showcase"><span>🏢 אתר תדמית</span></label><label><input type="radio" name="siteType" value="store"><span>🛒 חנות אונליין</span></label></div>
+
+  <h2>מוצרים</h2>
+  <p style="margin:0 0 6px;color:#666;font-size:.85rem">בחנות אונליין הלקוחות מוסיפים מוצרים לסל ושולחים הזמנה לוואטסאפ שלך.</p>
+  <div id="products"></div>
+  <button class="add" type="button" id="addProduct">+ הוסף מוצר</button>
+  <label>קישור לתשלום (ביט / PayBox / סליקה), יופיע בסל הקניות</label><input type="text" data-k="business.paymentLink" dir="ltr" placeholder="https://...">
+
   <h2>שירותים</h2>
   <div id="services"></div>
   <button class="add" type="button" id="addService">+ הוסף שירות</button>
@@ -171,6 +187,33 @@ document.querySelectorAll('input[name=theme]').forEach((r) => {
   r.checked = Number(r.value) === Number(data.content.theme);
   r.addEventListener('change', () => { data.content.theme = Number(r.value); changed(); });
 });
+
+document.querySelectorAll('input[name=siteType]').forEach((r) => {
+  r.checked = r.value === (data.business.siteType || 'showcase');
+  r.addEventListener('change', () => { data.business.siteType = r.value; changed(); });
+});
+function renderProducts() {
+  $('#products').innerHTML = data.content.products.map((p, i) => \`<div class="list-item">
+    <div class="row" style="align-items:flex-start">
+      <label class="pimg" style="margin:0;cursor:pointer;flex:0 0 72px">\${p.photo ? \`<img src="/s/\${SLUG}/img/\${encodeURIComponent(p.photo)}" style="width:72px;height:72px;object-fit:cover;border-radius:8px">\` : '<span style="display:flex;width:72px;height:72px;border-radius:8px;background:#e9edf2;align-items:center;justify-content:center;font-size:1.4rem">📷</span>'}<input type="file" accept="image/*" hidden data-pphoto="\${i}"></label>
+      <div style="flex:1">
+        <input type="text" placeholder="שם המוצר" value="\${escH(p.name)}" data-pi="\${i}" data-f="name">
+        <div class="row" style="margin-top:6px"><input type="text" inputmode="decimal" placeholder="מחיר ₪" value="\${p.price ?? ''}" data-pi="\${i}" data-f="price" style="width:110px"><input type="text" placeholder="תיאור קצר" value="\${escH(p.desc)}" data-pi="\${i}" data-f="desc"></div>
+      </div></div>
+    <div class="tools"><button type="button" data-a="up" data-i="\${i}">⬆️</button><button type="button" data-a="down" data-i="\${i}">⬇️</button><button type="button" data-a="del" data-i="\${i}">🗑️</button></div></div>\`).join('');
+}
+$('#products').addEventListener('input', (e) => { const i = e.target.dataset.pi; if (i == null) return; data.content.products[i][e.target.dataset.f] = e.target.value; changed(); });
+$('#products').addEventListener('click', (e) => {
+  const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
+  if (a === 'del') { if (!confirm('למחוק את המוצר?')) return; data.content.products.splice(i, 1); } else move(data.content.products, i, a === 'up' ? -1 : 1);
+  renderProducts(); changed();
+});
+$('#products').addEventListener('change', async (e) => {
+  const i = e.target.dataset.pphoto; if (i == null || !e.target.files[0]) return;
+  const name = await uploadPhoto(e.target.files[0]);
+  if (name) { data.content.products[i].photo = name; renderProducts(); changed(); status(''); }
+});
+$('#addProduct').onclick = () => { data.content.products.push({ name: '', price: '', desc: '' }); renderProducts(); changed(); };
 
 function renderServices() {
   data.content.services ||= [];
@@ -268,6 +311,6 @@ $('#save').onclick = async () => {
 };
 $('#toggle').onclick = () => { $('#layout').classList.toggle('show-preview'); $('#toggle').textContent = $('#layout').classList.contains('show-preview') ? '✏️ עריכה' : '👁️ תצוגה'; };
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-renderServices(); renderPhotos(); renderSections(); refresh();
+renderProducts(); renderServices(); renderPhotos(); renderSections(); refresh();
 </script></body></html>`;
 }

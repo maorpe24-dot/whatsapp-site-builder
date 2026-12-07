@@ -1,9 +1,10 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { generateContent } from './ai.js';
-import { savePhotos, writeSite, DESIGNS } from './generator.js';
+import { savePhotos, writeSite, DESIGNS, parseProduct, formatPrice } from './generator.js';
 import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
@@ -26,6 +27,11 @@ const T = {
   askPhone: (p) => `איזה *מספר טלפון* להציג באתר?\nאפשר ללחוץ על הכפתור כדי להשתמש במספר הזה (${p}), או לכתוב מספר אחר.`,
   askArea: '*איפה העסק נמצא?* (עיר, כתובת או אזור שירות)\nאפשר לכתוב "דלג".',
   askHours: '*מה שעות הפעילות?* (למשל: "א-ה 9:00-19:00, ו 9:00-13:00")\nאפשר לכתוב "דלג".',
+  askType: 'איזה אתר תרצה?\n🏢 *אתר תדמית*: מציג את העסק, השירותים ודרכי יצירת קשר.\n🛒 *חנות אונליין*: קטלוג מוצרים עם מחירים, סל קניות והזמנה ישר לוואטסאפ שלך.',
+  askProducts: '🛒 עכשיו נוסיף *מוצרים* לחנות.\nשלח תמונה של מוצר, ובכיתוב של התמונה כתוב *שם - מחיר*, למשל:\n"עוגת שוקולד - 120"\nאפשר גם להוסיף תיאור: "עוגת שוקולד - 120 - ללא גלוטן".\nמוצר בלי תמונה? פשוט כתוב שם ומחיר.\nכשתסיים, לחץ "בנה את החנות".',
+  needProductName: '📸 קיבלתי תמונה. מה *השם והמחיר* של המוצר? (למשל: "עוגת שוקולד - 120")',
+  noProducts: 'עוד לא הוספת מוצרים. שלח תמונה של מוצר עם הכיתוב "שם - מחיר".',
+  tooManyProducts: 'הגעת למספר המוצרים המקסימלי בשלב הזה. אפשר להוסיף עוד אחרי שהחנות תיבנה, בעורך האונליין.',
   askPhotos: '📸 עכשיו שלח *תמונות* של העסק: העבודות, המקום, המוצרים. עד 12 תמונות.\nהתמונה הראשונה תהיה התמונה הגדולה בראש האתר.\nכשתסיים, לחץ על "בנה את האתר".',
   gotPhotos: (n) => `${n === 1 ? 'קיבלתי תמונה אחת' : `קיבלתי ${n} תמונות`} ✅ אפשר לשלוח עוד, או לבנות את האתר עכשיו.`,
   building: '⏳ בונה לך את האתר... זה לוקח בערך דקה.',
@@ -50,6 +56,9 @@ const T = {
   needText: 'כרגע אני מחכה לתשובה בטקסט 🙂',
 };
 
+const TYPE_BTNS = [{ id: 'type_showcase', title: '🏢 אתר תדמית' }, { id: 'type_store', title: '🛒 חנות אונליין' }];
+const STORE_BTNS = [{ id: 'build', title: 'בנה את החנות' }, { id: 'restart', title: '🔄 התחל מחדש' }];
+const MAX_PRODUCTS = 40;
 const DONE_EDIT_BTN = { id: 'done_edit', title: 'סיימתי' };
 const RESTART_BTN = { id: 'restart', title: '🔄 התחל מחדש' };
 const menuButtons = (hasSite) => hasSite
@@ -173,7 +182,12 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
 
     case 'ask_name':
       if (!text) return say(T.needText);
-      go('ask_category', { ...user.draft, name: text.slice(0, 80) });
+      go('ask_type', { ...user.draft, name: text.slice(0, 80) });
+      return ask(T.askType, TYPE_BTNS);
+
+    case 'ask_type':
+      if (btn !== 'type_store' && btn !== 'type_showcase') return ask(T.askType, TYPE_BTNS);
+      go('ask_category', { ...user.draft, siteType: btn === 'type_store' ? 'store' : 'showcase' });
       return say(T.askCategory);
 
     case 'ask_category':
@@ -209,8 +223,42 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
         go('ask_photos', { ...user.draft, photos });
         return scheduleAck(user.phone, io, T.gotPhotos(photos.length), [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN], ackDelayMs);
       }
-      if (btn === 'build' || DONE.test(text)) return buildSite(user, io);
+      if (btn === 'build' || DONE.test(text)) {
+        if (user.draft.siteType === 'store') { go('ask_products', { ...user.draft, products: [], pending: [] }); return ask(T.askProducts, STORE_BTNS); }
+        return buildSite(user, io);
+      }
       return ask(T.askPhotos, [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN]);
+    }
+
+    case 'ask_products': {
+      const products = user.draft.products || [];
+      const pending = user.draft.pending || [];
+      if (btn === 'build' || DONE.test(text)) {
+        if (!products.length) return ask(T.noProducts, STORE_BTNS);
+        return buildSite(user, io);
+      }
+      if (products.length >= MAX_PRODUCTS) return ask(T.tooManyProducts, STORE_BTNS);
+      let photo = null;
+      if (msg.type === 'image') {
+        const media = await readPhoto(msg, io);
+        const dir = uploadsDir(user.phone);
+        fs.mkdirSync(dir, { recursive: true });
+        photo = { file: path.join(dir, `p-${Date.now()}-${products.length + pending.length}`), mime: media.mime };
+        fs.writeFileSync(photo.file, media.buffer);
+        if (!text) {
+          go('ask_products', { ...user.draft, pending: [...pending, photo] });
+          return scheduleAck(user.phone, io, T.needProductName, STORE_BTNS, ackDelayMs);
+        }
+      } else if (pending.length) {
+        photo = pending[0];
+      }
+      if (!text) return ask(T.askProducts, STORE_BTNS);
+      const product = { ...parseProduct(text), photo };
+      const rest = msg.type !== 'image' && pending.length ? pending.slice(1) : pending;
+      go('ask_products', { ...user.draft, products: [...products, product], pending: rest });
+      const n = products.length + 1;
+      const more = rest.length ? `\n📸 יש עוד ${rest.length === 1 ? 'תמונה אחת' : `${rest.length} תמונות`} בלי שם. כתוב את השם והמחיר של הבאה בתור.` : '';
+      return scheduleAck(user.phone, io, `✅ נוסף: *${product.name}*${product.price != null ? ` – ${formatPrice(product.price)}` : ''} (סה"כ ${n} מוצרים)${more}\nשלח עוד מוצר, או לחץ "בנה את החנות".`, STORE_BTNS, ackDelayMs);
     }
 
     case 'ask_domain': {
@@ -274,11 +322,21 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
 
 async function buildSite(user, io) {
   await io.sendText(user.phone, T.building);
-  const business = { name: user.draft.name, category: user.draft.category, phone: user.draft.phone, area: user.draft.area, hours: user.draft.hours };
+  const business = { name: user.draft.name, category: user.draft.category, phone: user.draft.phone, area: user.draft.area, hours: user.draft.hours, siteType: user.draft.siteType || 'showcase' };
   const photos = (user.draft.photos || []).filter((p) => fs.existsSync(p.file)).map((p) => ({ buffer: fs.readFileSync(p.file), mime: p.mime }));
   const content = await generateContent(business, photos);
   const slug = uniqueSlug(business.name, db.slugTaken);
   const photoNames = await savePhotos(slug, photos);
+  const products = [];
+  for (const p of user.draft.products || []) {
+    const [photo] = p.photo && fs.existsSync(p.photo.file) ? await savePhotos(slug, [{ buffer: fs.readFileSync(p.photo.file), mime: p.photo.mime }], 500 + products.length) : [];
+    products.push({ name: p.name, price: p.price, desc: p.desc, ...(photo && { photo }) });
+  }
+  if (products.length) {
+    content.products = products;
+    content.sections = ['products', 'about', 'gallery', 'services', 'contact'];
+    content.titles = { ...content.titles, products: 'החנות שלנו' };
+  }
   let site = db.createSite({ owner_phone: user.phone, slug, business, content, photos: photoNames });
   writeSite(site);
   fs.rmSync(uploadsDir(user.phone), { recursive: true, force: true });
@@ -329,6 +387,16 @@ async function saveSocial(user, site, text, io) {
 }
 
 async function addPhotoToSite(site, msg, io, ackDelayMs) {
+  const caption = (msg.text || '').trim();
+  if (caption && site.business.siteType === 'store') {
+    // A photo with "name - price" becomes a product.
+    const product = parseProduct(caption);
+    const media = await readPhoto(msg, io);
+    const [photo] = await savePhotos(site.slug, [media], 500 + crypto.randomInt(1e6));
+    const updated = db.updateSite(site.id, { content: { ...site.content, products: [...(site.content.products || []), { ...product, photo }] } });
+    writeSite(updated);
+    return scheduleAck(site.owner_phone, io, `✅ המוצר *${product.name}*${product.price != null ? ` – ${formatPrice(product.price)}` : ''} נוסף לאתר:\n${siteUrl(updated)}`, menuButtons(true), ackDelayMs);
+  }
   if (site.photos.length >= MAX_PHOTOS) return;
   const media = await readPhoto(msg, io);
   const [name] = await savePhotos(site.slug, [media], site.photos.length + Date.now() % 100000);
