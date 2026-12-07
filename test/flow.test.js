@@ -499,3 +499,25 @@ test('store: manage products from WhatsApp and the online editor', async () => {
     assert.match(html2, /עוגה חדשה/);
   } finally { server.closeAllConnections(); server.close(); }
 });
+
+test('whatsapp connection check reports token and number status without leaking the token', async () => {
+  const { checkWhatsApp } = await import('../src/whatsapp.js');
+  const { config } = await import('../src/config.js');
+  const saved = { ...config.whatsapp };
+  Object.assign(config.whatsapp, { token: 'SECRET-TOKEN', phoneNumberId: '123' });
+  try {
+    const fake = async (url) => ({
+      ok: true,
+      json: async () => (url.includes('debug_token')
+        ? { data: { is_valid: true, type: 'SYSTEM_USER', expires_at: 0, scopes: ['whatsapp_business_messaging'] } }
+        : { display_phone_number: '+972 50-000-0000', verified_name: 'Site Bot' }),
+    });
+    const r = await checkWhatsApp(fake);
+    const text = r.lines.join('\n');
+    assert.match(text, /הטוקן תקין/);
+    assert.match(text, /לא פג/);
+    assert.match(text, /חסרה הרשאה: whatsapp_business_management/);
+    assert.match(text, /המספר מחובר/);
+    assert.doesNotMatch(text, /SECRET-TOKEN/);
+  } finally { Object.assign(config.whatsapp, saved); }
+});

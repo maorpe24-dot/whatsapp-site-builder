@@ -78,3 +78,38 @@ export function parseWebhook(body) {
   }
   return out;
 }
+
+/**
+ * Checks the saved WhatsApp token and phone number with Meta, without sending a message.
+ * Returns lines in Hebrew for the settings page. Never returns the token itself.
+ */
+export async function checkWhatsApp(fetchImpl = fetch) {
+  const { token, phoneNumberId } = config.whatsapp;
+  if (!token) return { ok: false, lines: ['❌ לא הוגדר טוקן של WhatsApp.'] };
+  if (!phoneNumberId) return { ok: false, lines: ['❌ לא הוגדר Phone number ID.'] };
+  const lines = [];
+  let ok = true;
+  const auth = { headers: { Authorization: `Bearer ${token}` } };
+  try {
+    const r = await fetchImpl(graph(`debug_token?input_token=${encodeURIComponent(token)}`), auth);
+    const d = (await r.json()).data;
+    if (d && d.is_valid) {
+      const exp = Number(d.expires_at || 0);
+      lines.push(`✅ הטוקן תקין (${d.type === 'SYSTEM_USER' ? 'משתמש מערכת' : d.type || 'סוג לא ידוע'}).`);
+      lines.push(exp ? `⚠️ הטוקן יפוג ב-${new Date(exp * 1000).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' })}. צריך טוקן קבוע (Never).` : '✅ הטוקן לא פג אף פעם.');
+      const scopes = d.scopes || [];
+      for (const s of ['whatsapp_business_messaging', 'whatsapp_business_management']) {
+        if (!scopes.includes(s)) { ok = false; lines.push(`❌ חסרה הרשאה: ${s}`); }
+      }
+    } else if (d) {
+      ok = false; lines.push(`❌ הטוקן לא תקין: ${d.error?.message || 'פג תוקף או בוטל'}`);
+    }
+  } catch (e) { lines.push(`⚠️ לא הצלחתי לבדוק את תוקף הטוקן (${e.message}).`); }
+  try {
+    const r = await fetchImpl(graph(`${phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,name_status`), auth);
+    const p = await r.json();
+    if (r.ok) lines.push(`✅ המספר מחובר: ${p.display_phone_number || ''} (${p.verified_name || ''})${p.quality_rating ? `, איכות: ${p.quality_rating}` : ''}${p.name_status ? `, שם תצוגה: ${p.name_status}` : ''}`);
+    else { ok = false; lines.push(`❌ אין גישה למספר: ${p.error?.message || r.status}`); }
+  } catch (e) { ok = false; lines.push(`❌ לא הצלחתי להתחבר ל-Meta (${e.message}).`); }
+  return { ok, lines };
+}

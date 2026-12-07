@@ -6,7 +6,7 @@ import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, checkWhatsApp } from './whatsapp.js';
 import { registerDomain, checkDomains } from './domains.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
@@ -150,6 +150,10 @@ export function createApp({ io = whatsappIO } = {}) {
     fields: EDITABLE.map((f) => ({ ...f, value: getConfigValue(f.key) })),
     msg: req.query.msg, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken,
   })));
+  app.get('/admin/settings/check', adminAuth, async (req, res) => {
+    const { lines } = await checkWhatsApp();
+    res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
+  });
   app.post('/admin/settings', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
     for (const { key, secret } of EDITABLE) {
       const value = String(req.body[key] ?? '').trim();
