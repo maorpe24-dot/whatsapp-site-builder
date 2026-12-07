@@ -105,6 +105,23 @@ export function updateSite(id, fields) {
   return getSite(id);
 }
 
+/**
+ * Deletes a site row. Owners whose current site it was move to their newest other site,
+ * or back to the start of the flow if they have none.
+ */
+export function deleteSite(id) {
+  const site = getSite(id);
+  if (!site) return null;
+  db.prepare('DELETE FROM sites WHERE id = ?').run(id);
+  db.prepare('DELETE FROM settings WHERE key = ?').run(`edit_token:${id}`);
+  for (const u of db.prepare('SELECT phone FROM users WHERE site_id = ?').all(id)) {
+    const other = db.prepare('SELECT id FROM sites WHERE owner_phone = ? ORDER BY id DESC').get(site.owner_phone);
+    if (other) db.prepare(`UPDATE users SET site_id = ?, state = 'site_ready', updated_at = datetime('now') WHERE phone = ?`).run(other.id, u.phone);
+    else db.prepare(`UPDATE users SET site_id = NULL, state = 'new', draft = '{}', updated_at = datetime('now') WHERE phone = ?`).run(u.phone);
+  }
+  return site;
+}
+
 export const getSite = (id) => rowToSite(db.prepare('SELECT * FROM sites WHERE id = ?').get(id));
 export const getSiteBySlug = (slug) => rowToSite(db.prepare('SELECT * FROM sites WHERE slug = ?').get(slug));
 export const getSiteByDomain = (d) => rowToSite(db.prepare('SELECT * FROM sites WHERE domain = ?').get(d));

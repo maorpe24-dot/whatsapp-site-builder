@@ -19,6 +19,7 @@ const { slugify, normalizeDomain } = await import('../src/slug.js');
 const { parseWebhook } = await import('../src/whatsapp.js');
 const { createApp } = await import('../src/server.js');
 const { config } = await import('../src/config.js');
+const { writeSite } = await import('../src/generator.js');
 
 before(() => db.openDb(':memory:'));
 
@@ -520,4 +521,26 @@ test('whatsapp connection check reports token and number status without leaking 
     assert.match(text, /המספר מחובר/);
     assert.doesNotMatch(text, /SECRET-TOKEN/);
   } finally { Object.assign(config.whatsapp, saved); }
+});
+
+test('admin can delete unused sites; files move to trash and the owner is reset', async () => {
+  const site = db.createSite({ owner_phone: '972500000777', slug: 'to-delete', business: { name: 'למחיקה', phone: '050-0000777' }, content: { headline: 'x', tagline: 'y', about: 'z', primaryColor: '#111111', accentColor: '#222222' }, photos: [] });
+  writeSite(site);
+  const u = db.getUser('972500000777'); u.site_id = site.id; u.state = 'site_ready'; db.saveUser(u);
+  const server = createApp({ io: fakeIO() }).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const auth = { authorization: 'Basic ' + Buffer.from('admin:pw').toString('base64') };
+    const admin = await (await fetch(`${base}/admin`, { headers: auth })).text();
+    assert.match(admin, new RegExp(`name="ids" value="${site.id}"`));
+    const r = await fetch(`${base}/admin/sites/delete`, { method: 'POST', redirect: 'manual', headers: { ...auth, 'content-type': 'application/x-www-form-urlencoded' }, body: `ids=${site.id}` });
+    assert.match(decodeURIComponent(r.headers.get('location')), /נמחקו: למחיקה/);
+    assert.equal(db.getSite(site.id), null);
+    assert.ok(!fs.existsSync(path.join(tmp, 'sites', 'to-delete')));
+    assert.ok(fs.readdirSync(path.join(tmp, 'deleted-sites')).some((d) => d.startsWith('to-delete-')));
+    const after = db.getUser('972500000777');
+    assert.equal(after.site_id, null);
+    assert.equal(after.state, 'new');
+  } finally { server.closeAllConnections(); server.close(); }
 });

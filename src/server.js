@@ -188,6 +188,27 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin?msg=' + encodeURIComponent(msg));
   });
 
+  // Deleting moves the site's files to data/deleted-sites (recoverable by hand) and removes it from the DB.
+  app.post('/admin/sites/delete', adminAuth, express.urlencoded({ extended: true }), (req, res) => {
+    const ids = [].concat(req.body.ids ?? []).map(Number).filter(Boolean);
+    const trash = path.join(config.dataDir, 'deleted-sites');
+    const names = [];
+    for (const id of ids) {
+      const site = db.getSite(id);
+      if (!site) continue;
+      if (site.domain && site.domain_status === 'active' && !req.body.force) { names.push(`${site.business.name} (לא נמחק: יש דומיין פעיל)`); continue; }
+      const dir = path.join(sitesDir(), site.slug);
+      if (fs.existsSync(dir)) {
+        fs.mkdirSync(trash, { recursive: true });
+        fs.renameSync(dir, path.join(trash, `${site.slug}-${Date.now()}`));
+      }
+      db.deleteSite(id);
+      names.push(site.business.name);
+    }
+    const msg = names.length ? `נמחקו: ${names.join(', ')}` : 'לא נבחרו אתרים';
+    res.redirect('/admin?msg=' + encodeURIComponent(msg));
+  });
+
   app.post('/admin/sites/:id/domain', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
     const site = db.getSite(Number(req.params.id));
     if (!site?.domain) return res.redirect('/admin?msg=' + encodeURIComponent('לאתר אין דומיין מבוקש'));

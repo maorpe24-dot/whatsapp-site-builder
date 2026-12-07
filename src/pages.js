@@ -60,9 +60,12 @@ ${pending.map(userRow).join('') || '<tr><td colspan="5">אין ממתינים</t
 ${approved.map(userRow).join('') || '<tr><td colspan="5">עדיין אין</td></tr>'}</table>
 
 <h2>אתרים (${sites.length})</h2>
-<table><tr><th>עסק</th><th>בעלים</th><th>כתובת</th><th>דומיין</th><th>פעולות</th></tr>
+<form id="bulkDel" method="post" action="/admin/sites/delete" onsubmit="const n=this.ownerDocument.querySelectorAll('input[form=bulkDel]:checked').length; if(!n){alert('סמן קודם אתרים למחיקה');return false} return confirm('למחוק ' + n + ' אתרים? הם יירדו מהאוויר מיד.')">
+  <button class="red">🗑 מחק את האתרים המסומנים</button> <small>אתרים עם דומיין פעיל לא נמחקים.</small></form>
+<table><tr><th></th><th>עסק</th><th>בעלים</th><th>כתובת</th><th>דומיין</th><th>פעולות</th></tr>
 ${sites.map((s) => `<tr>
-  <td><b>${esc(s.business.name)}</b><br><small>${esc(s.business.category)}</small></td>
+  <td><input type="checkbox" form="bulkDel" name="ids" value="${s.id}" aria-label="סמן למחיקה"></td>
+  <td><b>${esc(s.business.name)}</b><br><small>${esc(s.business.category)}</small><br><small style="color:#888">עודכן: ${esc(String(s.updated_at || '').slice(0, 10))}</small></td>
   <td dir="ltr">+${esc(s.owner_phone)}</td>
   <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a></td>
   <td>${s.domain ? `${esc(s.domain)}<br><span class="badge ${esc(s.domain_status)}">${s.domain_status === 'active' ? 'פעיל' : 'ממתין לתשלום'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}` : '—'}</td>
@@ -70,8 +73,9 @@ ${sites.map((s) => `<tr>
       <button class="grey" name="action" value="quote">בדיקת מחיר (בלי חיוב)</button>
       <button name="action" value="register" onclick="return confirm('לרשום את ${esc(s.domain)}? זה יחייב את היתרה ב-Porkbun.')">שולם, רשום דומיין</button>
       <button class="grey" name="action" value="activate">כבר רשום, הפעל</button>
-      <button class="red" name="action" value="cancel">בטל</button></form>` : ''}</td>
-</tr>`).join('') || '<tr><td colspan="5">עדיין אין אתרים</td></tr>'}
+      <button class="red" name="action" value="cancel">בטל</button></form>` : ''}
+    <form class="inline" method="post" action="/admin/sites/delete" onsubmit="return confirm('למחוק את האתר ${esc(s.business.name).replace(/'/g, '')}? הוא יירד מהאוויר מיד.')"><input type="hidden" name="ids" value="${s.id}"><button class="grey">🗑 מחק</button></form></td>
+</tr>`).join('') || '<tr><td colspan="6">עדיין אין אתרים</td></tr>'}
 </table>
 </div></body></html>`;
 }
