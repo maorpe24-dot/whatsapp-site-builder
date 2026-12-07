@@ -141,6 +141,9 @@ test('http: host routing, caddy ask, admin auth, webhook verify', async () => {
     assert.equal(r.status, 200);
     assert.match(await r.text(), /פיצה משה/);
     r = await fetch(`${base}/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=x`); assert.equal(r.status, 403);
+    for (const [u, re] of [['/privacy', /מדיניות פרטיות/], ['/terms', /תנאי שימוש/], ['/data-deletion', /מחק את המידע שלי/]]) {
+      r = await fetch(`${base}${u}`); assert.equal(r.status, 200); assert.match(await r.text(), re);
+    }
   } finally { server.closeAllConnections(); server.close(); }
 });
 
