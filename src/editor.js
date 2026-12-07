@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, sitesDir } from './config.js';
 import * as db from './db.js';
-import { DESIGNS, SECTION_KEYS, SECTION_NAMES, sectionOrder, socialUrl } from './generator.js';
+import { DESIGNS, SHOWCASE_DESIGNS, STORE_DESIGNS, SECTION_KEYS, SECTION_NAMES, sectionOrder, socialUrl } from './generator.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -121,7 +121,8 @@ export function editorPage(site, token, { enhance = false, studio = false } = {}
   <p style="margin:0;color:#666;font-size:.9rem">שנה מה שתרצה. התצוגה מתעדכנת מיד, והאתר עצמו משתנה רק אחרי "אישור ופרסום".</p>
 
   <h2>עיצוב</h2>
-  <div class="designs">${DESIGNS.map((d) => `<label><input type="radio" name="theme" value="${d.id}"><span>${esc(d.name)}</span></label>`).join('')}</div>
+  <div class="designs">${DESIGNS.map((d) => `<label title="${esc(d.desc)}"><input type="radio" name="theme" value="${d.id}"><span>${esc(d.name)}</span></label>`).join('')}</div>
+  <p style="margin:6px 0 0;color:#666;font-size:.85rem" id="designDesc"></p>
   <div class="row" style="margin-top:8px"><label style="margin:0">צבע ראשי</label><input type="color" data-k="content.primaryColor">
     <label style="margin:0">צבע משני</label><input type="color" data-k="content.accentColor"></div>
 
@@ -183,14 +184,24 @@ document.querySelectorAll('[data-k]').forEach((el) => {
   el.value = get(el.dataset.k) || (el.type === 'color' ? '#1f6feb' : '');
   el.addEventListener('input', () => { set(el.dataset.k, el.value); changed(); });
 });
+const DESIGN_SETS = ${JSON.stringify({ showcase: SHOWCASE_DESIGNS, store: STORE_DESIGNS }).replace(/</g, '\\u003c')};
+function labelDesigns() {
+  const set = DESIGN_SETS[data.business.siteType === 'store' ? 'store' : 'showcase'];
+  document.querySelectorAll('input[name=theme]').forEach((r) => {
+    const d = set.find((x) => x.id === Number(r.value));
+    r.nextElementSibling.textContent = d.name;
+    if (r.checked) $('#designDesc').textContent = d.desc;
+  });
+}
 document.querySelectorAll('input[name=theme]').forEach((r) => {
   r.checked = Number(r.value) === Number(data.content.theme);
-  r.addEventListener('change', () => { data.content.theme = Number(r.value); changed(); });
+  r.addEventListener('change', () => { data.content.theme = Number(r.value); labelDesigns(); changed(); });
 });
 
 document.querySelectorAll('input[name=siteType]').forEach((r) => {
   r.checked = r.value === (data.business.siteType || 'showcase');
-  r.addEventListener('change', () => { data.business.siteType = r.value; changed(); });
+  labelDesigns();
+  r.addEventListener('change', () => { data.business.siteType = r.value; labelDesigns(); changed(); });
 });
 function renderProducts() {
   $('#products').innerHTML = data.content.products.map((p, i) => \`<div class="list-item">

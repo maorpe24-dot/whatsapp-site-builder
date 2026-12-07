@@ -446,6 +446,12 @@ test('online store: products from WhatsApp (photo + caption), catalog with cart 
   assert.match(html, /הוסף לסל/);
   assert.match(html, /href="#shop"/);
   assert.ok(html.indexOf('id="shop"') < html.indexOf('<h2>מי אנחנו</h2>'), 'products come first');
+  // Store designs are different layouts, with their own names in the design list.
+  assert.match(last(io).text + io.sent.map((m) => m.text || '').join('\n'), /בוטיק/);
+  const menu = fs.readFileSync(path.join(tmp, 'sites', site.slug, 'design-2.html'), 'utf8');
+  assert.match(menu, /class="cbar"/);
+  assert.match(menu, /data-add="0"/);
+  assert.match(fs.readFileSync(path.join(tmp, 'sites', site.slug, 'design-3.html'), 'utf8'), /Bellefair/);
 });
 
 test('store: manage products from WhatsApp and the online editor', async () => {

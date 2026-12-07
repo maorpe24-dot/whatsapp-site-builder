@@ -4,7 +4,7 @@ import path from 'node:path';
 import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { generateContent } from './ai.js';
-import { savePhotos, writeSite, DESIGNS, parseProduct, formatPrice } from './generator.js';
+import { savePhotos, writeSite, designsFor, parseProduct, formatPrice } from './generator.js';
 import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
@@ -36,7 +36,7 @@ const T = {
   gotPhotos: (n) => `${n === 1 ? 'קיבלתי תמונה אחת' : `קיבלתי ${n} תמונות`} ✅ אפשר לשלוח עוד, או לבנות את האתר עכשיו.`,
   building: '⏳ בונה לך את האתר... זה לוקח בערך דקה.',
   built: (url) => `🎉 האתר שלך מוכן!\n${url}\n\nרוצה כתובת משלך, כמו www.העסק-שלך.com? לחץ על "דומיין משלי".\nשליחת תמונות נוספות תעדכן את האתר אוטומטית.`,
-  chooseDesign: (links) => `✨ הכנתי לך 3 עיצובים. כנס לכל קישור ותבחר את מה שהכי מתאים לך:\n\n${links}\n\nהתמונות שלך שופרו אוטומטית (תאורה, צבעים וחדות).`,
+  chooseDesign: (links) => `✨ הכנתי לך 3 עיצובים. כנס לכל קישור ותבחר את מה שהכי מתאים לך:\n\n${links}\n\nכל עיצוב בנוי אחרת. את הצבעים אפשר לשנות אחר כך בעורך. התמונות שלך שופרו אוטומטית (תאורה, צבעים וחדות).`,
   pickDesign: 'איזה עיצוב לבחור?',
   askSocial: '📣 יש לעסק דף *פייסבוק* או *אינסטגרם*? אחבר אותם לאתר עם כפתורים, כדי שלקוחות יוכלו לעקוב אחריך.',
   sendSocial: 'שלח לי את הקישורים (אחד או שניים), למשל:\nfacebook.com/pizzamoshe\n@pizzamoshe',
@@ -350,6 +350,7 @@ async function buildSite(user, io) {
 const designUrl = (site, id) => `${siteUrl(site).replace(/\/?$/, '/')}design-${id}.html`;
 
 async function sendDesigns(site, io) {
+  const DESIGNS = designsFor(site);
   await io.sendText(site.owner_phone, T.chooseDesign(DESIGNS.map((d) => `*${d.id}. ${d.name}* (${d.desc})\n${designUrl(site, d.id)}`).join('\n\n')));
   return io.sendButtons(site.owner_phone, T.pickDesign, DESIGNS.map((d) => ({ id: `design_${d.id}`, title: `${d.id}. ${d.name}` })));
 }

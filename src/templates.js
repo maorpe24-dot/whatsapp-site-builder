@@ -1,0 +1,589 @@
+/**
+ * Six site templates with different layouts (not just colors):
+ * three for showcase sites ("אתר תדמית") and three for stores ("חנות").
+ * Each template gets a prepared context from generator.renderSite and returns
+ * { fonts, css, body(sectionsHtml), sections }. Colors always come from
+ * --p / --a so the owner can change them in the editor.
+ *
+ * Layout ideas come from a survey of current small-business and shop sites:
+ * contact details above the fold, one clear call to action, a numbered
+ * "what we do" list, bento / masonry galleries, Dawn-style product grids,
+ * food-delivery style menu rows with a sticky cart bar, and dark luxury shops.
+ */
+
+export const SHOWCASE_DESIGNS = [
+  { id: 1, name: 'מודרני', desc: 'תמונה גדולה במסך מלא, פרטי קשר בולטים וכפתורי חיוג קבועים' },
+  { id: 2, name: 'אלגנטי', desc: 'גופן קלאסי, רקע שמנת, תמונה בקשת ורשימת שירותים מעוצבת' },
+  { id: 3, name: 'נועז', desc: 'רקע כהה, כותרת ענקית בצבעים, גלריית פסיפס ופס נע' },
+];
+
+export const STORE_DESIGNS = [
+  { id: 1, name: 'בוטיק', desc: 'חנות נקייה כמו מותגי אופנה: באנר, רשת מוצרים וסל בראש העמוד' },
+  { id: 2, name: 'תפריט', desc: 'כמו אפליקציית משלוחים: שורות מוצרים עם תמונה וסל קבוע למטה' },
+  { id: 3, name: 'יוקרה', desc: 'רקע כהה, גופן מעוצב, מוצר מוביל גדול ותמונות גבוהות' },
+];
+
+export const designsFor = (siteOrType) =>
+  ((typeof siteOrType === 'string' ? siteOrType : siteOrType?.business?.siteType) === 'store' ? STORE_DESIGNS : SHOWCASE_DESIGNS);
+
+const font = (q) => `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${q}&display=swap">`;
+
+const ICON = {
+  phone: '<svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm.5 5v5.3l4.5 2.7-.8 1.2-5.2-3.2V7h1.5z"/></svg>',
+  bag: '<svg viewBox="0 0 24 24"><path d="M7 7V6a5 5 0 0 1 10 0v1h3l-1 14H5L4 7h3zm2 0h6V6a3 3 0 0 0-6 0v1z"/></svg>',
+};
+
+const img = (x, src, alt, cls = '') => (src ? `<img${cls ? ` class="${cls}"` : ''} src="img/${x.esc(src)}" alt="${x.esc(alt)}" loading="lazy">` : '');
+const imgEager = (x, src, alt, cls = '') => (src ? `<img${cls ? ` class="${cls}"` : ''} src="img/${x.esc(src)}" alt="${x.esc(alt)}">` : '');
+const price = (x, p) => x.formatPrice(p.price) || 'מחיר בטלפון';
+const addBtn = (x, i, label = 'הוסף לסל', cls = 'add') => (x.isStore ? `<button class="${cls}" data-add="${i}" data-label="${x.esc(label)}" aria-label="הוסף לסל">${label}</button>` : '');
+const heroCta = (x, storeLabel = 'לקנייה') => (x.isStore && x.products.length
+  ? `<a class="btn btn-main" href="#shop">${storeLabel}</a>`
+  : `<a class="btn btn-main" href="${x.esc(x.wa)}">${x.esc(x.c.cta)}</a>`);
+const socialHtml = (x) => (x.social.length ? `<p class="social">${x.social.map((s) => `<a href="${x.esc(s.url)}" target="_blank" rel="noopener" aria-label="${s.label}">${s.icon}<span>${s.label}</span></a>`).join(' ')}</p>` : '');
+const areaLink = (x) => (x.mapUrl ? `<a href="${x.esc(x.mapUrl)}" target="_blank" rel="noopener">${x.esc(x.business.area)}</a>` : x.esc(x.business.area));
+const sec = (id, cls, inner) => `<section${id ? ` id="${id}"` : ''}${cls ? ` class="${cls}"` : ''}>${inner}</section>`;
+
+/* ───────────── Showcase 1: Modern ───────────── */
+const S1 = {
+  fonts: font('family=Heebo:wght@400;500;700;800;900'),
+  css: `
+  body { font-family: "Heebo", system-ui, Arial, sans-serif; background: #f6f7f9; color: #15181d; }
+  .nav { position: absolute; top: 0; right: 0; left: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; color: #fff; }
+  .nav b { font-size: 1.15rem; font-weight: 800; }
+  .nav a { color: #fff; text-decoration: none; font-weight: 700; border: 1.5px solid rgba(255,255,255,.7); border-radius: 999px; padding: 6px 14px; font-size: .9rem; }
+  .hero { position: relative; min-height: 86vh; display: flex; align-items: flex-end; color: #fff; padding: 0 0 110px;
+    background: var(--hero-bg); }
+  .hero h1 { font-size: clamp(2.4rem, 8vw, 4.4rem); line-height: 1.05; font-weight: 900; margin: 0 0 .25em; letter-spacing: -.01em; max-width: 13em; }
+  .hero p { font-size: 1.2rem; margin: 0 0 1.4em; max-width: 32em; opacity: .95; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: .9em 1.6em; border-radius: 14px; font-weight: 800; text-decoration: none; margin: 0 0 .5em .5em; }
+  .btn-main { background: var(--p); color: #fff; }
+  .btn-ghost { background: rgba(255,255,255,.14); color: #fff; backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.35); }
+  .strip { position: relative; z-index: 2; margin-top: -70px; }
+  .strip .box { background: #fff; border-radius: 20px; box-shadow: 0 18px 40px rgba(16,24,40,.12); display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .strip .it { display: flex; gap: 12px; align-items: center; padding: 18px 20px; border-bottom: 1px solid #eef0f3; }
+  .strip .it:last-child { border-bottom: 0; }
+  @media (min-width: 700px) { .strip .it { border-bottom: 0; border-left: 1px solid #eef0f3; } .strip .it:last-child { border-left: 0; } }
+  .strip svg { width: 40px; height: 40px; padding: 9px; border-radius: 12px; background: color-mix(in srgb, var(--p) 12%, #fff); fill: var(--p); flex: none; }
+  .strip small { display: block; color: #6b7280; font-size: .8rem; } .strip a { color: inherit; text-decoration: none; } .strip b { font-weight: 700; }
+  section { padding: 64px 0; } section.alt { background: #fff; }
+  h2 { font-size: clamp(1.7rem, 4.5vw, 2.4rem); font-weight: 900; margin: 0 0 .7em; letter-spacing: -.01em; }
+  h2::before { content: ""; display: block; width: 36px; height: 5px; border-radius: 9px; background: var(--a); margin-bottom: 14px; }
+  .lead { font-size: 1.15rem; color: #374151; max-width: 46em; }
+  .svc { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; counter-reset: s; }
+  .svc .card { background: #fff; border-radius: 18px; padding: 24px; box-shadow: 0 1px 3px rgba(16,24,40,.08); border: 1px solid #eef0f3; }
+  section.alt .svc .card { background: #f6f7f9; box-shadow: none; }
+  .svc .card::before { counter-increment: s; content: "0" counter(s); display: block; font-weight: 900; font-size: 1.6rem; color: var(--p); margin-bottom: 6px; }
+  .svc h3 { margin: 0 0 .3em; font-size: 1.15rem; } .svc p { margin: 0; color: #4b5563; }
+  .gal { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 760px) { .gal { grid-template-columns: repeat(3, 1fr); } }
+  .gal img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; display: block; }
+  .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .info .card { background: #fff; border-radius: 18px; padding: 20px; border: 1px solid #eef0f3; }
+  .info h3 { margin: 0 0 .3em; font-size: 1rem; color: #6b7280; font-weight: 500; } .info p { margin: 0; font-weight: 700; font-size: 1.1rem; }
+  .info a { color: var(--p); }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
+  .product { background: #fff; border-radius: 18px; overflow: hidden; border: 1px solid #eef0f3; display: flex; flex-direction: column; }
+  .product img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+  .product .pb { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { margin: 0 0 4px; font-size: 1.02rem; } .product p { margin: 0 0 10px; color: #6b7280; font-size: .9rem; }
+  .product .row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .product .row b { color: var(--p); }
+  .product .add { border: 0; border-radius: 10px; padding: 8px 12px; background: var(--p); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  footer { background: #0f1115; color: #9ca3af; text-align: center; padding: 28px 0 96px; font-size: .9rem; }
+  .mbar { position: fixed; bottom: 0; right: 0; left: 0; z-index: 7; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.94); backdrop-filter: blur(10px); border-top: 1px solid #e5e7eb; }
+  .mbar a { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 12px; border-radius: 12px; font-weight: 800; text-decoration: none; }
+  .mbar .call { background: #111827; color: #fff; } .mbar .wa { background: #25d366; color: #fff; }
+  .mbar svg { width: 18px; height: 18px; fill: currentColor; }
+  .float-wa { display: none; }
+  .cart-btn { bottom: 82px; }
+  @media (min-width: 900px) { .mbar { display: none; } .float-wa { display: flex; } footer { padding-bottom: 28px; } .cart-btn { bottom: 18px; } }`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
+  <div class="products">${x.products.map((p, i) => `<div class="product">${img(x, p.photo, p.name)}<div class="pb"><h3>${x.esc(p.name)}</h3>${p.desc ? `<p>${x.esc(p.desc)}</p>` : ''}<div class="row"><b>${price(x, p)}</b>${addBtn(x, i)}</div></div></div>`).join('\n  ')}</div>
+</div>`) : ''),
+    about: (x) => sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('about'))}</h2>${x.secPhotos('about')}
+  <p class="lead">${x.esc(x.c.about)}</p>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('services'))}</h2>${x.secPhotos('services')}
+  <div class="svc">${x.c.services.map((s) => `<div class="card"><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}
+  <div class="gal">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', '', `<div class="wrap">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  <div class="info">
+    <div class="card"><h3>טלפון</h3><p><a href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a></p></div>
+    ${x.business.area ? `<div class="card"><h3>איפה אנחנו</h3><p>${areaLink(x)}</p></div>` : ''}
+    ${x.business.hours ? `<div class="card"><h3>שעות פעילות</h3><p>${x.esc(x.business.hours)}</p></div>` : ''}
+    ${x.social.length ? `<div class="card"><h3>עקבו אחרינו</h3>${socialHtml(x)}</div>` : ''}
+  </div>
+</div>`),
+  },
+  vars: (x) => `--hero-bg: ${x.hero ? `linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,.15) 40%, rgba(0,0,0,.78) 100%), url('img/${x.esc(x.hero)}') center/cover` : 'linear-gradient(135deg, var(--p), #111)'};`,
+  body: (x, sections) => `<nav class="nav"><b>${x.esc(x.business.name)}</b><a href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a></nav>
+<header class="hero"><div class="wrap">
+  <h1>${x.esc(x.c.headline)}</h1>
+  <p>${x.esc(x.c.tagline)}</p>
+  ${heroCta(x, '🛒 לחנות')}<a class="btn btn-ghost" href="#contact">איך מגיעים</a>
+</div></header>
+<div class="strip"><div class="wrap"><div class="box">
+  <div class="it">${ICON.phone}<div><small>חייגו עכשיו</small><b><a href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a></b></div></div>
+  ${x.business.area ? `<div class="it">${ICON.pin}<div><small>איפה אנחנו</small><b>${areaLink(x)}</b></div></div>` : ''}
+  ${x.business.hours ? `<div class="it">${ICON.clock}<div><small>שעות פעילות</small><b>${x.esc(x.business.hours)}</b></div></div>` : ''}
+</div></div></div>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>
+<div class="mbar"><a class="call" href="tel:+${x.esc(x.phone)}">${ICON.phone}חיוג</a><a class="wa" href="${x.esc(x.wa)}">וואטסאפ</a></div>`,
+};
+
+/* ───────────── Showcase 2: Elegant ───────────── */
+const S2 = {
+  fonts: font('family=Frank+Ruhl+Libre:wght@400;500;700&family=Assistant:wght@400;600;700'),
+  css: `
+  body { font-family: "Assistant", system-ui, Arial, sans-serif; background: #f7f3ec; color: #2a2520; }
+  h1, h2, h3, .serif { font-family: "Frank Ruhl Libre", "David Libre", David, Georgia, serif; font-weight: 500; }
+  .top { text-align: center; padding: 22px 20px 16px; border-bottom: 1px solid #e6dccb; }
+  .top b { font-family: "Frank Ruhl Libre", Georgia, serif; font-size: 1.6rem; font-weight: 700; color: var(--p); letter-spacing: .02em; }
+  .top nav { margin-top: 8px; display: flex; justify-content: center; gap: 22px; font-size: .95rem; }
+  .top nav a { color: #6f6455; text-decoration: none; }
+  .hero { padding: 48px 0 64px; }
+  .hero .wrap { display: grid; gap: 36px; align-items: center; }
+  @media (min-width: 800px) { .hero .wrap { grid-template-columns: 1.05fr 1fr; } }
+  .eyebrow { letter-spacing: .06em; font-size: .8rem; color: var(--a); font-weight: 700; margin: 0 0 14px; }
+  .hero h1 { font-size: clamp(2.4rem, 7vw, 4rem); line-height: 1.1; margin: 0 0 .35em; color: #1f1b17; }
+  .hero p { font-size: 1.2rem; color: #5c5246; margin: 0 0 1.6em; max-width: 30em; }
+  .arch { width: 100%; max-width: 440px; justify-self: center; aspect-ratio: 4/5; object-fit: cover; border-radius: 999px 999px 0 0; display: block; box-shadow: 0 30px 60px -30px rgba(60,40,20,.45); }
+  .btn { display: inline-block; padding: .85em 1.9em; text-decoration: none; font-weight: 700; margin: 0 0 .5em .6em; letter-spacing: .03em; }
+  .btn-main { background: var(--p); color: #fff; }
+  .btn-line { border: 1.5px solid #2a2520; color: #2a2520; }
+  section { padding: 72px 0; } section.alt { background: #fffdf8; }
+  h2 { font-size: clamp(2rem, 5vw, 2.8rem); text-align: center; margin: 0 0 .9em; color: #1f1b17; }
+  h2::after { content: ""; display: block; width: 60px; height: 1.5px; background: var(--a); margin: .45em auto 0; }
+  .zig { display: grid; gap: 34px; align-items: center; }
+  @media (min-width: 800px) { .zig { grid-template-columns: 1fr 1fr; } }
+  .zig img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  .zig p { font-size: 1.2rem; line-height: 1.85; color: #4a4137; margin: 0; }
+  .zig p::first-letter { font-family: "Frank Ruhl Libre", Georgia, serif; font-size: 3.4rem; float: right; line-height: .9; margin: 6px 0 0 10px; color: var(--p); }
+  .list { max-width: 760px; margin: 0 auto; counter-reset: s; }
+  .list .row { display: grid; grid-template-columns: 70px 1fr; gap: 16px; padding: 22px 0; border-top: 1px solid #e6dccb; }
+  .list .row:last-child { border-bottom: 1px solid #e6dccb; }
+  .list .row::before { counter-increment: s; content: counter(s, decimal-leading-zero); font-family: "Frank Ruhl Libre", Georgia, serif; font-size: 2rem; color: var(--a); line-height: 1; }
+  .list h3 { margin: 0 0 .2em; font-size: 1.45rem; } .list p { margin: 0; color: #5c5246; }
+  .masonry { columns: 2; column-gap: 12px; } @media (min-width: 800px) { .masonry { columns: 3; } }
+  .masonry img { width: 100%; margin: 0 0 12px; display: block; break-inside: avoid; }
+  .masonry img:nth-child(3n+1) { aspect-ratio: 3/4; object-fit: cover; } .masonry img:nth-child(3n+2) { aspect-ratio: 1; object-fit: cover; } .masonry img:nth-child(3n) { aspect-ratio: 4/5; object-fit: cover; }
+  section.band, section.band.alt { background: var(--p); color: #fff; text-align: center; }
+  .band h2 { color: #fff; } .band h2::after { background: #fff; opacity: .6; }
+  .band .big { font-family: "Frank Ruhl Libre", Georgia, serif; font-size: clamp(2.2rem, 8vw, 3.6rem); color: #fff; text-decoration: none; display: inline-block; margin: 0 0 .3em; direction: ltr; }
+  .band .meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 32px; opacity: .92; font-size: 1.1rem; }
+  .band .meta a { color: #fff; }
+  .band .social a { color: #fff; }
+  .band .btn-line { border-color: #fff; color: #fff; margin-top: 18px; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 22px; }
+  .product { text-align: center; }
+  .product img { width: 100%; aspect-ratio: 4/5; object-fit: cover; display: block; margin-bottom: 12px; }
+  .product h3 { margin: 0; font-size: 1.25rem; } .product p { margin: 4px 0; color: #6f6455; font-size: .92rem; }
+  .product b { display: block; color: var(--p); margin: 6px 0; }
+  .product .add { border: 1.5px solid #2a2520; background: transparent; padding: 7px 18px; font: inherit; font-weight: 700; cursor: pointer; }
+  footer { background: #f7f3ec; color: #8a7d6b; text-align: center; padding: 30px 0; font-size: .9rem; border-top: 1px solid #e6dccb; }`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
+  <div class="products">${x.products.map((p, i) => `<div class="product">${img(x, p.photo, p.name)}<h3>${x.esc(p.name)}</h3>${p.desc ? `<p>${x.esc(p.desc)}</p>` : ''}<b>${price(x, p)}</b>${addBtn(x, i)}</div>`).join('\n  ')}</div>
+</div>`) : ''),
+    about: (x) => sec('about', '', `<div class="wrap">
+  <h2>${x.esc(x.title('about'))}</h2>${x.secPhotos('about')}
+  <div class="zig">${x.gallery[0] ? img(x, x.gallery[0], x.business.name) : ''}<p>${x.esc(x.c.about)}</p></div>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('services', '', `<div class="wrap">
+  <h2>${x.esc(x.title('services'))}</h2>${x.secPhotos('services')}
+  <div class="list">${x.c.services.map((s) => `<div class="row"><div><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('gallery', '', `<div class="wrap">
+  <h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}
+  <div class="masonry">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', 'band', `<div class="wrap">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  <a class="big" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  <div class="meta">${x.business.area ? `<span>📍 ${areaLink(x)}</span>` : ''}${x.business.hours ? `<span>🕐 ${x.esc(x.business.hours)}</span>` : ''}</div>
+  ${socialHtml(x)}
+  <a class="btn btn-line" href="${x.esc(x.wa)}">כתבו לנו בוואטסאפ</a>
+</div>`),
+  },
+  body: (x, sections) => `<div class="top"><b>${x.esc(x.business.name)}</b>
+  <nav><a href="#about">אודות</a>${x.c.services?.length ? '<a href="#services">שירותים</a>' : ''}${x.gallery.length ? '<a href="#gallery">גלריה</a>' : ''}<a href="#contact">צור קשר</a></nav></div>
+<header class="hero"><div class="wrap">
+  <div>
+    <p class="eyebrow">${x.esc(x.business.category || x.business.area || x.business.name)}</p>
+    <h1>${x.esc(x.c.headline)}</h1>
+    <p>${x.esc(x.c.tagline)}</p>
+    ${heroCta(x, 'לקולקציה')}<a class="btn btn-line" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  </div>
+  ${x.hero ? imgEager(x, x.hero, x.business.name, 'arch') : ''}
+</div></header>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`,
+  // Sections alternate cream/white, but the contact band keeps its own color.
+};
+
+/* ───────────── Showcase 3: Bold ───────────── */
+const S3 = {
+  fonts: font('family=Rubik:wght@400;500;700;900'),
+  css: `
+  body { font-family: "Rubik", system-ui, Arial, sans-serif; background: #0c0c10; color: #ececf1; overflow-x: hidden; }
+  html { overflow-x: hidden; }
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; }
+  .top b { font-weight: 900; font-size: 1.2rem; } .top a { color: #0c0c10; background: var(--a); padding: 8px 16px; border-radius: 999px; text-decoration: none; font-weight: 700; font-size: .9rem; }
+  .hero { padding: 36px 0 70px; overflow: hidden; }
+  .hero .wrap { display: grid; gap: 40px; align-items: center; }
+  @media (min-width: 860px) { .hero .wrap { grid-template-columns: 1.2fr 1fr; } }
+  .hero h1 { font-size: clamp(3rem, 12vw, 6rem); line-height: .95; font-weight: 900; letter-spacing: -.03em; margin: 0 0 .3em;
+    background: linear-gradient(120deg, #fff 20%, var(--a) 55%, var(--p) 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { font-size: 1.3rem; color: #b9b9c6; margin: 0 0 1.6em; max-width: 26em; }
+  .tilt { position: relative; justify-self: center; width: min(100%, 420px); }
+  .tilt img { width: 100%; aspect-ratio: 4/5; object-fit: cover; border-radius: 28px; transform: rotate(-4deg); box-shadow: 0 0 0 6px #0c0c10, 0 0 0 8px var(--a), 0 40px 80px -20px color-mix(in srgb, var(--p) 60%, transparent); display: block; }
+  .tilt::after { content: "★"; position: absolute; top: -18px; left: -10px; width: 74px; height: 74px; border-radius: 50%; background: var(--a); color: #0c0c10; display: grid; place-items: center; font-size: 2rem; transform: rotate(12deg); }
+  .btn { display: inline-block; padding: 1em 1.8em; border-radius: 16px; font-weight: 900; text-decoration: none; margin: 0 0 .5em .5em; }
+  .btn-main { background: var(--p); color: #fff; box-shadow: 0 10px 30px -8px var(--p); }
+  .btn-line { border: 2px solid #fff; color: #fff; }
+  .mq-wrap { overflow: hidden; padding: 14px 0; }
+  .marquee { background: var(--a); color: #0c0c10; overflow: hidden; white-space: nowrap; padding: 14px 0; font-weight: 900; font-size: 1.3rem; transform: rotate(-1.5deg); margin: 10px -10px; }
+  .marquee span { display: inline-block; padding-left: 100%; animation: mq 28s linear infinite; }
+  .marquee i { font-style: normal; margin: 0 18px; }
+  @keyframes mq { to { transform: translateX(100%); } }
+  section { padding: 72px 0; } section.alt { background: #131319; }
+  h2 { font-size: clamp(2.2rem, 7vw, 3.6rem); font-weight: 900; letter-spacing: -.02em; margin: 0 0 .6em; line-height: 1; }
+  h2::after { content: "."; color: var(--a); }
+  .lead { font-size: clamp(1.2rem, 3vw, 1.6rem); line-height: 1.6; color: #d4d4de; max-width: 34em; margin: 0; }
+  .svc { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .svc .card { border-radius: 22px; padding: 26px; background: #1a1a22; border: 1px solid #2a2a35; transition: transform .2s; }
+  .svc .card:nth-child(3n+1) { background: var(--p); border-color: transparent; color: #fff; }
+  .svc .card:hover { transform: translateY(-4px); }
+  .svc h3 { margin: 0 0 .3em; font-size: 1.4rem; font-weight: 900; } .svc p { margin: 0; opacity: .85; }
+  .bento { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 160px; gap: 10px; }
+  @media (min-width: 760px) { .bento { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 200px; } }
+  .bento img { width: 100%; height: 100%; object-fit: cover; border-radius: 18px; display: block; }
+  .bento img:first-child { grid-column: span 2; grid-row: span 2; }
+  .bento img:nth-child(4) { grid-row: span 2; }
+  .cta { text-align: center; }
+  .cta h2 { font-size: clamp(2.6rem, 11vw, 5.5rem); }
+  .cta .big { display: inline-block; font-size: clamp(1.6rem, 6vw, 2.6rem); font-weight: 900; color: var(--a); text-decoration: none; margin-bottom: 18px; direction: ltr; }
+  .cta .meta { color: #b9b9c6; margin: 0 0 22px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 26px; } .cta .meta a { color: #fff; }
+  .cta .social a { color: #fff; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+  .product { background: #1a1a22; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; }
+  .product img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+  .product .pb { padding: 14px; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { margin: 0 0 4px; } .product p { margin: 0 0 10px; color: #a1a1b0; font-size: .9rem; }
+  .product .row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; } .product b { color: var(--a); font-size: 1.15rem; }
+  .product .add { border: 0; border-radius: 12px; padding: 8px 12px; background: var(--a); color: #0c0c10; font: inherit; font-weight: 900; cursor: pointer; }
+  footer { background: #000; color: #77778a; text-align: center; padding: 26px 0; font-size: .9rem; }`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
+  <div class="products">${x.products.map((p, i) => `<div class="product">${img(x, p.photo, p.name)}<div class="pb"><h3>${x.esc(p.name)}</h3>${p.desc ? `<p>${x.esc(p.desc)}</p>` : ''}<div class="row"><b>${price(x, p)}</b>${addBtn(x, i, '+ לסל')}</div></div></div>`).join('\n  ')}</div>
+</div>`) : ''),
+    about: (x) => sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('about'))}</h2>${x.secPhotos('about')}
+  <p class="lead">${x.esc(x.c.about)}</p>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('services'))}</h2>${x.secPhotos('services')}
+  <div class="svc">${x.c.services.map((s) => `<div class="card"><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}
+  <div class="bento">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', 'cta', `<div class="wrap">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  <a class="big" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  <div class="meta">${x.business.area ? `<span>📍 ${areaLink(x)}</span>` : ''}${x.business.hours ? `<span>🕐 ${x.esc(x.business.hours)}</span>` : ''}</div>
+  ${socialHtml(x)}
+  <a class="btn btn-main" href="${x.esc(x.wa)}">${x.esc(x.c.cta)}</a>
+</div>`),
+  },
+  body: (x, sections) => {
+    const words = (x.c.services || []).map((s) => s.title).filter(Boolean);
+    const strip = (words.length ? words : [x.business.name, x.c.tagline]).map((w) => `<i>✦ ${x.esc(w)}</i>`).join('');
+    return `<div class="top"><b>${x.esc(x.business.name)}</b><a href="tel:+${x.esc(x.phone)}">חייגו</a></div>
+<header class="hero"><div class="wrap">
+  <div>
+    <h1>${x.esc(x.c.headline)}</h1>
+    <p>${x.esc(x.c.tagline)}</p>
+    ${heroCta(x, '🛒 לחנות')}<a class="btn btn-line" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  </div>
+  ${x.hero ? `<div class="tilt">${imgEager(x, x.hero, x.business.name)}</div>` : ''}
+</div></header>
+<div class="mq-wrap"><div class="marquee"><span>${strip}${strip}${strip}</span></div></div>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`;
+  },
+};
+
+/* ───────────── Store 1: Boutique (clean grid) ───────────── */
+const T1 = {
+  fonts: font('family=Assistant:wght@400;600;700;800'),
+  css: `
+  body { font-family: "Assistant", system-ui, Arial, sans-serif; background: #fff; color: #121212; }
+  .ann { background: var(--p); color: #fff; text-align: center; font-size: .88rem; padding: 8px 12px; letter-spacing: .02em; }
+  .head { position: sticky; top: 0; z-index: 6; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-bottom: 1px solid #ececec; }
+  .head .wrap { display: flex; justify-content: space-between; align-items: center; height: 64px; }
+  .head b { font-size: 1.35rem; font-weight: 800; letter-spacing: .01em; }
+  .head nav { display: flex; gap: 18px; align-items: center; } .head nav a { color: #121212; text-decoration: none; font-size: .95rem; }
+  .bag { position: relative; background: none; border: 0; cursor: pointer; padding: 6px; }
+  .bag svg { width: 26px; height: 26px; fill: #121212; }
+  .bag span { display: none; } body.cart-has .bag span { display: grid; }
+  .bag span { position: absolute; top: -2px; left: -4px; min-width: 19px; height: 19px; border-radius: 99px; background: var(--p); color: #fff; font-size: .72rem; font-weight: 700; place-items: center; padding: 0 4px; }
+  .banner img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
+  @media (min-width: 800px) { .banner img { aspect-ratio: 21/8; } }
+  .banner .txt { text-align: center; padding: 34px 20px 10px; }
+  .banner h1 { font-size: clamp(2rem, 6vw, 3.2rem); font-weight: 800; margin: 0 0 .25em; line-height: 1.1; }
+  .banner p { color: #555; font-size: 1.1rem; margin: 0 0 1.4em; }
+  .btn { display: inline-block; padding: .85em 2.4em; text-decoration: none; font-weight: 700; border: 1.5px solid #121212; color: #121212; margin: 0 4px 6px; }
+  .btn-main { background: #121212; color: #fff; }
+  section { padding: 56px 0; } section.alt { background: #f7f7f7; }
+  h2 { font-size: 1.7rem; font-weight: 800; margin: 0 0 .9em; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px 12px; }
+  @media (min-width: 800px) { .grid { grid-template-columns: repeat(4, 1fr); gap: 34px 18px; } }
+  .product { display: flex; flex-direction: column; }
+  .product .ph { background: #f3f3f3; aspect-ratio: 1; overflow: hidden; margin-bottom: 10px; }
+  .product .ph img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s; }
+  .product:hover .ph img { transform: scale(1.05); }
+  .product h3 { margin: 0; font-size: 1rem; font-weight: 600; } .product p { margin: 2px 0 0; font-size: .85rem; color: #777; }
+  .product b { display: block; margin: 4px 0 10px; font-weight: 700; }
+  .product .add { margin-top: auto; border: 1.5px solid #121212; background: #fff; color: #121212; padding: 9px; font: inherit; font-weight: 700; cursor: pointer; width: 100%; }
+  .product .add:hover { background: #121212; color: #fff; }
+  .narrow { max-width: 640px; margin: 0 auto; text-align: center; color: #444; font-size: 1.1rem; }
+  .perks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; text-align: center; }
+  .perks h3 { margin: 0 0 .2em; font-size: 1.05rem; } .perks p { margin: 0; color: #666; font-size: .95rem; }
+  .perks .card::before { content: "✓"; display: grid; place-items: center; width: 42px; height: 42px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, var(--p) 12%, #fff); color: var(--p); font-weight: 800; }
+  .gal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; } .gal img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; text-align: center; }
+  .info .card { border: 1px solid #e5e5e5; padding: 18px; } .info h3 { margin: 0 0 .2em; font-size: .9rem; color: #777; font-weight: 600; } .info p { margin: 0; font-weight: 700; }
+  .info a { color: #121212; }
+  footer { background: #f3f3f3; color: #666; text-align: center; padding: 30px 0; font-size: .9rem; }
+  .cart-btn { display: none !important; }`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
+  <div class="grid">${x.products.map((p, i) => `<div class="product product-card"><div class="ph">${img(x, p.photo, p.name)}</div><h3>${x.esc(p.name)}</h3>${p.desc ? `<p>${x.esc(p.desc)}</p>` : ''}<b>${price(x, p)}</b>${addBtn(x, i)}</div>`).join('\n  ')}</div>
+</div>`) : ''),
+    about: (x) => sec('about', '', `<div class="wrap">
+  <h2>${x.esc(x.title('about'))}</h2>${x.secPhotos('about')}
+  <p class="narrow">${x.esc(x.c.about)}</p>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('services'))}</h2>${x.secPhotos('services')}
+  <div class="perks">${x.c.services.map((s) => `<div class="card"><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}
+  <div class="gal">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', '', `<div class="wrap">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  <div class="info">
+    <div class="card"><h3>טלפון / וואטסאפ</h3><p><a href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a></p></div>
+    ${x.business.area ? `<div class="card"><h3>איסוף / חנות</h3><p>${areaLink(x)}</p></div>` : ''}
+    ${x.business.hours ? `<div class="card"><h3>שעות פעילות</h3><p>${x.esc(x.business.hours)}</p></div>` : ''}
+    ${x.social.length ? `<div class="card"><h3>עקבו אחרינו</h3>${socialHtml(x)}</div>` : ''}
+  </div>
+</div>`),
+  },
+  body: (x, sections) => `<div class="ann">${x.isStore ? 'מזמינים באתר · אישור מהיר בוואטסאפ' : x.esc(x.c.tagline)}</div>
+<div class="head"><div class="wrap"><b>${x.esc(x.business.name)}</b>
+  <nav><a href="#shop">מוצרים</a><a href="#contact">צור קשר</a>${x.isStore ? `<button class="bag" data-open-cart aria-label="הסל">${ICON.bag}<span data-cart-count>0</span></button>` : ''}</nav></div></div>
+<header class="banner">
+  ${x.hero ? imgEager(x, x.hero, x.business.name) : ''}
+  <div class="txt"><h1>${x.esc(x.c.headline)}</h1><p>${x.esc(x.c.tagline)}</p>${heroCta(x, 'לקנייה')}</div>
+</header>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`,
+};
+
+/* ───────────── Store 2: Menu (delivery-app style) ───────────── */
+const T2 = {
+  fonts: font('family=Rubik:wght@400;500;700;800'),
+  css: `
+  body { font-family: "Rubik", system-ui, Arial, sans-serif; background: #f4f5f7; color: #1b1d21; }
+  .wrap { max-width: 760px; }
+  .cover { height: 210px; background: var(--hero-bg); }
+  @media (min-width: 800px) { .cover { height: 300px; } }
+  .shop-head { background: #fff; border-radius: 22px 22px 0 0; margin-top: -24px; position: relative; padding: 0 0 18px; }
+  .logo { width: 84px; height: 84px; border-radius: 50%; background: var(--p); color: #fff; display: grid; place-items: center; font-size: 2.3rem; font-weight: 800; border: 4px solid #fff; margin: -42px 0 8px; box-shadow: 0 6px 16px rgba(0,0,0,.15); }
+  .shop-head h1 { font-size: 1.75rem; font-weight: 800; margin: 0; }
+  .shop-head .tag { color: #5f6570; margin: 4px 0 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; background: #f1f2f4; border-radius: 99px; padding: 6px 12px; font-size: .86rem; color: #333; text-decoration: none; }
+  .chip svg { width: 15px; height: 15px; fill: var(--p); }
+  .chip.open { background: color-mix(in srgb, #16a34a 14%, #fff); color: #15803d; font-weight: 700; }
+  section { padding: 22px 0; } section.alt { background: transparent; }
+  section > .wrap { background: #fff; border-radius: 20px; padding: 20px; }
+  h2 { font-size: 1.35rem; font-weight: 800; margin: 0 0 .5em; }
+  .rows .product { display: flex; gap: 14px; align-items: stretch; padding: 14px 0; border-bottom: 1px solid #eef0f2; }
+  .rows .product:last-child { border-bottom: 0; }
+  .rows .txt { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .rows h3 { margin: 0 0 3px; font-size: 1.05rem; font-weight: 700; }
+  .rows p { margin: 0 0 6px; font-size: .88rem; color: #6b7079; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rows b { margin-top: auto; font-weight: 700; }
+  .rows .ph { position: relative; width: 108px; height: 108px; flex: none; }
+  .rows .ph img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; display: block; }
+  .rows .add { position: absolute; bottom: -6px; left: -6px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #fff; color: var(--p); font-size: 1.5rem; font-weight: 700; line-height: 1; box-shadow: 0 3px 10px rgba(0,0,0,.18); cursor: pointer; }
+  .rows .product.nophoto .add { position: static; }
+  .rows .product.nophoto .ph { width: auto; height: auto; align-self: center; }
+  .about p { margin: 0; color: #444; }
+  .svc .card { display: flex; gap: 10px; padding: 10px 0; } .svc .card::before { content: "✓"; color: var(--p); font-weight: 800; }
+  .svc h3 { margin: 0; font-size: 1rem; } .svc p { margin: 2px 0 0; color: #6b7079; font-size: .9rem; }
+  .gal { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; } .gal img { width: 70%; max-width: 260px; aspect-ratio: 4/3; object-fit: cover; border-radius: 14px; scroll-snap-align: start; flex: none; }
+  .info p { margin: 6px 0; } .info a { color: var(--p); font-weight: 700; }
+  footer { text-align: center; color: #8a8f98; padding: 20px 0 110px; font-size: .88rem; }
+  .cart-btn { display: none !important; }
+  .cbar { position: fixed; bottom: 12px; right: 12px; left: 12px; z-index: 7; max-width: 736px; margin: 0 auto; display: none; justify-content: space-between; align-items: center; background: var(--p); color: #fff; border: 0; border-radius: 16px; padding: 15px 18px; font: inherit; font-weight: 800; font-size: 1.05rem; box-shadow: 0 10px 30px rgba(0,0,0,.25); cursor: pointer; }
+  body.cart-has .cbar { display: flex; }
+  .cbar .n { background: rgba(255,255,255,.25); border-radius: 8px; padding: 2px 9px; }
+  body.cart-has .float-wa { display: none; }`,
+  vars: (x) => `--hero-bg: ${x.hero ? `url('img/${x.esc(x.hero)}') center/cover` : 'linear-gradient(135deg, var(--p), var(--a))'};`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
+  <div class="rows">${x.products.map((p, i) => `<div class="product${p.photo ? '' : ' nophoto'}"><div class="txt"><h3>${x.esc(p.name)}</h3>${p.desc ? `<p>${x.esc(p.desc)}</p>` : ''}<b>${price(x, p)}</b></div><div class="ph">${img(x, p.photo, p.name)}${addBtn(x, i, '+', 'add')}</div></div>`).join('\n  ')}</div>
+</div>`) : ''),
+    about: (x) => sec('', 'about', `<div class="wrap">
+  <h2>${x.esc(x.title('about'))}</h2>${x.secPhotos('about')}
+  <p>${x.esc(x.c.about)}</p>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('', 'svc', `<div class="wrap">
+  <h2>${x.esc(x.title('services'))}</h2>${x.secPhotos('services')}
+  ${x.c.services.map((s) => `<div class="card"><div><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div></div>`).join('')}
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}
+  <div class="gal">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', 'info', `<div class="wrap">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  <p>📞 <a href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a></p>
+  ${x.business.area ? `<p>📍 ${areaLink(x)}</p>` : ''}${x.business.hours ? `<p>🕐 ${x.esc(x.business.hours)}</p>` : ''}
+  ${socialHtml(x)}
+</div>`),
+  },
+  body: (x, sections) => `<div class="cover"></div>
+<header class="shop-head"><div class="wrap">
+  <div class="logo">${x.esc([...(x.business.name || '?').trim()][0] || '?')}</div>
+  <h1>${x.esc(x.business.name)}</h1>
+  <p class="tag">${x.esc(x.c.tagline)}</p>
+  <div class="chips">
+    ${x.business.hours ? `<span class="chip open">${ICON.clock}${x.esc(x.business.hours)}</span>` : ''}
+    ${x.business.area ? `<a class="chip" href="${x.esc(x.mapUrl || '#')}" target="_blank" rel="noopener">${ICON.pin}${x.esc(x.business.area)}</a>` : ''}
+    <a class="chip" href="tel:+${x.esc(x.phone)}">${ICON.phone}${x.esc(x.business.phone)}</a>
+  </div>
+  ${x.isStore && x.products.length ? '<a href="#shop" style="display:none">לחנות</a>' : `<p style="margin:14px 0 0"><a class="chip" style="background:var(--p);color:#fff;font-weight:700" href="${x.esc(x.wa)}">${x.esc(x.c.cta)}</a></p>`}
+</div></header>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>
+${x.isStore ? '<button class="cbar" data-open-cart><span>לצפייה בסל <span class="n" data-cart-count>0</span></span><span data-cart-sum></span></button>' : ''}`,
+};
+
+/* ───────────── Store 3: Luxe (dark, serif) ───────────── */
+const T3 = {
+  fonts: font('family=Bellefair&family=Assistant:wght@300;400;600'),
+  css: `
+  body { font-family: "Assistant", system-ui, Arial, sans-serif; font-weight: 300; background: #0f0e0c; color: #eee8de; }
+  h1, h2, h3, .serif { font-family: "Bellefair", "Frank Ruhl Libre", Georgia, serif; font-weight: 400; }
+  .head { position: absolute; top: 0; right: 0; left: 0; z-index: 3; }
+  .head .wrap { display: flex; justify-content: space-between; align-items: center; height: 70px; }
+  .head b { font-family: "Bellefair", Georgia, serif; font-weight: 400; font-size: 1.6rem; letter-spacing: .03em; }
+  .head button, .head a { background: none; border: 0; color: #eee8de; font: inherit; font-size: .95rem; cursor: pointer; text-decoration: none; }
+  .hero { min-height: 92vh; display: flex; align-items: center; justify-content: center; text-align: center; background: var(--hero-bg); padding: 90px 0 60px; }
+  .hero .k { letter-spacing: .05em; font-size: .9rem; color: var(--a); margin: 0 0 18px; }
+  .hero h1 { font-size: clamp(2.8rem, 10vw, 5.4rem); line-height: 1.02; margin: 0 0 .3em; }
+  .hero p { font-size: 1.15rem; color: #cfc6b8; margin: 0 auto 2em; max-width: 28em; }
+  .ul { display: inline-block; color: #eee8de; text-decoration: none; letter-spacing: .04em; font-size: 1rem; padding-bottom: 6px; border-bottom: 1px solid var(--a); }
+  section { padding: 80px 0; } section.alt { background: #15130f; }
+  h2 { font-size: clamp(2rem, 6vw, 3rem); text-align: center; margin: 0 0 1em; letter-spacing: .03em; }
+  h2::after { content: ""; display: block; width: 1px; height: 34px; background: var(--a); margin: 14px auto 0; }
+  .feat { display: grid; gap: 28px; align-items: center; margin-bottom: 56px; }
+  @media (min-width: 800px) { .feat { grid-template-columns: 1.2fr 1fr; gap: 50px; } }
+  .feat img { width: 100%; aspect-ratio: 4/5; object-fit: cover; display: block; }
+  .feat .k { letter-spacing: .04em; font-size: .9rem; color: var(--a); }
+  .feat h3 { font-size: clamp(2rem, 6vw, 2.8rem); margin: 8px 0 10px; } .feat p { color: #bdb4a6; margin: 0 0 14px; font-size: 1.05rem; }
+  .feat b { display: block; font-weight: 400; font-size: 1.4rem; color: var(--a); margin-bottom: 22px; }
+  .tall { display: grid; grid-template-columns: repeat(2, 1fr); gap: 26px 14px; }
+  @media (min-width: 900px) { .tall { grid-template-columns: repeat(3, 1fr); gap: 40px 24px; } }
+  .tall .product .ph { position: relative; aspect-ratio: 4/5; overflow: hidden; background: #1c1a16; }
+  .tall .product img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .8s; }
+  .tall .product:hover img { transform: scale(1.06); }
+  .tall .product .ov { position: absolute; inset: auto 0 0 0; padding: 40px 14px 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+  .tall .product h3 { margin: 0; font-size: 1.35rem; } .tall .product .ov b { font-weight: 400; color: var(--a); }
+  .tall .product p { color: #a79e90; font-size: .88rem; margin: 10px 0 4px; }
+  .add { background: none; border: 0; border-bottom: 1px solid var(--a); color: #eee8de; font: inherit; font-size: .92rem; padding: 6px 0; margin-top: 8px; cursor: pointer; }
+  .quote { max-width: 760px; margin: 0 auto; text-align: center; font-family: "Bellefair", Georgia, serif; font-size: clamp(1.4rem, 4vw, 2rem); line-height: 1.6; color: #e2dacd; }
+  .svc { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); border-top: 1px solid #3a352d; }
+  .svc .card { padding: 26px 20px; border-bottom: 1px solid #3a352d; text-align: center; }
+  .svc h3 { margin: 0 0 6px; font-size: 1.4rem; color: var(--a); } .svc p { margin: 0; color: #bdb4a6; }
+  .gal { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; } @media (min-width: 800px) { .gal { grid-template-columns: repeat(4, 1fr); } }
+  .gal img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; filter: saturate(.9); }
+  .ct { text-align: center; } .ct .big { font-family: "Bellefair", Georgia, serif; font-size: clamp(2rem, 7vw, 3rem); color: #eee8de; text-decoration: none; direction: ltr; display: inline-block; }
+  .ct p { color: #bdb4a6; margin: 8px 0; } .ct a { color: #eee8de; } .ct .social a { color: var(--a); }
+  footer { border-top: 1px solid #2a2620; color: #8a8275; text-align: center; padding: 28px 0; font-size: .85rem; letter-spacing: .05em; }
+  .cart-btn { background: var(--a); color: #0f0e0c; border-radius: 0; }`,
+  vars: (x) => `--hero-bg: ${x.hero ? `linear-gradient(rgba(10,9,7,.55), rgba(10,9,7,.75)), url('img/${x.esc(x.hero)}') center/cover` : 'radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--p) 45%, #0f0e0c), #0f0e0c 70%)'};`,
+  sections: {
+    products: (x) => {
+      if (!x.products.length) return '';
+      const [f, ...rest] = x.products;
+      const feat = `<div class="feat product">${img(x, f.photo || x.hero, f.name)}<div><span class="k">המומלץ שלנו</span><h3>${x.esc(f.name)}</h3>${f.desc ? `<p>${x.esc(f.desc)}</p>` : ''}<b>${price(x, f)}</b>${addBtn(x, 0, 'הוספה לסל')}</div></div>`;
+      return sec('shop', '', `<div class="wrap">
+  <h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
+  ${feat}
+  ${rest.length ? `<div class="tall">${rest.map((p, j) => `<div class="product"><div class="ph">${img(x, p.photo, p.name)}<div class="ov"><h3>${x.esc(p.name)}</h3><b>${price(x, p)}</b></div></div>${p.desc ? `<p>${x.esc(p.desc)}</p>` : ''}${addBtn(x, j + 1, 'הוספה לסל')}</div>`).join('\n  ')}</div>` : ''}
+</div>`);
+    },
+    about: (x) => sec('about', '', `<div class="wrap">
+  <h2>${x.esc(x.title('about'))}</h2>${x.secPhotos('about')}
+  <p class="quote">${x.esc(x.c.about)}</p>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('services'))}</h2>${x.secPhotos('services')}
+  <div class="svc">${x.c.services.map((s) => `<div class="card"><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('', '', `<div class="wrap">
+  <h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}
+  <div class="gal">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', 'ct', `<div class="wrap">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  <a class="big" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  ${x.business.area ? `<p>${areaLink(x)}</p>` : ''}${x.business.hours ? `<p>${x.esc(x.business.hours)}</p>` : ''}
+  ${socialHtml(x)}
+  <p style="margin-top:22px"><a class="ul" href="${x.esc(x.wa)}">לשיחה בוואטסאפ</a></p>
+</div>`),
+  },
+  body: (x, sections) => `<div class="head"><div class="wrap"><b>${x.esc(x.business.name)}</b>${x.isStore ? '<button data-open-cart>סל (<span data-cart-count>0</span>)</button>' : `<a href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>`}</div></div>
+<header class="hero"><div class="wrap">
+  <p class="k">${x.esc(x.business.area || x.business.category || '')}</p>
+  <h1>${x.esc(x.c.headline)}</h1>
+  <p>${x.esc(x.c.tagline)}</p>
+  ${x.isStore && x.products.length ? '<a class="ul" href="#shop">לקולקציה</a>' : `<a class="ul" href="${x.esc(x.wa)}">${x.esc(x.c.cta)}</a>`}
+</div></header>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`,
+};
+
+export const TEMPLATES = { showcase: { 1: S1, 2: S2, 3: S3 }, store: { 1: T1, 2: T2, 3: T3 } };
+
+export function templateFor(siteType, theme) {
+  const set = TEMPLATES[siteType === 'store' ? 'store' : 'showcase'];
+  return set[Number(theme)] || set[1];
+}
