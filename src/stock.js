@@ -1,7 +1,7 @@
 /**
- * Professional stock photos that match the customer's business type, from Pexels
- * (free for commercial use; API asks for a visible "Photos provided by Pexels" link
- * and photographer credit where possible). Customer photos always come first.
+ * Professional stock photos that match the customer's business type, from Pixabay or Pexels
+ * (both free for commercial use; both ask to show where the photos come from, and Pixabay
+ * forbids hotlinking, so photos are downloaded to the site's folder). Customer photos always come first.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import { config, sitesDir } from './config.js';
 import { stockQuery } from './ai.js';
 
-export const stockOn = () => !!config.pexels.apiKey;
+export const stockOn = () => !!(config.pixabay.apiKey || config.pexels.apiKey);
 
 // Common Israeli small-business types, used when there is no Claude key to translate.
 const DICT = [
@@ -31,11 +31,18 @@ export async function queryFor(category) {
 }
 
 export async function searchStock(query, count = 6, page = 1, fetchImpl = fetch) {
+  if (config.pixabay.apiKey) {
+    const url = `https://pixabay.com/api/?key=${encodeURIComponent(config.pixabay.apiKey)}&q=${encodeURIComponent(query.slice(0, 100))}&image_type=photo&orientation=horizontal&safesearch=true&per_page=${Math.max(3, Math.min(count * 2, 60))}&page=${page}`;
+    const res = await fetchImpl(url);
+    if (!res.ok) throw new Error(`Pixabay ${res.status}`);
+    const data = await res.json();
+    return (data.hits || []).slice(0, count).map((p) => ({ id: p.id, src: p.largeImageURL || p.webformatURL, by: p.user, url: p.pageURL, source: 'Pixabay' }));
+  }
   const url = `https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=${Math.min(count * 2, 40)}&page=${page}&orientation=landscape`;
   const res = await fetchImpl(url, { headers: { Authorization: config.pexels.apiKey } });
   if (!res.ok) throw new Error(`Pexels ${res.status}`);
   const data = await res.json();
-  return (data.photos || []).slice(0, count).map((p) => ({ id: p.id, src: p.src.large2x || p.src.large, by: p.photographer, url: p.url, alt: p.alt || '' }));
+  return (data.photos || []).slice(0, count).map((p) => ({ id: p.id, src: p.src.large2x || p.src.large, by: p.photographer, url: p.url, source: 'Pexels' }));
 }
 
 /**
@@ -55,9 +62,9 @@ export async function addStockPhotos(slug, category, count = 6, { skipIds = [], 
       if (!r.ok) continue;
       const buf = await sharp(Buffer.from(await r.arrayBuffer()), { failOn: 'none' })
         .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
-      const file = `stock-${p.id}.jpg`;
+      const file = `stock-${p.source === 'Pixabay' ? 'px' : ''}${p.id}.jpg`;
       fs.writeFileSync(path.join(dir, file), buf);
-      out.push({ file, id: p.id, by: p.by, url: p.url });
+      out.push({ file, id: p.id, by: p.by, url: p.url, source: p.source });
     } catch { /* skip this one */ }
   }
   return out;

@@ -582,8 +582,22 @@ test('stock photos: matched to business type, added after own photos, credited, 
     const html = fs.readFileSync(path.join(tmp, 'sites', site.slug, 'index.html'), 'utf8');
     assert.match(html, /Dana Cohen/);
     assert.match(html, /href="https:\/\/www\.pexels\.com"/);
+
+    // Pixabay is used when its key is set (photos downloaded, never hotlinked).
+    config.pixabay.apiKey = 'pixa-key';
+    globalThis.fetch = async (url) => {
+      url = String(url);
+      if (url.startsWith('https://pixabay.com/api/')) {
+        assert.equal(new URL(url).searchParams.get('key'), 'pixa-key');
+        return { ok: true, json: async () => ({ hits: [1, 2, 3, 4].map((i) => ({ id: 900 + i, pageURL: `https://pixabay.com/photos/x-${i}/`, user: 'pixuser', largeImageURL: `https://cdn.pixabay.com/${i}.jpg` })) }) };
+      }
+      return { ok: true, arrayBuffer: async () => jpg.buffer.slice(jpg.byteOffset, jpg.byteOffset + jpg.length) };
+    };
+    const px = await addStockPhotos('stock-test2', 'פרחים', 2);
+    assert.deepEqual(px.map((x) => [x.file, x.source]), [['stock-px901.jpg', 'Pixabay'], ['stock-px902.jpg', 'Pixabay']]);
   } finally {
     globalThis.fetch = realFetch;
     config.pexels.apiKey = '';
+    config.pixabay.apiKey = '';
   }
 });

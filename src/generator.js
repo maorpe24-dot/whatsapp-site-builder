@@ -147,12 +147,14 @@ function cartHtml(products, business, phone) {
 </script>`;
 }
 
-/** Pexels asks for a visible link when its photos are used. */
+/** Pexels and Pixabay ask to show where their photos come from. */
 function stockCredit(c, photos) {
   const used = (c.stock || []).filter((x) => photos.includes(x.file) || Object.values(c.sectionPhotos || {}).some((l) => l?.includes(x.file)));
   if (!used.length) return '';
   const names = [...new Set(used.map((x) => x.by).filter(Boolean))].slice(0, 4).map(esc).join(', ');
-  return `<div class="credit">תמונות נוספות: ${names ? `${names} / ` : ''}<a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a></div>`;
+  const sources = [...new Set(used.map((x) => x.source || 'Pexels'))]
+    .map((s) => `<a href="https://${s === 'Pixabay' ? 'pixabay.com' : 'www.pexels.com'}" target="_blank" rel="noopener">${s}</a>`).join(', ');
+  return `<div class="credit">תמונות נוספות: ${names ? `${names} / ` : ''}${sources}</div>`;
 }
 
 function creditHtml() {
