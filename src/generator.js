@@ -147,6 +147,14 @@ function cartHtml(products, business, phone) {
 </script>`;
 }
 
+/** Pexels asks for a visible link when its photos are used. */
+function stockCredit(c, photos) {
+  const used = (c.stock || []).filter((x) => photos.includes(x.file) || Object.values(c.sectionPhotos || {}).some((l) => l?.includes(x.file)));
+  if (!used.length) return '';
+  const names = [...new Set(used.map((x) => x.by).filter(Boolean))].slice(0, 4).map(esc).join(', ');
+  return `<div class="credit">תמונות נוספות: ${names ? `${names} / ` : ''}<a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a></div>`;
+}
+
 function creditHtml() {
   const name = config.brand.name;
   if (!name) return '';
@@ -201,7 +209,7 @@ export function renderSite({ business, content, photos }, { theme = content.them
     mapUrl: business.area ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${business.name} ${business.area}`)}` : null,
     social: socialLinks(business),
     year: new Date().getFullYear(),
-    credit: creditHtml(),
+    credit: creditHtml() + stockCredit(c, photos),
     title: (k) => (c.titles?.[k] || '').trim() || SECTION_NAMES[k],
     secPhotos: (k) => {
       const list = (c.sectionPhotos?.[k] || []).filter(Boolean);

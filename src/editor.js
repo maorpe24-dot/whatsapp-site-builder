@@ -73,7 +73,7 @@ export function sanitizeEdit(site, data) {
   };
 }
 
-export function editorPage(site, token, { enhance = false, studio = false } = {}) {
+export function editorPage(site, token, { enhance = false, studio = false, stock = false } = {}) {
   const data = {
     business: site.business,
     content: { ...site.content, products: site.content.products || [], theme: site.content.theme || 1, sections: sectionOrder(site.content), titles: site.content.titles || {}, sectionPhotos: site.content.sectionPhotos || {} },
@@ -156,7 +156,8 @@ export function editorPage(site, token, { enhance = false, studio = false } = {}
   <h2>תמונות</h2>
   <p style="margin:0 0 8px;color:#666;font-size:.85rem">התמונה הראשונה היא התמונה הגדולה בראש האתר.</p>
   <div class="photos" id="photos"></div>
-  <p><label class="add" style="display:inline-block;background:#1f6feb;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer">📷 הוסף תמונה<input type="file" accept="image/*" multiple id="upload" hidden></label></p>
+  <p><label class="add" style="display:inline-block;background:#1f6feb;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer">📷 הוסף תמונה<input type="file" accept="image/*" multiple id="upload" hidden></label>
+  ${stock ? '<button class="add" type="button" id="addStock" style="margin-right:6px">📸 הוסף 3 תמונות מקצועיות</button>' : ''}</p>
 
   <h2>חלקי האתר: כותרות, תמונות וסדר</h2>
   <div id="sections"></div>
@@ -265,6 +266,16 @@ async function enhance(i, style, btn) {
   u.onclick = () => { data.photos[i] = before; renderPhotos(); changed(); };
   $('#status').append(u);
 }
+if ($('#addStock')) $('#addStock').onclick = async () => {
+  const b = $('#addStock'); b.disabled = true; status('מחפש תמונות שמתאימות לעסק...');
+  try {
+    const res = await fetch(\`/edit/\${SLUG}/stock\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN }) });
+    const { names = [] } = await res.json();
+    data.photos.push(...names); renderPhotos(); changed();
+    status(names.length ? \`נוספו \${names.length} תמונות לסוף הרשימה. תמונה שלא מתאימה אפשר למחוק עם 🗑\` : 'לא נמצאו עוד תמונות מתאימות');
+  } catch { status('לא הצלחתי להביא תמונות כרגע'); }
+  b.disabled = false;
+};
 $('#upload').onchange = async (e) => {
   for (const f of e.target.files) {
     const name = await uploadPhoto(f);

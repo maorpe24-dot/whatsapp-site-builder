@@ -544,3 +544,46 @@ test('admin can delete unused sites; files move to trash and the owner is reset'
     assert.equal(after.state, 'new');
   } finally { server.closeAllConnections(); server.close(); }
 });
+
+test('stock photos: matched to business type, added after own photos, credited, and "עוד תמונות" adds more', async () => {
+  const sharp = (await import('sharp')).default;
+  const jpg = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#c86' } }).jpeg().toBuffer();
+  const { queryFor, addStockPhotos } = await import('../src/stock.js');
+  const queries = [];
+  let nextId = 100;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    url = String(url);
+    if (url.startsWith('https://api.pexels.com/')) {
+      assert.equal(opts.headers.Authorization, 'pexels-key');
+      queries.push(new URL(url).searchParams.get('query'));
+      return { ok: true, json: async () => ({ photos: Array.from({ length: 8 }, () => { const id = nextId++; return { id, url: `https://www.pexels.com/photo/${id}/`, photographer: 'Dana Cohen', src: { large2x: `https://images.pexels.com/${id}.jpg` } }; }) }) };
+    }
+    if (url.startsWith('https://images.pexels.com/')) return { ok: true, arrayBuffer: async () => jpg.buffer.slice(jpg.byteOffset, jpg.byteOffset + jpg.length) };
+    return realFetch(url, opts);
+  };
+  config.pexels.apiKey = 'pexels-key';
+  try {
+    assert.equal(await queryFor('מספרה לגברים'), 'barber shop');
+    const added = await addStockPhotos('stock-test', 'אינסטלטור', 3);
+    assert.equal(added.length, 3);
+    assert.deepEqual(queries.at(-1), 'plumber at work');
+    assert.ok(fs.existsSync(path.join(tmp, 'sites', 'stock-test', 'img', added[0].file)));
+
+    // Existing site gets more photos from WhatsApp, with credit in the footer.
+    const io = fakeIO();
+    const site0 = db.listSites().find((x) => x.owner_phone === PHONE);
+    const before = site0.photos.length;
+    await say(io, { text: 'עוד תמונות' });
+    assert.match(last(io).text, /הוספתי 3 תמונות מקצועיות/);
+    const site = db.getSite(site0.id);
+    assert.equal(site.photos.length, before + 3);
+    assert.deepEqual(site.photos.slice(0, before), site0.photos, 'own photos stay first');
+    const html = fs.readFileSync(path.join(tmp, 'sites', site.slug, 'index.html'), 'utf8');
+    assert.match(html, /Dana Cohen/);
+    assert.match(html, /href="https:\/\/www\.pexels\.com"/);
+  } finally {
+    globalThis.fetch = realFetch;
+    config.pexels.apiKey = '';
+  }
+});

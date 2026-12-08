@@ -145,3 +145,17 @@ export async function aiEdit(site, request) {
   out.content.services = out.content.services.slice(0, 8);
   return out;
 }
+
+/** Hebrew business type → short English stock-photo search query ("מספרה לגברים" → "men barber shop"). */
+export async function stockQuery(category) {
+  if (!config.ai.apiKey) return null;
+  try {
+    const res = await getClient().messages.create({
+      model: config.ai.model,
+      max_tokens: 40,
+      messages: [{ role: 'user', content: `Turn this Israeli small-business type into a short English stock-photo search query (2-4 words) that would find attractive photos of this kind of business or its work. Reply with the query only.\n\n${category}` }],
+    });
+    const q = res.content.find((b) => b.type === 'text')?.text.trim().replace(/["'\n]/g, ' ').slice(0, 60);
+    return q || null;
+  } catch { return null; }
+}

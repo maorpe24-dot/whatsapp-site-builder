@@ -25,6 +25,8 @@ export const config = {
   },
   // Self-hosted background removal (deploy/rembg). Free; used when there is no Photoroom key.
   rembgUrl: (env.REMBG_URL || '').replace(/\/$/, ''),
+  // Free stock photos by business type (https://www.pexels.com/api/).
+  pexels: { apiKey: env.PEXELS_API_KEY || '' },
   photoroom: {
     apiKey: env.PHOTOROOM_API_KEY || '',
     studio: env.PHOTOROOM_STUDIO || 'true',
@@ -66,6 +68,7 @@ export const EDITABLE = [
   { key: 'brand.name', label: 'שם השירות שלך (מופיע בתחתית כל אתר: "נבנה עם ...")' },
   { key: 'brand.whatsapp', label: 'מספר וואטסאפ לקישור בתחתית האתרים (ריק = המספר שלך לקבלת התראות)' },
   { key: 'ai.apiKey', label: 'Anthropic API key (כתיבת תוכן לאתרים)', secret: true },
+  { key: 'pexels.apiKey', label: 'Pexels API key (תמונות מקצועיות לפי תחום העסק, חינם)', secret: true },
   { key: 'photoroom.apiKey', label: 'Photoroom API key (עריכת תמונות מקצועית)', secret: true },
   { key: 'photoroom.studio', label: 'רקע סטודיו AI (true/false, דורש Plus plan)' },
   { key: 'porkbun.apiKey', label: 'Porkbun API key', secret: true },

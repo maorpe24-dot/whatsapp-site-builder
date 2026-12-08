@@ -4,6 +4,7 @@ import path from 'node:path';
 import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { generateContent } from './ai.js';
+import { addStockPhotos, stockOn } from './stock.js';
 import { savePhotos, writeSite, designsFor, parseProduct, formatPrice } from './generator.js';
 import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
@@ -35,6 +36,7 @@ const T = {
   askPhotos: '📸 עכשיו שלח *תמונות* של העסק: העבודות, המקום, המוצרים. עד 12 תמונות.\nהתמונה הראשונה תהיה התמונה הגדולה בראש האתר.\nכשתסיים, לחץ על "בנה את האתר".',
   gotPhotos: (n) => `${n === 1 ? 'קיבלתי תמונה אחת' : `קיבלתי ${n} תמונות`} ✅ אפשר לשלוח עוד, או לבנות את האתר עכשיו.`,
   building: '⏳ בונה לך את האתר... זה לוקח בערך דקה.',
+  stockAdded: (n, own) => `📸 הוספתי לאתר ${n} תמונות מקצועיות שמתאימות לתחום שלך${own ? ', אחרי התמונות ששלחת' : ''}. רוצה עוד? כתוב *עוד תמונות*. תמונה שלא מתאימה אפשר למחוק בעורך או לכתוב *מחק תמונה 5*.`,
   built: (url) => `🎉 האתר שלך מוכן!\n${url}\n\nרוצה כתובת משלך, כמו www.העסק-שלך.com? לחץ על "דומיין משלי".\nשליחת תמונות נוספות תעדכן את האתר אוטומטית.`,
   chooseDesign: (links) => `✨ הכנתי לך 3 עיצובים. כנס לכל קישור ותבחר את מה שהכי מתאים לך:\n\n${links}\n\nכל עיצוב בנוי אחרת. את הצבעים אפשר לשנות אחר כך בעורך. התמונות שלך שופרו אוטומטית (תאורה, צבעים וחדות).`,
   pickDesign: 'איזה עיצוב לבחור?',
@@ -169,6 +171,16 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
     writeSite(restored);
     go('editing', { ...user.draft, undo: undefined });
     return ask(`↩️ ביטלתי את השינוי האחרון.\n${siteUrl(restored)}`, [DONE_EDIT_BTN]);
+  }
+  if (site && /^(?:עוד|הוסף|תוסיף) תמונות(?: מקצועיות| מהמאגר)?$/.test(text)) {
+    if (!stockOn()) return say('האפשרות להוסיף תמונות מקצועיות עוד לא הופעלה. אפשר לשלוח לי תמונות משלך.');
+    const have = (site.content.stock || []).map((x) => x.id);
+    const more = await addStockPhotos(site.slug, site.business.category, 3, { skipIds: have }).catch(() => []);
+    if (!more.length) return say('לא מצאתי כרגע תמונות נוספות שמתאימות. אפשר לשלוח לי תמונות משלך.');
+    go('editing', { ...user.draft, undo: { content: site.content, photos: site.photos } });
+    const updated = db.updateSite(site.id, { content: { ...site.content, stock: [...(site.content.stock || []), ...more] }, photos: [...site.photos, ...more.map((x) => x.file)] });
+    writeSite(updated);
+    return ask(`📸 הוספתי ${more.length} תמונות מקצועיות לגלריה:\n${siteUrl(updated)}`, [DONE_EDIT_BTN, { id: 'undo', title: '↩️ בטל' }]);
   }
   if (site && (btn === 'design' || DESIGN.test(text))) { go('choose_design'); return sendDesigns(site, io); }
   const designPick = /^design_(\d)$/.exec(btn || '');
@@ -337,13 +349,20 @@ async function buildSite(user, io) {
     content.sections = ['products', 'about', 'gallery', 'services', 'contact'];
     content.titles = { ...content.titles, products: 'החנות שלנו' };
   }
-  let site = db.createSite({ owner_phone: user.phone, slug, business, content, photos: photoNames });
+  // Professional photos matching the business type, after the customer's own photos.
+  let stock = [];
+  if (stockOn()) {
+    stock = await addStockPhotos(slug, business.category, Math.min(6, Math.max(3, 7 - photoNames.length))).catch((e) => { console.error('stock photos failed', e.message); return []; });
+    if (stock.length) content.stock = stock;
+  }
+  let site = db.createSite({ owner_phone: user.phone, slug, business, content, photos: [...photoNames, ...stock.map((x) => x.file)] });
   writeSite(site);
   fs.rmSync(uploadsDir(user.phone), { recursive: true, force: true });
   user.state = 'choose_design';
   user.draft = {};
   user.site_id = site.id;
   db.saveUser(user);
+  if (stock.length) await io.sendText(user.phone, T.stockAdded(stock.length, photoNames.length));
   return sendDesigns(site, io);
 }
 

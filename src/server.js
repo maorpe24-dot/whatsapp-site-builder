@@ -11,6 +11,7 @@ import { registerDomain, checkDomains } from './domains.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
 import { editSitePhoto, photoEditOn, studioOn } from './photoedit.js';
+import { addStockPhotos, stockOn } from './stock.js';
 import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -270,7 +271,7 @@ export function createApp({ io = whatsappIO } = {}) {
   };
   app.get('/edit/:slug', (req, res) => {
     const site = editSite(req, res);
-    if (site) res.send(editorPage(site, req.query.t, { enhance: photoEditOn(), studio: studioOn() }));
+    if (site) res.send(editorPage(site, req.query.t, { enhance: photoEditOn(), studio: studioOn(), stock: stockOn() }));
   });
   app.post('/edit/:slug/preview', express.json({ limit: '1mb' }), (req, res) => {
     const site = editSite(req, res);
@@ -285,6 +286,22 @@ export function createApp({ io = whatsappIO } = {}) {
     if (!b64) return res.status(400).json({ error: 'bad image' });
     const [name] = await savePhotos(site.slug, [{ buffer: Buffer.from(b64, 'base64'), mime }], 1000 + crypto.randomInt(1e6));
     res.json({ name });
+  });
+  // Adds 3 matching stock photos to the site's folder; the editor puts them in the gallery (saved on publish).
+  app.post('/edit/:slug/stock', express.json({ limit: '10kb' }), async (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    if (!stockOn()) return res.status(400).json({ error: 'off' });
+    const have = (site.content.stock || []).map((x) => x.id);
+    if (have.length >= 30) return res.status(429).json({ error: 'limit' });
+    try {
+      const more = await addStockPhotos(site.slug, site.business.category, 3, { skipIds: have });
+      if (more.length) db.updateSite(site.id, { content: { ...site.content, stock: [...(site.content.stock || []), ...more] } });
+      res.json({ names: more.map((x) => x.file) });
+    } catch (e) {
+      console.error('stock failed', e.message);
+      res.status(502).json({ error: 'failed' });
+    }
   });
   app.post('/edit/:slug/enhance', express.json({ limit: '10kb' }), async (req, res) => {
     const site = editSite(req, res);
