@@ -79,7 +79,7 @@ test('full flow after approval: details, photos, site built', async () => {
   // then offers to connect Facebook / Instagram
   assert.deepEqual(last(io).buttons.map((b) => b.id), ['social_have', 'social_help', 'social_skip']);
   await say(io, { buttonId: 'social_help' });
-  assert.match(last(io).text, /facebook\.com\/pages\/create/);
+  assert.match(last(io).text, /איזה דף לפתוח/);
   await say(io, { text: 'הנה: facebook.com/pizzamoshe וגם @pizza.moshe' });
   assert.match(last(io).text, /חיברתי את פייסבוק ואינסטגרם/);
   const withSocial = fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8');
@@ -600,4 +600,46 @@ test('stock photos: matched to business type, added after own photos, credited, 
     config.pexels.apiKey = '';
     config.pixabay.apiKey = '';
   }
+});
+
+test('guided Facebook + Instagram opening: steps, ready images and texts, stuck alerts admin, links saved', async () => {
+  const io = fakeIO();
+  io.sendImageButtons = async (to, link, text, buttons) => io.sent.push({ to, link, text, buttons });
+  const site0 = db.listSites().find((x) => x.owner_phone === PHONE);
+  db.updateSite(site0.id, { business: { ...site0.business, facebook: '', instagram: '' } });
+  await say(io, { text: 'מנו' }).catch(() => {});
+  await say(io, { buttonId: 'social_help' });
+  assert.match(last(io).text, /איזה דף לפתוח/);
+  await say(io, { buttonId: 'g_both' });
+  assert.match(io.sent.at(-2).text, /מתחילים עם \*פייסבוק ואחר כך אינסטגרם\*/);
+  assert.match(last(io).text, /facebook\.com\/pages\/create/);
+  await say(io, { buttonId: 'g_done' });
+  // step 2 sends the page name and then the intro text as its own message to copy
+  assert.match(io.sent.at(-2).text, /שם הדף/);
+  assert.ok(io.sent.at(-1).text.length > 5 && !io.sent.at(-1).buttons);
+  await say(io, { buttonId: 'g_done' });
+  assert.match(last(io).link, /img\/social-profile\.jpg$/);
+  const img = path.join(tmp, 'sites', site0.slug, 'img');
+  assert.ok(fs.existsSync(path.join(img, 'social-profile.jpg')) && fs.existsSync(path.join(img, 'social-cover.jpg')));
+  const { default: sharp } = await import('sharp');
+  const cov = await sharp(path.join(img, 'social-cover.jpg')).metadata();
+  assert.deepEqual([cov.width, cov.height], [1640, 624]);
+  await say(io, { buttonId: 'g_stuck' });
+  assert.match(io.sent.find((m) => m.to === '972599999999' && /צריך עזרה/.test(m.text)).text, /שלב 3 מתוך 6/);
+  assert.match(last(io).text, /יחזור אליך בטלפון/);
+  await say(io, { text: 'https://www.facebook.com/pirhey.shaked' });
+  assert.match(io.sent.at(-2).text, /עכשיו נעבור ל\*אינסטגרם\*/);
+  assert.match(last(io).text, /אינסטגרם, שלב 1/);
+  await say(io, { buttonId: 'g_later' });
+  assert.match(last(io).text, /כשתרצה להמשיך/);
+  await say(io, { text: 'אינסטגרם' });
+  assert.match(last(io).text, /אינסטגרם, שלב 1/);
+  for (let i = 0; i < 5; i++) await say(io, { buttonId: 'g_done' });
+  assert.match(io.sent.filter((m) => m.text).at(-1).text + io.sent.at(-1).text, /שם המשתמש|ביו|@/);
+  await say(io, { text: 'pirhey.shaked' });
+  assert.match(last(io).text, /חיברתי את אינסטגרם/);
+  const site = db.getSite(site0.id);
+  assert.equal(site.business.facebook, 'https://www.facebook.com/pirhey.shaked');
+  assert.equal(site.business.instagram, 'https://www.instagram.com/pirhey.shaked');
+  assert.equal(db.getUser(PHONE).state, 'site_ready');
 });

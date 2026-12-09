@@ -5,6 +5,7 @@ import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { generateContent } from './ai.js';
 import { addStockPhotos, stockOn } from './stock.js';
+import { makeSocialImages, socialTexts, guideSteps, GUIDE_BUTTONS, PLATFORM_NAME } from './social.js';
 import { savePhotos, writeSite, designsFor, parseProduct, formatPrice } from './generator.js';
 import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
@@ -42,7 +43,11 @@ const T = {
   pickDesign: 'איזה עיצוב לבחור?',
   askSocial: '📣 יש לעסק דף *פייסבוק* או *אינסטגרם*? אחבר אותם לאתר עם כפתורים, כדי שלקוחות יוכלו לעקוב אחריך.',
   sendSocial: 'שלח לי את הקישורים (אחד או שניים), למשל:\nfacebook.com/pizzamoshe\n@pizzamoshe',
-  socialHelp: `בשמחה! כך פותחים (לוקח כמה דקות):\n\n*פייסבוק:* כנס מהחשבון האישי שלך ל-\nhttps://www.facebook.com/pages/create\nבחר שם לעסק וקטגוריה, והעלה לוגו ותמונת נושא.\n\n*אינסטגרם:* באפליקציה לחץ על השם שלך למעלה ← "הוסף חשבון" ← "צור חשבון חדש". אחר כך בהגדרות ← "סוג החשבון" ← "חשבון עסקי", וחבר אותו לדף הפייסבוק.\n\n(את הדפים חייבים לפתוח מהחשבון שלך, Meta לא מאפשרת לפתוח בשם של מישהו אחר.)\n\nכשיהיו לך הקישורים, פשוט שלח אותם לי ואני אחבר אותם לאתר.`,
+  guideWhich: 'בשמחה! 🙌 אני אלווה אותך צעד אחרי צעד, הודעה אחת בכל פעם. זה לוקח בערך 5 דקות לכל דף, ואני מכין לך מראש את התמונות והטקסטים.\n\nאיזה דף לפתוח?',
+  guideIntro: (name) => `מתחילים עם *${name}*. בכל שלב עשה רק מה שכתוב, ולחץ "✅ עשיתי". אם משהו לא ברור, לחץ "😕 נתקעתי" ואנחנו נעזור לך.`,
+  guideStuck: '😊 אין בעיה, זה קורה לכולם! שלחתי הודעה לצוות שלנו, ומישהו יחזור אליך בטלפון בהקדם ויעבור איתך על זה.\n\nבינתיים אפשר לקבל שוב את ההסבר, או להמשיך אחר כך.',
+  guideLater: 'בסדר גמור! כשתרצה להמשיך, פשוט כתוב לי *פייסבוק* או *אינסטגרם* ונמשיך מאיפה שעצרנו.',
+  guideNext: (name) => `מעולה! 🎉 עכשיו נעבור ל*${name}*.`,
   socialSaved: (names, url) => `✅ חיברתי את ${names} לאתר:\n${url}`,
   socialBad: 'לא זיהיתי קישור לפייסבוק או לאינסטגרם. שלח קישור מלא (facebook.com/...) או שם משתמש באינסטגרם (@...).',
   updated: (url) => `✅ האתר עודכן עם התמונות החדשות:\n${url}`,
@@ -131,7 +136,27 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   if (btn === 'view' && site) return say(siteUrl(site));
   if (site && /(facebook\.com|fb\.com|fb\.me|instagram\.com)/i.test(text)) return saveSocial(user, site, text, io);
   if (site && btn === 'social_have') { go('ask_social_links'); return say(T.sendSocial); }
-  if (site && btn === 'social_help') { go('ask_social_links'); return say(T.socialHelp); }
+  // ----- guided opening of Facebook / Instagram -----
+  if (site && (btn === 'social_help' || /^(?:(?:תעזור לי |עזרה )?(?:ל)?פתוח |פתיחת )?(?:דף |עמוד |חשבון )?(?:פייסבוק|אינסטגרם|פייסבוק ואינסטגרם)$/.test(text))) {
+    if (/^.*אינסטגרם$/.test(text) && !/פייסבוק/.test(text)) return startGuide(user, site, ['ig'], io);
+    if (/פייסבוק$/.test(text) && !/אינסטגרם/.test(text)) return startGuide(user, site, ['fb'], io);
+    return ask(T.guideWhich, [{ id: 'g_fb', title: 'פייסבוק' }, { id: 'g_ig', title: 'אינסטגרם' }, { id: 'g_both', title: 'את שניהם' }]);
+  }
+  if (site && /^g_(fb|ig|both)$/.test(btn || '')) return startGuide(user, site, btn === 'g_both' ? ['fb', 'ig'] : [btn.slice(2)], io);
+  if (site && user.draft.guide && btn === 'g_done') { user.draft.guide.step += 1; db.saveUser(user); return sendGuideStep(user, site, io); }
+  if (site && user.draft.guide && btn === 'g_stuck') {
+    const g = user.draft.guide;
+    if (config.admin.whatsapp) {
+      await io.sendText(config.admin.whatsapp, `🆘 לקוח צריך עזרה בפתיחת ${PLATFORM_NAME[g.queue[0]]}
+${site.business.name}
++${user.phone}
+נתקע בשלב ${g.step + 1} מתוך 6
+כדאי להתקשר אליו: tel:+${user.phone}`).catch(() => {});
+    }
+    return ask(T.guideStuck, [{ id: 'g_repeat', title: '🔁 הסבר שוב' }, { id: 'g_done', title: '✅ הסתדרתי, הבא' }, { id: 'g_later', title: '⏸️ אחר כך' }]);
+  }
+  if (site && user.draft.guide && btn === 'g_repeat') return sendGuideStep(user, site, io);
+  if (site && btn === 'g_later') { go('site_ready', { ...user.draft, guide: undefined }); return ask(T.guideLater, menuButtons(true)); }
   if (site && btn === 'social_skip') { go('site_ready'); return ask(T.built(siteUrl(site)), menuButtons(true)); }
   const enh = ENHANCE.exec(text);
   if (site && enh) {
@@ -307,6 +332,10 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
       if (/^[123]$/.test(text) && site) return applyDesign(user, site, Number(text), io);
       return sendDesigns(site, io);
 
+    case 'social_guide':
+      if (site && /^@?[a-z0-9._]{3,30}$/i.test(text) && user.draft.guide?.queue[0] === 'ig') return saveSocial(user, site, text.startsWith('@') ? text : `@${text}`, io);
+      if (site && user.draft.guide) return sendGuideStep(user, site, io, 'לא הבנתי 🙂 הנה השלב שבו עצרנו:');
+    // falls through
     case 'ask_social':
       if (site && /^@[\w.]+/.test(text)) return saveSocial(user, site, text, io);
     // falls through
@@ -391,18 +420,56 @@ async function applyDesign(user, site, id, io) {
   }
 }
 
+async function startGuide(user, site, queue, io) {
+  const todo = queue.filter((p) => !(p === 'fb' ? site.business.facebook : site.business.instagram));
+  if (!todo.length) return io.sendButtons(user.phone, `כבר חיברת את ${queue.map((p) => PLATFORM_NAME[p]).join(' ו')} לאתר 👍\nרוצה להחליף? פשוט שלח לי קישור חדש.`, menuButtons(true));
+  const resume = user.draft.guide && user.draft.guide.queue[0] === todo[0] ? user.draft.guide.step : 0;
+  user.state = 'social_guide';
+  user.draft = { ...user.draft, guide: { queue: todo, step: resume } };
+  db.saveUser(user);
+  if (!resume) await io.sendText(user.phone, T.guideIntro(todo.map((p) => PLATFORM_NAME[p]).join(' ואחר כך ')));
+  return sendGuideStep(user, site, io);
+}
+
+async function sendGuideStep(user, site, io, prefix = '') {
+  const g = user.draft.guide;
+  const steps = guideSteps(g.queue[0], socialTexts(site));
+  const step = steps[Math.min(g.step, steps.length - 1)];
+  const text = (prefix ? `${prefix}\n\n` : '') + step.text;
+  const buttons = step.last ? GUIDE_BUTTONS.slice(1) : GUIDE_BUTTONS;
+  if (step.image) {
+    let link = null;
+    try { link = (await makeSocialImages(site))[step.image]; } catch (e) { console.error('social images failed', e.message); }
+    if (link && io.sendImageButtons) await io.sendImageButtons(user.phone, link, text, buttons);
+    else await io.sendButtons(user.phone, link ? `${text}\n${link}` : text, buttons);
+  } else {
+    await io.sendButtons(user.phone, text, buttons);
+  }
+  if (step.copy) await io.sendText(user.phone, step.copy);
+}
+
 async function saveSocial(user, site, text, io) {
   const words = text.split(/\s+/);
-  const fb = words.map((w) => socialUrl('facebook', w)).find(Boolean);
+  const fb = words.filter((w) => /(facebook\.com|fb\.com|fb\.me)/i.test(w)).map((w) => socialUrl('facebook', w)).find(Boolean);
   const igWord = words.find((w) => /instagram\.com/i.test(w)) || words.find((w) => /^@[\w.]+$/.test(w));
   const ig = igWord ? socialUrl('instagram', igWord) : '';
   if (!fb && !ig) return io.sendText(user.phone, T.socialBad);
   const business = { ...site.business, ...(fb && { facebook: fb }), ...(ig && { instagram: ig }) };
   const updated = db.updateSite(site.id, { business });
   writeSite(updated);
-  user.state = 'site_ready';
-  db.saveUser(user);
   const names = [fb && 'פייסבוק', ig && 'אינסטגרם'].filter(Boolean).join(' ו');
+  // In the guided flow, go on to the next platform that is still missing.
+  const rest = (user.draft.guide?.queue || []).filter((p) => !(p === 'fb' ? business.facebook : business.instagram));
+  if (user.state === 'social_guide' && rest.length) {
+    await io.sendText(user.phone, T.socialSaved(names, siteUrl(updated)));
+    user.draft = { ...user.draft, guide: { queue: rest, step: 0 } };
+    db.saveUser(user);
+    await io.sendText(user.phone, T.guideNext(PLATFORM_NAME[rest[0]]));
+    return sendGuideStep(user, updated, io);
+  }
+  user.state = 'site_ready';
+  user.draft = { ...user.draft, guide: undefined };
+  db.saveUser(user);
   return io.sendButtons(user.phone, T.socialSaved(names, siteUrl(updated)), menuButtons(true));
 }
 
