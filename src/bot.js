@@ -17,6 +17,11 @@ import { missingLegal } from './sitelegal.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
+// Free-text photo requests after the site is built (plural "תמונות", so "מחק תמונה 3" still goes to the editor).
+const REPLACE_PHOTOS = /(תחליף|תחליפי|תחליפו|להחליף|החלף|החליפו|תשנה|תשני|שנה|לשנות|תביא|תביאי|תן|תני|רוצה|אפשר)\s.*תמונות|תמונות\s*(אחרות|חדשות|שונות)|לא\s*(רוצה|אוהב|אוהבת|אהבתי|מתאימות|טובות|קשורות|רלוונטיות|יפות).*תמונות|תמונות.*לא\s*(מתאימות|טובות|קשורות|רלוונטיות|יפות|מוצאות חן)|^החלף תמונות$/;
+const DELETE_ALL_PHOTOS = /(מחק|תמחק|תמחקי|למחוק|תוריד|תורידי|להוריד|הסר|תסיר|להסיר|תעיף|בלי)\s+(את\s+)?(כל\s+)?ה?תמונות/;
+export const PHOTO_INTENTS = () => ({ REPLACE_PHOTOS, DELETE_ALL_PHOTOS, OWN_PHOTOS });
+const OWN_PHOTOS = /(אשלח|אעלה|אביא|אצלם)\s.*תמונות\s*(משלי|שלי|בעצמי)?|תמונות\s*(משלי|שלי)\b/;
 const OPT_OUT = /^(הסר|הסרה|הסירו אותי|להסרה|stop|unsubscribe)[\s.!]*$/i;
 const DONE = /^(סיום|סיימתי|זהו|done|בנה|תבנה)/i;
 const GREETING = /^(היי|הי|שלום|הלו|אהלן|hi|hello|hey)[\s!.?]*$/i;
@@ -40,7 +45,7 @@ const T = {
   askPhotos: '📸 עכשיו שלח *תמונות* של העסק: העבודות, המקום, המוצרים. עד 12 תמונות.\nהתמונה הראשונה תהיה התמונה הגדולה בראש האתר.\nכשתסיים, לחץ על "בנה את האתר".',
   gotPhotos: (n) => `${n === 1 ? 'קיבלתי תמונה אחת' : `קיבלתי ${n} תמונות`} ✅ אפשר לשלוח עוד, או לבנות את האתר עכשיו.`,
   building: '⏳ בונה לך את האתר... זה לוקח בערך דקה.',
-  stockAdded: (n, own) => `📸 הוספתי לאתר ${n} תמונות מקצועיות שמתאימות לתחום שלך${own ? ', אחרי התמונות ששלחת' : ''}. רוצה עוד? כתוב *עוד תמונות*. תמונה שלא מתאימה אפשר למחוק בעורך או לכתוב *מחק תמונה 5*.`,
+  stockAdded: (n, own) => `📸 הוספתי לאתר ${n} תמונות מקצועיות שמתאימות לתחום שלך${own ? ', אחרי התמונות ששלחת' : ''}. לא אוהב אותן? כתוב *תמונות אחרות* ואחליף את כולן, או פשוט שלח תמונות משלך. רוצה עוד? כתוב *עוד תמונות*. תמונה אחת שלא מתאימה: *מחק תמונה 5*.`,
   optedOut: '✅ הוסרת מרשימת הדיוור. לא נשלח לך יותר הודעות פרסומת. הודעות שירות על האתר שלך (אם יש לך) ימשיכו להגיע.',
   built: (url) => `🎉 האתר שלך מוכן!\n${url}\n\nרוצה כתובת משלך, כמו www.העסק-שלך.com? לחץ על "דומיין משלי".\nשליחת תמונות נוספות תעדכן את האתר אוטומטית.`,
   chooseDesign: (links) => `✨ הכנתי לך 3 עיצובים. כנס לכל קישור ותבחר את מה שהכי מתאים לך:\n\n${links}\n\nכל עיצוב בנוי אחרת. את הצבעים אפשר לשנות אחר כך בעורך. התמונות שלך שופרו אוטומטית (תאורה, צבעים וחדות).`,
@@ -217,9 +222,9 @@ ${site.business.name}
     go('editing', { ...user.draft, undo: undefined });
     return ask(`↩️ ביטלתי את השינוי האחרון.\n${siteUrl(restored)}`, [DONE_EDIT_BTN]);
   }
-  if (site && /^(?:עוד|הוסף|תוסיף) תמונות(?: מקצועיות| מהמאגר)?$/.test(text)) {
+  if (site && /^(?:(?:אני )?(?:רוצה|תן|תני|תביא|תביאי) )?(?:עוד|הוסף|תוסיף) תמונות(?: מקצועיות| מהמאגר)?[\s!.]*$/.test(text)) {
     if (!stockOn()) return say('האפשרות להוסיף תמונות מקצועיות עוד לא הופעלה. אפשר לשלוח לי תמונות משלך.');
-    const have = (site.content.stock || []).map((x) => x.id);
+    const have = [...(site.content.stock || []).map((x) => x.id), ...(site.content.rejectedStock || [])];
     const more = await addStockPhotos(site.slug, site.business.category, 3, { skipIds: have }).catch(() => []);
     if (!more.length) return say('לא מצאתי כרגע תמונות נוספות שמתאימות. אפשר לשלוח לי תמונות משלך.');
     go('editing', { ...user.draft, undo: { content: site.content, photos: site.photos } });
@@ -227,6 +232,9 @@ ${site.business.name}
     writeSite(updated);
     return ask(`📸 הוספתי ${more.length} תמונות מקצועיות לגלריה:\n${siteUrl(updated)}`, [DONE_EDIT_BTN, { id: 'undo', title: '↩️ בטל' }]);
   }
+  // "I don't want these photos" -> swap the stock photos we picked (customer's own photos stay).
+  if (site && (btn === 'swap_photos' || (REPLACE_PHOTOS.test(text) && !DELETE_ALL_PHOTOS.test(text) && !/עוד תמונות/.test(text)))) return swapStockPhotos(user, site, io);
+  if (site && (btn === 'own_photos' || DELETE_ALL_PHOTOS.test(text) || OWN_PHOTOS.test(text))) return dropStockPhotos(user, site, io, DELETE_ALL_PHOTOS.test(text) && /כל/.test(text));
   if (site && (btn === 'design' || DESIGN.test(text))) { go('choose_design'); return sendDesigns(site, io); }
   const designPick = /^design_(\d)$/.exec(btn || '');
   if (site && designPick) return applyDesign(user, site, Number(designPick[1]), io);
@@ -442,6 +450,39 @@ async function buildSite(user, io) {
   // Design already picked from the sketches: go straight to the finished site.
   if (theme) return applyDesign(user, site, theme, io);
   return sendDesigns(site, io);
+}
+
+async function swapStockPhotos(user, site, io) {
+  if (!stockOn()) return dropStockPhotos(user, site, io, false);
+  const old = site.content.stock || [];
+  const oldFiles = new Set(old.map((x) => x.file));
+  const own = site.photos.filter((p) => !oldFiles.has(p));
+  const rejected = [...new Set([...(site.content.rejectedStock || []), ...old.map((x) => x.id)])];
+  await io.sendText(user.phone, '🔄 מחליף את התמונות שבחרתי בתמונות אחרות מהתחום שלך. רגע...');
+  const fresh = await addStockPhotos(site.slug, site.business.category, Math.max(3, Math.min(6, old.length || 4)), { skipIds: rejected }).catch((e) => { console.error('swap stock failed', e.message); return []; });
+  if (!fresh.length) {
+    return io.sendButtons(user.phone, `לא מצאתי כרגע תמונות אחרות שמתאימות לתחום. הכי טוב: שלח לי תמונות שלך מהעסק, ואני אשים אותן במקום.`, [{ id: 'own_photos', title: '📸 אשלח משלי' }, DONE_EDIT_BTN]);
+  }
+  const undo = { content: site.content, photos: site.photos };
+  const ownFirst = site.photos[0] && !oldFiles.has(site.photos[0]);
+  const photos = ownFirst ? [...own, ...fresh.map((x) => x.file)] : [...fresh.map((x) => x.file), ...own];
+  const updated = db.updateSite(site.id, { content: { ...site.content, stock: fresh, rejectedStock: rejected.slice(-200) }, photos });
+  writeSite(updated);
+  user.state = 'editing'; user.draft = { ...user.draft, undo }; db.saveUser(user);
+  return io.sendButtons(user.phone, `✅ החלפתי ${old.length ? `את ${old.length} התמונות` : 'את התמונות'} ב-${fresh.length} תמונות חדשות${own.length ? ' (התמונות ששלחת נשארו)' : ''}:\n${siteUrl(updated)}\n\nעדיין לא זה? לחץ *🔄 תמונות אחרות* שוב, או שלח תמונות משלך.`,
+    [{ id: 'swap_photos', title: '🔄 תמונות אחרות' }, { id: 'own_photos', title: '📸 אשלח משלי' }, { id: 'undo', title: '↩️ בטל' }]);
+}
+
+async function dropStockPhotos(user, site, io, all) {
+  const oldFiles = new Set((site.content.stock || []).map((x) => x.file));
+  const keep = all ? [] : site.photos.filter((p) => !oldFiles.has(p));
+  const undo = { content: site.content, photos: site.photos };
+  const rejected = [...new Set([...(site.content.rejectedStock || []), ...(site.content.stock || []).map((x) => x.id)])];
+  const updated = db.updateSite(site.id, { content: { ...site.content, stock: [], rejectedStock: rejected.slice(-200) }, photos: keep });
+  writeSite(updated);
+  user.state = 'editing'; user.draft = { ...user.draft, undo }; db.saveUser(user);
+  return io.sendButtons(user.phone, `🗑 הורדתי ${all ? 'את כל התמונות' : 'את התמונות שבחרתי'} מהאתר.\n📸 עכשיו פשוט שלח לי תמונות מהעסק (אפשר כמה ביחד), וכל תמונה תעלה לאתר מיד. הראשונה תהיה התמונה הגדולה למעלה.`,
+    [DONE_EDIT_BTN, { id: 'undo', title: '↩️ בטל' }]);
 }
 
 const PHOTO_SOURCE_BTNS = [{ id: 'photos_mine', title: '📸 אשלח תמונות' }, { id: 'photos_auto', title: '✨ תבחרו בשבילי' }, RESTART_BTN];

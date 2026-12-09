@@ -808,3 +808,57 @@ test('sketch flow: "choose for me" builds with stock photos and the picked desig
     cfg.pixabay = { ...(cfg.pixabay || {}), apiKey: prev };
   }
 });
+
+test('after build: "I don\'t want these photos" swaps stock photos; "delete all photos" clears them; own photos stay', async () => {
+  const { config: cfg } = await import('../src/config.js');
+  const prev = cfg.pixabay?.apiKey;
+  cfg.pixabay = { ...(cfg.pixabay || {}), apiKey: 'test' };
+  const realFetch = globalThis.fetch;
+  const { default: sharp } = await import('sharp');
+  const jpg = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#7a8' } }).jpeg().toBuffer();
+  let batch = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('pixabay.com/api')) {
+      batch++;
+      const tags = ['carpentry, wood', 'wood, workshop', 'furniture, table', 'saw, timber', 'cabinet, joinery', 'plank, chisel', 'wood, carpenter', 'timber, furniture'];
+      return new Response(JSON.stringify({ hits: tags.map((t, i) => ({ id: 200 + i, tags: t, user: `v${i}`, largeImageURL: `https://img/v${i}.jpg` })) }));
+    }
+    return new Response(jpg, { headers: { 'content-type': 'image/jpeg' } });
+  };
+  try {
+    const p = '972507771111';
+    const io = fakeIO();
+    const S = (m) => handleIncoming({ from: p, type: m.buttonId ? 'button' : (m.image ? 'image' : 'text'), text: '', ...m }, io, { ackDelayMs: 0 });
+    const site0 = db.listSites().find((x) => x.owner_phone === p);
+    const oldIds = site0.content.stock.map((x) => x.id);
+    await S({ buttonId: 'social_skip' });
+    await S({ text: 'לא רוצה את התמונות האלה' });
+    let site = db.getSite(site0.id);
+    assert.match(last(io).text, /החלפתי/);
+    assert.ok(site.content.stock.length >= 1);
+    assert.ok(site.content.stock.every((x) => !oldIds.includes(x.id)), 'new photos are different');
+    assert.deepEqual(site.content.rejectedStock.slice(0, oldIds.length), oldIds);
+    await S({ text: 'תחליף את כל התמונות' });
+    site = db.getSite(site0.id);
+    assert.ok(site.content.stock.length === 0 || /החלפתי|לא מצאתי/.test(io.sent.at(-1).text));
+    await S({ buttonId: 'undo' });
+    await S({ image: true, mediaId: 'own1' }); // the owner's own photo
+    site = db.getSite(site0.id);
+    const own = site.photos.filter((f) => !site.content.stock.some((x) => x.file === f));
+    assert.equal(own.length, 1);
+    await S({ text: 'התמונות לא מתאימות' });
+    site = db.getSite(site0.id);
+    assert.ok(site.photos.includes(own[0]), 'own photo kept on swap');
+    await S({ text: 'מחק את כל התמונות' });
+    assert.equal(db.getSite(site0.id).photos.length, 0);
+    assert.match(last(io).text, /שלח לי תמונות/);
+    await S({ buttonId: 'undo' });
+    assert.ok(db.getSite(site0.id).photos.length > 0);
+    await S({ text: 'אשלח תמונות משלי' });
+    site = db.getSite(site0.id);
+    assert.deepEqual(site.photos, own, 'only own photos left');
+  } finally {
+    globalThis.fetch = realFetch;
+    cfg.pixabay = { ...(cfg.pixabay || {}), apiKey: prev };
+  }
+});
