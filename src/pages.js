@@ -178,5 +178,14 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <p><button class="green">שמור</button></p>
 </form>
 <p><small>מפתחות סודיים לא מוצגים אחרי השמירה. אפשר רק להחליף או למחוק אותם.</small></p>
+<h2>חיבור מספר וואטסאפ חדש</h2>
+<p><small>אחרי שהמספר אומת ב-Meta: מחבר את האפליקציה לחשבון, רושם את המספר (קוד PIN נשמר בשרת) ומעביר את הבוט אליו.</small></p>
+<form method="post" action="/admin/settings/connect">
+<table>
+<tr><td><label for="c_pn">Phone number ID</label></td><td><input id="c_pn" name="phoneNumberId" dir="ltr" style="width:100%"></td></tr>
+<tr><td><label for="c_waba">WhatsApp Business Account ID</label></td><td><input id="c_waba" name="wabaId" dir="ltr" style="width:100%"></td></tr>
+</table>
+<p><button class="green">חבר מספר</button></p>
+</form>
 </div></body></html>`;
 }

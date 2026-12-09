@@ -643,3 +643,17 @@ test('guided Facebook + Instagram opening: steps, ready images and texts, stuck 
   assert.equal(site.business.instagram, 'https://www.instagram.com/pirhey.shaked');
   assert.equal(db.getUser(PHONE).state, 'site_ready');
 });
+
+test('connectNumber subscribes the app and registers the number', async () => {
+  const { connectNumber } = await import('../src/whatsapp.js');
+  const { config } = await import('../src/config.js');
+  const old = config.whatsapp.token; config.whatsapp.token = 'tok';
+  const calls = [];
+  const fake = async (url, opt) => { calls.push([url, JSON.parse(opt.body)]); return { ok: true, json: async () => ({ success: true }) }; };
+  const r = await connectNumber({ phoneNumberId: '111', wabaId: '222', pin: '123456' }, fake);
+  config.whatsapp.token = old;
+  assert.equal(r.ok, true);
+  assert.match(calls[0][0], /222\/subscribed_apps$/);
+  assert.match(calls[1][0], /111\/register$/);
+  assert.deepEqual(calls[1][1], { messaging_product: 'whatsapp', pin: '123456' });
+});

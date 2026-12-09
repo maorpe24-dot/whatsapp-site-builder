@@ -6,7 +6,7 @@ import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, checkWhatsApp } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, checkWhatsApp, connectNumber } from './whatsapp.js';
 import { registerDomain, checkDomains } from './domains.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
@@ -153,6 +153,22 @@ export function createApp({ io = whatsappIO } = {}) {
   })));
   app.get('/admin/settings/check', adminAuth, async (req, res) => {
     const { lines } = await checkWhatsApp();
+    res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
+  });
+  // Connect a newly verified production number: subscribe app to the WABA, register the number
+  // (two-step PIN generated and kept on the server), then switch the bot to it.
+  app.post('/admin/settings/connect', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    const phoneNumberId = String(req.body.phoneNumberId || '').replace(/\D/g, '');
+    const wabaId = String(req.body.wabaId || '').replace(/\D/g, '');
+    if (!phoneNumberId) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ חסר Phone number ID'));
+    let pin = db.getSetting('whatsapp_pin');
+    if (!pin) { pin = String(crypto.randomInt(0, 1e6)).padStart(6, '0'); db.setSetting('whatsapp_pin', pin); }
+    const { ok, lines } = await connectNumber({ phoneNumberId, wabaId, pin });
+    if (ok) {
+      db.setSetting('cfg:whatsapp.phoneNumberId', phoneNumberId);
+      applySettings(db.settingsWithPrefix('cfg:'));
+      lines.push('✅ הבוט עובר לעבוד מהמספר החדש.');
+    }
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
   });
   app.post('/admin/settings', adminAuth, express.urlencoded({ extended: false }), (req, res) => {

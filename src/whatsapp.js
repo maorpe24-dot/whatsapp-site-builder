@@ -106,10 +106,36 @@ export async function checkWhatsApp(fetchImpl = fetch) {
     }
   } catch (e) { lines.push(`⚠️ לא הצלחתי לבדוק את תוקף הטוקן (${e.message}).`); }
   try {
-    const r = await fetchImpl(graph(`${phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,name_status`), auth);
+    const r = await fetchImpl(graph(`${phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,name_status,status,code_verification_status`), auth);
     const p = await r.json();
-    if (r.ok) lines.push(`✅ המספר מחובר: ${p.display_phone_number || ''} (${p.verified_name || ''})${p.quality_rating ? `, איכות: ${p.quality_rating}` : ''}${p.name_status ? `, שם תצוגה: ${p.name_status}` : ''}`);
+    if (r.ok) lines.push(`✅ המספר מחובר: ${p.display_phone_number || ''} (${p.verified_name || ''})${p.quality_rating ? `, איכות: ${p.quality_rating}` : ''}${p.name_status ? `, שם תצוגה: ${p.name_status}` : ''}${p.status ? `, סטטוס: ${p.status}` : ''}`);
     else { ok = false; lines.push(`❌ אין גישה למספר: ${p.error?.message || r.status}`); }
   } catch (e) { ok = false; lines.push(`❌ לא הצלחתי להתחבר ל-Meta (${e.message}).`); }
+  return { ok, lines };
+}
+
+/**
+ * Connects a newly verified production number to the bot: subscribes this app to the
+ * WhatsApp Business Account (so webhooks arrive) and registers the number on the Cloud API
+ * with a two-step PIN. Returns Hebrew result lines. Never returns the token.
+ */
+export async function connectNumber({ phoneNumberId, wabaId, pin }, fetchImpl = fetch) {
+  const { token } = config.whatsapp;
+  if (!token) return { ok: false, lines: ['❌ לא הוגדר טוקן של WhatsApp.'] };
+  const post = (path, body) => fetchImpl(graph(path), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  }).then(async (r) => ({ ok: r.ok, data: await r.json().catch(() => ({})) }));
+  const lines = [];
+  let ok = true;
+  if (wabaId) {
+    const r = await post(`${wabaId}/subscribed_apps`);
+    if (r.ok) lines.push('✅ האפליקציה מחוברת לחשבון הוואטסאפ (הודעות יגיעו לבוט).');
+    else { ok = false; lines.push(`❌ חיבור האפליקציה לחשבון נכשל: ${r.data.error?.message || 'שגיאה'}`); }
+  }
+  const r = await post(`${phoneNumberId}/register`, { messaging_product: 'whatsapp', pin });
+  if (r.ok) lines.push('✅ המספר נרשם ב-WhatsApp Cloud API.');
+  else { ok = false; lines.push(`❌ רישום המספר נכשל: ${r.data.error?.error_user_msg || r.data.error?.message || 'שגיאה'}`); }
   return { ok, lines };
 }
