@@ -23,7 +23,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
   const pending = users.filter((u) => !u.approved);
   const approved = users.filter((u) => u.approved);
   const userRow = (u) => `<tr>
-    <td dir="ltr">+${esc(u.phone)}</td><td>${esc(u.name || '')}</td><td>${esc(u.note || '')}</td><td>${esc(u.updated_at)}</td>
+    <td dir="ltr">+${esc(u.phone)}${u.delivery ? `<br><small dir="rtl" style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : ''}</td><td>${esc(u.name || '')}</td><td>${esc(u.note || '')}</td><td>${esc(u.updated_at)}</td>
     <td><form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}">
       ${u.approved
         ? '<button class="red" name="action" value="block">חסום</button>'

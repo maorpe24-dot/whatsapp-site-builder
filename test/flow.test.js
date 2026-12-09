@@ -694,3 +694,12 @@ test('Gemini: AI photos for the trade and AI enhance, falls back cleanly', async
   assert.deepEqual(await addStockPhotos('ai-test', 'ציפורניים', 2, { fetchImpl: failing }), []);
   Object.assign(config.gemini, old); config.pixabay.apiKey = oldPx;
 });
+
+test('delivery reports: failed message shows a reason in admin', async () => {
+  const { parseStatuses, failReason } = await import('../src/whatsapp.js');
+  const body = { entry: [{ changes: [{ value: { statuses: [{ recipient_id: '972522496244', status: 'failed', errors: [{ code: 131047, title: 'Re-engagement message' }] }] } }] }] };
+  const [st] = parseStatuses(body);
+  assert.equal(st.to, '972522496244');
+  assert.equal(st.status, 'failed');
+  assert.match(failReason(st.code, st.error), /24 שעות/);
+});

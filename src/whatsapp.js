@@ -79,6 +79,28 @@ export function parseWebhook(body) {
   return out;
 }
 
+/** Delivery reports (sent / delivered / read / failed) for messages the bot sent. */
+export function parseStatuses(body) {
+  const out = [];
+  for (const entry of body?.entry || []) {
+    for (const change of entry.changes || []) {
+      for (const st of change.value?.statuses || []) {
+        const err = st.errors?.[0];
+        out.push({ to: st.recipient_id, status: st.status, code: err?.code, error: err ? (err.error_data?.details || err.title || err.message || '') : '' });
+      }
+    }
+  }
+  return out;
+}
+
+const FAIL_HE = {
+  131047: 'עברו יותר מ-24 שעות מאז שהלקוח כתב למספר הזה (או שלא כתב אליו בכלל). צריך שהלקוח יכתוב קודם, או לשלוח תבנית מאושרת.',
+  131026: 'המספר לא יכול לקבל את ההודעה (אין לו וואטסאפ או גרסה ישנה).',
+  131049: 'מטא עצרו את ההודעה כדי לא להציף את הלקוח. נסה מאוחר יותר.',
+  131042: 'בעיית תשלום בחשבון הוואטסאפ העסקי (צריך אמצעי תשלום).',
+};
+export const failReason = (code, error) => FAIL_HE[code] || error || 'סיבה לא ידועה';
+
 /**
  * Checks the saved WhatsApp token and phone number with Meta, without sending a message.
  * Returns lines in Hebrew for the settings page. Never returns the token itself.

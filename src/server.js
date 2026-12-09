@@ -6,7 +6,7 @@ import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, checkWhatsApp, connectNumber } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber } from './whatsapp.js';
 import { registerDomain, checkDomains } from './domains.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
@@ -51,6 +51,13 @@ export function createApp({ io = whatsappIO } = {}) {
     res.sendStatus(200); // answer Meta fast, work in the background
     for (const msg of parseWebhook(req.body)) {
       if (db.markProcessed(msg.id)) handleIncoming(msg, io);
+    }
+    // Remember the latest delivery report per customer, so the admin sees failed messages.
+    for (const st of parseStatuses(req.body)) {
+      if (!st.to) continue;
+      const rec = { status: st.status, at: new Date().toISOString() };
+      if (st.status === 'failed') { rec.reason = failReason(st.code, st.error); console.error('WhatsApp delivery failed', st.to, st.code, st.error); }
+      db.setSetting(`delivery:${st.to}`, JSON.stringify(rec));
     }
   });
 
@@ -182,7 +189,7 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו'));
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers(), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null') })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token })));
 
   // Send a free-text WhatsApp message to a customer from the bot number
   // (works inside the 24h window after the customer's last message).
@@ -192,7 +199,8 @@ export function createApp({ io = whatsappIO } = {}) {
     if (!phone || !text) return res.redirect('/admin?msg=' + encodeURIComponent('חסר מספר או טקסט'));
     try {
       await io.sendText(phone, text);
-      res.redirect('/admin?msg=' + encodeURIComponent(`✅ ההודעה נשלחה ל-+${phone}`));
+      db.setSetting(`delivery:${phone}`, JSON.stringify({ status: 'accepted', at: new Date().toISOString() }));
+      res.redirect('/admin?msg=' + encodeURIComponent(`📤 ההודעה נשלחה למטא עבור +${phone}. אם היא לא תימסר, תופיע ליד הלקוח סיבה (רענן בעוד כמה שניות).`));
     } catch (e) {
       res.redirect('/admin?msg=' + encodeURIComponent(`❌ השליחה נכשלה: ${e.message}. (אפשר לשלוח הודעה חופשית רק עד 24 שעות אחרי ההודעה האחרונה של הלקוח)`));
     }
