@@ -184,6 +184,20 @@ export function createApp({ io = whatsappIO } = {}) {
 
   app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers(), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token })));
 
+  // Send a free-text WhatsApp message to a customer from the bot number
+  // (works inside the 24h window after the customer's last message).
+  app.post('/admin/users/message', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    const text = String(req.body.text || '').trim();
+    if (!phone || !text) return res.redirect('/admin?msg=' + encodeURIComponent('חסר מספר או טקסט'));
+    try {
+      await io.sendText(phone, text);
+      res.redirect('/admin?msg=' + encodeURIComponent(`✅ ההודעה נשלחה ל-+${phone}`));
+    } catch (e) {
+      res.redirect('/admin?msg=' + encodeURIComponent(`❌ השליחה נכשלה: ${e.message}. (אפשר לשלוח הודעה חופשית רק עד 24 שעות אחרי ההודעה האחרונה של הלקוח)`));
+    }
+  });
+
   // Reset a customer's conversation: their next message starts from the greeting.
   app.post('/admin/users/reset', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
     const phone = String(req.body.phone || '').replace(/\D/g, '');

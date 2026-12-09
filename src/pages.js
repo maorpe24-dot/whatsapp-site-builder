@@ -29,7 +29,10 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
         ? '<button class="red" name="action" value="block">חסום</button>'
         : '<button class="green" name="action" value="approve">✅ שילם, אשר</button>'}
     </form>
-    ${u.approved ? `<form class="inline" method="post" action="/admin/users/reset"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" title="ההודעה הבאה שלו תתחיל מההתחלה">🔄 התחל מחדש</button></form>` : ''}</td></tr>`;
+    ${u.approved ? `<form class="inline" method="post" action="/admin/users/reset"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" title="ההודעה הבאה שלו תתחיל מההתחלה">🔄 התחל מחדש</button></form>
+    <details style="display:inline-block"><summary>✉️ שלח הודעה</summary>
+      <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
+      <textarea name="text" rows="4" style="width:100%;min-width:260px" required></textarea><br><button class="green">שלח</button></form></details>` : ''}</td></tr>`;
 
   return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול</title>${STYLE}</head>
 <body><div class="wrap">
