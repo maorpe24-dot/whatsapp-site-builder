@@ -12,7 +12,7 @@ import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
 import { editSitePhoto, photoEditOn, studioOn, availableStyles } from './photoedit.js';
-import { addStockPhotos, stockOn } from './stock.js';
+import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -179,6 +179,22 @@ export function createApp({ io = whatsappIO } = {}) {
     }
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
   });
+  // Preview which stock photos the bot would pick for a business type (admin only).
+  app.get('/admin/stock-preview', adminAuth, async (req, res) => {
+    const q = String(req.query.q || '').slice(0, 80);
+    let body = '';
+    if (q) {
+      try {
+        const plan = await planFor(q);
+        const found = await searchStock(plan, 6);
+        body = `<p>חיפושים: <code dir="ltr">${plan.queries.join(' | ')}</code></p>`
+          + (found.length ? found.map((p) => `<figure style="display:inline-block;width:31%;margin:1%"><img src="${p.src}" style="width:100%;border-radius:8px"><figcaption dir="ltr" style="font-size:12px;color:#666">${String(p.text || '').replace(/[<>&"]/g, '')}</figcaption></figure>`).join('') : '<p>לא נמצאו תמונות מתאימות.</p>');
+      } catch (e) { body = `<p>❌ ${String(e.message).replace(/[<>&]/g, '')}</p>`; }
+    }
+    res.send(`<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;max-width:900px;margin:20px auto;padding:0 12px">
+<h2>📸 תצוגת תמונות לפי תחום</h2><form><input name="q" value="${q.replace(/"/g, '&quot;')}" placeholder="למשל: נגר"> <button>הצג</button></form>${body}<p><a href="/admin">חזרה</a></p></body></html>`);
+  });
+
   // Test the Gemini (Nano Banana) key: generate one small image and show it.
   app.get('/admin/settings/check-ai', adminAuth, async (req, res) => {
     if (!geminiOn()) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא הוגדר Gemini API key.'));

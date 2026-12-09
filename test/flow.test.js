@@ -557,7 +557,7 @@ test('stock photos: matched to business type, added after own photos, credited, 
     if (url.startsWith('https://api.pexels.com/')) {
       assert.equal(opts.headers.Authorization, 'pexels-key');
       queries.push(new URL(url).searchParams.get('query'));
-      return { ok: true, json: async () => ({ photos: Array.from({ length: 8 }, () => { const id = nextId++; return { id, url: `https://www.pexels.com/photo/${id}/`, photographer: 'Dana Cohen', src: { large2x: `https://images.pexels.com/${id}.jpg` } }; }) }) };
+      return { ok: true, json: async () => ({ photos: Array.from({ length: 8 }, () => { const id = nextId++; return { id, url: `https://www.pexels.com/photo/${id}/`, alt: `${new URL(url).searchParams.get('query')} photo`, photographer: 'Dana Cohen', src: { large2x: `https://images.pexels.com/${id}.jpg` } }; }) }) };
     }
     if (url.startsWith('https://images.pexels.com/')) return { ok: true, arrayBuffer: async () => jpg.buffer.slice(jpg.byteOffset, jpg.byteOffset + jpg.length) };
     return realFetch(url, opts);
@@ -567,7 +567,7 @@ test('stock photos: matched to business type, added after own photos, credited, 
     assert.equal(await queryFor('מספרה לגברים'), 'barber shop');
     const added = await addStockPhotos('stock-test', 'אינסטלטור', 3);
     assert.equal(added.length, 3);
-    assert.deepEqual(queries.at(-1), 'plumber at work');
+    assert.equal(queries[queries.length - 3], 'plumber at work');
     assert.ok(fs.existsSync(path.join(tmp, 'sites', 'stock-test', 'img', added[0].file)));
 
     // Existing site gets more photos from WhatsApp, with credit in the footer.
@@ -589,7 +589,7 @@ test('stock photos: matched to business type, added after own photos, credited, 
       url = String(url);
       if (url.startsWith('https://pixabay.com/api/')) {
         assert.equal(new URL(url).searchParams.get('key'), 'pixa-key');
-        return { ok: true, json: async () => ({ hits: [1, 2, 3, 4].map((i) => ({ id: 900 + i, pageURL: `https://pixabay.com/photos/x-${i}/`, user: 'pixuser', largeImageURL: `https://cdn.pixabay.com/${i}.jpg` })) }) };
+        return { ok: true, json: async () => ({ hits: [1, 2, 3, 4].map((i) => ({ id: 900 + i, tags: 'flowers, bouquet, roses', pageURL: `https://pixabay.com/photos/x-${i}/`, user: 'pixuser', largeImageURL: `https://cdn.pixabay.com/${i}.jpg` })) }) };
       }
       return { ok: true, arrayBuffer: async () => jpg.buffer.slice(jpg.byteOffset, jpg.byteOffset + jpg.length) };
     };
@@ -702,4 +702,20 @@ test('delivery reports: failed message shows a reason in admin', async () => {
   assert.equal(st.to, '972522496244');
   assert.equal(st.status, 'failed');
   assert.match(failReason(st.code, st.error), /24 שעות/);
+});
+
+test('stock relevance: carpentry keeps wood/work shots, drops unrelated, pushes models down', async () => {
+  const { searchStock, planFor } = await import('../src/stock.js');
+  const old = config.pixabay.apiKey; config.pixabay.apiKey = 'k';
+  const hits = [
+    { id: 1, tags: 'woman, model, portrait, fashion' },
+    { id: 2, tags: 'woman, wood, beautiful' },
+    { id: 3, tags: 'wood, workshop, saw, carpenter' },
+    { id: 4, tags: 'furniture, table, wooden' },
+    { id: 5, tags: 'sunset, beach' },
+  ].map((h) => ({ ...h, largeImageURL: `https://cdn/${h.id}.jpg`, user: 'u', pageURL: 'p' }));
+  const fake = async () => ({ ok: true, json: async () => ({ hits }) });
+  const got = await searchStock(await planFor('נגר'), 3, { fetchImpl: fake });
+  config.pixabay.apiKey = old;
+  assert.deepEqual(got.map((g) => g.id), [3, 4, 2]);
 });

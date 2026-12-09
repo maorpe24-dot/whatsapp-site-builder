@@ -13,38 +13,115 @@ import crypto from 'node:crypto';
 
 export const stockOn = () => !!(config.gemini.apiKey || config.pixabay.apiKey || config.pexels.apiKey);
 
-// Common Israeli small-business types, used when there is no Claude key to translate.
-const DICT = [
-  [/מספר|ספר |תספור|ברבר/, 'barber shop'], [/קוסמטי|טיפוח|יופי|ציפורני|מניקור/, 'beauty salon cosmetics'],
-  [/פיצ/, 'pizza restaurant'], [/מסעד|אוכל|שף|קייטר/, 'restaurant food'], [/מאפ|לחם|עוג|קונדיטור/, 'bakery pastries'],
-  [/קפה|בית קפה/, 'coffee shop'], [/פרח/, 'flower shop bouquet'], [/אינסטל/, 'plumber at work'], [/חשמלא/, 'electrician at work'],
-  [/שיפוצ|גבס|צבע|בנייה|קבלן/, 'home renovation'], [/נגר/, 'carpenter woodworking'], [/מוסך|רכב|מכונא/, 'car mechanic garage'],
-  [/כושר|מאמן|ספורט|פילאטיס|יוגה/, 'fitness training'], [/צלם|צילום/, 'photographer camera'], [/עורך דין|משפט/, 'lawyer office'],
-  [/רואה חשבון|הנהלת חשבונות/, 'accountant office'], [/רופא|מרפא|קליניק|שינ/, 'medical clinic'], [/וטרינר|כלב|חיות/, 'pets veterinarian'],
-  [/גינ|גנן/, 'gardening landscaping'], [/ניקיון|ניקוי/, 'cleaning service'], [/הובל/, 'moving truck boxes'], [/פירות|ירקות/, 'fresh fruits vegetables'],
-  [/תכשיט/, 'jewelry'], [/בגד|אופנה|בוטיק/, 'fashion boutique clothes'], [/שיווק|דיגיטל|פרסום/, 'digital marketing team'], [/מורה|שיעור|לימוד/, 'tutoring lesson'],
+/*
+ * Per-trade search plans. Several queries (for variety) that look for the WORK and its results,
+ * plus tags a photo must carry to count as relevant. Photos that are mainly a person/model
+ * are pushed down unless the trade itself is about people.
+ */
+const P = (re, queries, tags, people = false) => ({ re, queries, tags, people });
+const PROFILES = [
+  P(/ציפורני|מניקור|פדיקור|לק ג'ל/, ['manicure nails', 'nail art design', 'gel nail polish', 'nail salon manicure'], ['nail', 'manicure', 'pedicure', 'polish']),
+  P(/גבות|ריסים/, ['eyelash extension', 'eyebrow shaping', 'lashes beauty'], ['eyelash', 'lash', 'eyebrow', 'brow']),
+  P(/איפור|מאפר/, ['makeup brushes cosmetics', 'makeup artist', 'cosmetics palette'], ['makeup', 'cosmetic', 'brush', 'lipstick'], true),
+  P(/קוסמטי|טיפוח|טיפולי פנים|יופי|ספא/, ['facial treatment spa', 'skincare products', 'beauty salon treatment', 'spa cosmetics'], ['spa', 'facial', 'skincare', 'cosmetic', 'cream', 'beauty', 'massage']),
+  P(/מספר|ספר |תספור|ברבר/, ['barber shop', 'barber haircut', 'barber tools scissors', 'men haircut'], ['barber', 'haircut', 'hair', 'scissors', 'salon'], true),
+  P(/עיצוב שיער|מעצב שיער|שיער/, ['hair salon', 'hairdresser styling', 'hair coloring'], ['hair', 'salon', 'hairdresser', 'hairstyle'], true),
+  P(/נגר|נגרות|רהיט/, ['carpentry woodwork', 'wooden furniture handmade', 'woodworking tools', 'wood workshop', 'wooden kitchen cabinets'], ['wood', 'carpent', 'furniture', 'timber', 'workshop', 'saw', 'plank', 'chisel', 'joinery', 'cabinet', 'table']),
+  P(/אינסטל/, ['plumber at work', 'plumbing pipes', 'bathroom faucet repair'], ['plumb', 'pipe', 'faucet', 'tap', 'sink', 'wrench']),
+  P(/חשמלא/, ['electrician at work', 'electrical panel wiring', 'electric cables tools'], ['electric', 'wire', 'wiring', 'cable', 'socket', 'fuse']),
+  P(/שיפוצ|קבלן|בנייה|גבס/, ['home renovation', 'interior renovation construction', 'drywall plastering'], ['renovation', 'construction', 'interior', 'repair', 'plaster', 'drywall', 'tools']),
+  P(/צבע|צבעי/, ['wall painting roller', 'house painter', 'paint brush wall'], ['paint', 'roller', 'wall', 'brush']),
+  P(/מוסך|רכב|מכונא/, ['car mechanic garage', 'auto repair engine', 'car service workshop'], ['car', 'auto', 'engine', 'mechanic', 'garage', 'repair', 'vehicle']),
+  P(/פיצ/, ['pizza oven', 'pizza fresh', 'pizzeria'], ['pizza']),
+  P(/מאפ|לחם|עוג|קונדיטור/, ['bakery bread', 'pastries cakes', 'fresh baked goods'], ['bread', 'bakery', 'cake', 'pastry', 'bake', 'croissant', 'dessert']),
+  P(/קפה/, ['coffee shop', 'latte art', 'espresso coffee'], ['coffee', 'cafe', 'espresso', 'latte', 'cup']),
+  P(/מסעד|אוכל|שף|קייטר|מטבח/, ['restaurant food dish', 'gourmet plate', 'chef cooking'], ['food', 'dish', 'meal', 'restaurant', 'plate', 'cooking', 'cuisine']),
+  P(/פרח/, ['flower bouquet', 'florist shop', 'fresh flowers'], ['flower', 'bouquet', 'florist', 'rose', 'tulip', 'floral']),
+  P(/תכשיט/, ['jewelry', 'gold ring necklace', 'handmade jewelry'], ['jewel', 'ring', 'necklace', 'bracelet', 'earring', 'gold', 'silver']),
+  P(/בגד|אופנה|בוטיק/, ['clothing store', 'fashion boutique clothes rack', 'clothes on hangers'], ['clothes', 'clothing', 'fashion', 'boutique', 'dress', 'shop', 'store']),
+  P(/כושר|מאמן|ספורט|חדר כושר/, ['gym fitness equipment', 'personal training workout', 'dumbbells gym'], ['gym', 'fitness', 'workout', 'dumbbell', 'exercise', 'training'], true),
+  P(/פילאטיס|יוגה/, ['pilates studio', 'yoga class', 'yoga mat'], ['pilates', 'yoga', 'mat', 'stretch'], true),
+  P(/צלם|צילום/, ['photographer camera', 'photo studio', 'camera lens'], ['camera', 'photograph', 'lens', 'studio', 'photo']),
+  P(/עורך דין|עורכת דין|משפט/, ['law office', 'lawyer desk documents', 'justice scales'], ['law', 'legal', 'justice', 'lawyer', 'court', 'office', 'document']),
+  P(/רואה חשבון|הנהלת חשבונות|חשבונ/, ['accounting office', 'calculator finance documents', 'bookkeeping'], ['accounting', 'finance', 'calculator', 'tax', 'office', 'document', 'money']),
+  P(/שינ/, ['dental clinic', 'dentist chair', 'dental care'], ['dental', 'dentist', 'tooth', 'teeth', 'clinic']),
+  P(/רופא|מרפא|קליניק|פיזיו/, ['medical clinic', 'physiotherapy treatment', 'doctor office'], ['medical', 'clinic', 'doctor', 'health', 'therapy', 'physio']),
+  P(/וטרינר|כלב|חיות|מספרת כלבים/, ['dog grooming', 'veterinarian pets', 'happy dog'], ['dog', 'cat', 'pet', 'puppy', 'groom', 'veterinar']),
+  P(/גינ|גנן/, ['gardening landscaping', 'garden design', 'lawn care'], ['garden', 'lawn', 'landscap', 'plant', 'flower', 'grass']),
+  P(/ניקיון|ניקוי/, ['cleaning service', 'house cleaning supplies', 'clean living room'], ['clean', 'mop', 'cleaning', 'housework', 'vacuum']),
+  P(/הובל/, ['moving boxes truck', 'moving service boxes'], ['moving', 'box', 'truck', 'cardboard', 'relocation']),
+  P(/פירות|ירקות/, ['fresh fruits vegetables', 'vegetable market stall'], ['fruit', 'vegetable', 'market', 'fresh', 'produce']),
+  P(/שיווק|דיגיטל|פרסום/, ['digital marketing laptop', 'office team workspace'], ['marketing', 'laptop', 'office', 'business', 'computer', 'workspace']),
+  P(/מורה|שיעור|לימוד|הוראה/, ['private lesson tutoring', 'study desk books'], ['study', 'book', 'education', 'learning', 'lesson', 'school']),
+  P(/מנעול|מנעולן/, ['locksmith door lock', 'keys and lock'], ['lock', 'key', 'door', 'locksmith']),
+  P(/מזגן|מיזוג/, ['air conditioner technician', 'air conditioning unit'], ['air', 'conditioner', 'conditioning', 'hvac', 'cooling']),
 ];
+const PEOPLE_TAGS = ['woman', 'girl', 'man', 'model', 'portrait', 'people', 'person', 'female', 'male', 'face', 'lady', 'boy', 'young', 'beautiful', 'sexy', 'fashion model'];
 
-export async function queryFor(category) {
+/** Search plan for a business type: { queries, tags, people }. Curated list first, then Claude, then the raw text. */
+export async function planFor(category) {
   const c = String(category || '');
+  const hit = PROFILES.find((p) => p.re.test(c));
+  if (hit) return hit;
   const ai = await stockQuery(c);
-  if (ai) return ai;
-  return DICT.find(([re]) => re.test(c))?.[1] || c;
+  if (ai?.queries?.length) return { queries: ai.queries, tags: ai.tags || [], people: !!ai.people };
+  return { queries: [c], tags: [], people: true };
 }
 
-export async function searchStock(query, count = 6, page = 1, fetchImpl = fetch) {
+/** First (main) query, e.g. for an AI cover background. */
+export async function queryFor(category) {
+  return (await planFor(category)).queries[0];
+}
+
+const words = (s) => String(s || '').toLowerCase();
+/** Relevance score from the photo's tags/description. null = not relevant at all. */
+export function scorePhoto(text, plan) {
+  const t = words(text);
+  const hits = plan.tags.filter((tag) => t.includes(tag)).length;
+  if (plan.tags.length && !hits) return null;
+  const people = plan.people ? 0 : PEOPLE_TAGS.filter((w) => new RegExp(`\\b${w}\\b`).test(t)).length;
+  return hits * 2 - people * 3;
+}
+
+async function searchOne(query, perPage, fetchImpl) {
   if (config.pixabay.apiKey) {
-    const url = `https://pixabay.com/api/?key=${encodeURIComponent(config.pixabay.apiKey)}&q=${encodeURIComponent(query.slice(0, 100))}&image_type=photo&orientation=horizontal&safesearch=true&per_page=${Math.max(3, Math.min(count * 2, 60))}&page=${page}`;
+    const url = `https://pixabay.com/api/?key=${encodeURIComponent(config.pixabay.apiKey)}&q=${encodeURIComponent(query.slice(0, 100))}&image_type=photo&orientation=horizontal&safesearch=true&order=popular&per_page=${perPage}`;
     const res = await fetchImpl(url);
     if (!res.ok) throw new Error(`Pixabay ${res.status}`);
     const data = await res.json();
-    return (data.hits || []).slice(0, count).map((p) => ({ id: p.id, src: p.largeImageURL || p.webformatURL, by: p.user, url: p.pageURL, source: 'Pixabay' }));
+    return (data.hits || []).map((p) => ({ id: p.id, src: p.largeImageURL || p.webformatURL, by: p.user, url: p.pageURL, source: 'Pixabay', text: p.tags }));
   }
-  const url = `https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=${Math.min(count * 2, 40)}&page=${page}&orientation=landscape`;
+  const url = `https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=${perPage}&orientation=landscape`;
   const res = await fetchImpl(url, { headers: { Authorization: config.pexels.apiKey } });
   if (!res.ok) throw new Error(`Pexels ${res.status}`);
   const data = await res.json();
-  return (data.photos || []).slice(0, count).map((p) => ({ id: p.id, src: p.src.large2x || p.src.large, by: p.photographer, url: p.url, source: 'Pexels' }));
+  return (data.photos || []).map((p) => ({ id: p.id, src: p.src.large2x || p.src.large, by: p.photographer, url: p.url, source: 'Pexels', text: p.alt }));
+}
+
+/**
+ * Finds `count` relevant photos: runs each query of the plan, keeps only photos whose
+ * tags match the trade, prefers work/object shots over people, and mixes the queries for variety.
+ */
+export async function searchStock(plan, count = 6, { skipIds = [], fetchImpl = fetch } = {}) {
+  if (typeof plan === 'string') plan = { queries: [plan], tags: [], people: true };
+  const lists = [];
+  for (const q of plan.queries.slice(0, 4)) {
+    try {
+      const found = await searchOne(q, 30, fetchImpl);
+      lists.push(found.map((p) => ({ ...p, score: scorePhoto(p.text, plan) })).filter((p) => p.score !== null).sort((a, b) => b.score - a.score));
+    } catch (e) { if (!lists.length && q === plan.queries.at(-1)) throw e; }
+  }
+  const out = [];
+  const seen = new Set(skipIds.map(String));
+  for (let i = 0; out.length < count && lists.some((l) => l.length > i); i++) {
+    for (const l of lists) {
+      const p = l[i];
+      if (p && !seen.has(String(p.id)) && p.score >= 0) { seen.add(String(p.id)); out.push(p); if (out.length >= count) break; }
+    }
+  }
+  // Not enough clean shots: allow the relevant ones that do show people.
+  for (const l of lists) for (const p of l) if (out.length < count && !seen.has(String(p.id))) { seen.add(String(p.id)); out.push(p); }
+  return out.slice(0, count);
 }
 
 /**
@@ -53,13 +130,13 @@ export async function searchStock(query, count = 6, page = 1, fetchImpl = fetch)
  */
 export async function addStockPhotos(slug, category, count = 6, { skipIds = [], fetchImpl = fetch } = {}) {
   if (!stockOn() || count <= 0) return [];
-  const query = await queryFor(category);
+  const plan = await planFor(category);
   if (geminiOn()) {
-    const ai = await aiPhotos(slug, query, count, skipIds, fetchImpl);
+    const ai = await aiPhotos(slug, plan.queries[0], count, skipIds, fetchImpl);
     if (ai.length) return ai;
     if (!config.pixabay.apiKey && !config.pexels.apiKey) return [];
   }
-  const found = (await searchStock(query, count + skipIds.length, 1, fetchImpl)).filter((p) => !skipIds.includes(p.id)).slice(0, count);
+  const found = await searchStock(plan, count, { skipIds, fetchImpl });
   const dir = path.join(sitesDir(), slug, 'img');
   fs.mkdirSync(dir, { recursive: true });
   const out = [];
