@@ -172,7 +172,8 @@ export function settingsPage({ fields, msg, webhookUrl, verifyToken }) {
 ${NAV}
 <h1>הגדרות</h1>
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
-<p><a href="/admin/settings/check" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f6feb;color:#fff;text-decoration:none;font-weight:700">🔍 בדוק חיבור לוואטסאפ</a></p>
+<p><a href="/admin/settings/check" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f6feb;color:#fff;text-decoration:none;font-weight:700">🔍 בדוק חיבור לוואטסאפ</a>
+<a href="/admin/settings/check-ai" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#7b3fe4;color:#fff;text-decoration:none;font-weight:700">🎨 בדוק תמונות AI</a></p>
 <div class="msg" style="background:#eef4ff;border-color:#c5d7fb">
   <b>להגדרת ה-Webhook ב-Meta:</b><br>
   Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>

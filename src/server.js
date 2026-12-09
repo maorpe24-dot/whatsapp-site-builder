@@ -10,6 +10,7 @@ import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, c
 import { registerDomain, checkDomains } from './domains.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
+import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
 import { editSitePhoto, photoEditOn, studioOn, availableStyles } from './photoedit.js';
 import { addStockPhotos, stockOn } from './stock.js';
 import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
@@ -177,6 +178,19 @@ export function createApp({ io = whatsappIO } = {}) {
       lines.push('✅ הבוט עובר לעבוד מהמספר החדש.');
     }
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
+  });
+  // Test the Gemini (Nano Banana) key: generate one small image and show it.
+  app.get('/admin/settings/check-ai', adminAuth, async (req, res) => {
+    if (!geminiOn()) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא הוגדר Gemini API key.'));
+    try {
+      const t0 = Date.now();
+      const { buffer, mime } = await generateImage(sitePhotoPrompt('nail salon manicure', SCENES[2]), { aspectRatio: '4:3' });
+      res.send(`<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;max-width:760px;margin:20px auto;padding:0 12px">
+<h2>✅ גוגל (Nano Banana) מחובר</h2><p>נוצרה תמונת בדיקה ב-${((Date.now() - t0) / 1000).toFixed(1)} שניות (${config.gemini.model || DEFAULT_IMAGE_MODEL}).</p>
+<img src="data:${mime};base64,${buffer.toString('base64')}" style="width:100%;border-radius:10px"><p><a href="/admin/settings">חזרה להגדרות</a></p></body></html>`);
+    } catch (e) {
+      res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ יצירת תמונה נכשלה: ${e.message}`));
+    }
   });
   app.post('/admin/settings', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
     for (const { key, secret } of EDITABLE) {
