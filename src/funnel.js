@@ -7,15 +7,16 @@ export const STAGES = [
   ['ask_phone', 'טלפון לאתר'],
   ['ask_area', 'אזור שירות'],
   ['ask_hours', 'שעות פעילות'],
+  ['choose_sketch', 'בחירת סקיצה'],
+  ['ask_photo_source', 'תמונות שלי / אוטומטיות'],
   ['ask_photos', 'שליחת תמונות'],
   ['ask_products', 'הוספת מוצרים'],
-  ['choose_design', 'בחירת עיצוב'],
   ['ask_social', 'פייסבוק/אינסטגרם'],
   ['ask_social_links', 'קישורי רשתות'],
   ['site_ready', 'האתר מוכן'],
 ];
 const EXTRA = {
-  editing: 'עורך את האתר', social_guide: 'מדריך פתיחת עמוד', ask_domain: 'בוחר דומיין',
+  editing: 'עורך את האתר', choose_design: 'בוחר עיצוב (אחרי בנייה)', social_guide: 'מדריך פתיחת עמוד', ask_domain: 'בוחר דומיין',
   choose_domain: 'בוחר דומיין', pending: 'ממתין לאישור',
 };
 const BUILD_STEPS = STAGES.length - 1; // 'new' is step 0

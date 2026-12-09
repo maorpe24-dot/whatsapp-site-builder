@@ -44,6 +44,14 @@ export function sanitizeEdit(site, data) {
       hours: str(b.hours, 200),
       siteType: b.siteType === 'store' ? 'store' : 'showcase',
       paymentLink: /^https:\/\/[^\s"'<>]{4,300}$/.test(String(b.paymentLink || '').trim()) ? String(b.paymentLink).trim() : '',
+      legalName: str(b.legalName, 100),
+      taxId: str(b.taxId, 20),
+      address: str(b.address, 200),
+      email: /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(String(b.email || '').trim()) ? String(b.email).trim().slice(0, 120) : '',
+      a11yName: str(b.a11yName, 80),
+      a11yPhysical: str(b.a11yPhysical, 600),
+      shipping: str(b.shipping, 600),
+      returns: str(b.returns, 600),
       facebook: socialUrl('facebook', b.facebook),
       instagram: socialUrl('instagram', b.instagram),
     },
@@ -139,6 +147,17 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
   <label>שעות פעילות</label><input type="text" data-k="business.hours">
   <label>דף פייסבוק (קישור)</label><input type="text" data-k="business.facebook" dir="ltr" placeholder="https://facebook.com/...">
   <label>אינסטגרם (קישור או @שם)</label><input type="text" data-k="business.instagram" dir="ltr" placeholder="@...">
+
+  <h2>פרטים משפטיים (מופיעים בתקנון, בפרטיות ובהצהרת הנגישות)</h2>
+  <p style="margin:0 0 6px;color:#666;font-size:.85rem">החוק בישראל מחייב הצהרת נגישות ומדיניות פרטיות, ובחנות גם פרטי העסק ומדיניות ביטולים. הדפים נוצרים אוטומטית, רק צריך את הפרטים.</p>
+  <label>שם בעל העסק / שם החברה</label><input type="text" data-k="business.legalName">
+  <label>מספר עוסק / ח.פ.</label><input type="text" data-k="business.taxId" dir="ltr">
+  <label>כתובת העסק</label><input type="text" data-k="business.address">
+  <label>אימייל לפניות</label><input type="text" data-k="business.email" dir="ltr" placeholder="name@example.com">
+  <label>רכז/ת נגישות (שם; ריק = בעל העסק)</label><input type="text" data-k="business.a11yName">
+  <label>נגישות במקום העסק (למשל: יש חניית נכים וכניסה ללא מדרגות; ריק אם אין קבלת קהל)</label><textarea data-k="business.a11yPhysical"></textarea>
+  <label>משלוחים (בחנות: אזורים, מחיר וזמן אספקה)</label><textarea data-k="business.shipping"></textarea>
+  <label>תוספת למדיניות החזרות (לא חובה)</label><textarea data-k="business.returns"></textarea>
 
   <h2>סוג האתר</h2>
   <div class="designs"><label><input type="radio" name="siteType" value="showcase"><span>🏢 אתר תדמית</span></label><label><input type="radio" name="siteType" value="store"><span>🛒 חנות אונליין</span></label></div>

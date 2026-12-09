@@ -42,6 +42,11 @@ export const config = {
   brand: {
     name: env.BRAND_NAME || 'אתר בוואטסאפ',
     whatsapp: env.BRAND_WHATSAPP || '',
+    // Operator details required on our own terms/privacy pages (Israeli consumer + privacy law).
+    legalName: env.BRAND_LEGAL_NAME || '',
+    taxId: env.BRAND_TAX_ID || '',
+    address: env.BRAND_ADDRESS || '',
+    email: env.BRAND_EMAIL || '',
   },
   domainMarkupIls: Number(env.DOMAIN_MARKUP_ILS || 40),
   usdToIls: Number(env.USD_TO_ILS || 3.7),
@@ -70,6 +75,10 @@ export const EDITABLE = [
   { key: 'admin.whatsapp', label: 'המספר שלך לקבלת התראות (למשל 972501234567)' },
   { key: 'brand.name', label: 'שם השירות שלך (מופיע בתחתית כל אתר: "נבנה עם ...")' },
   { key: 'brand.whatsapp', label: 'מספר וואטסאפ לקישור בתחתית האתרים (ריק = המספר שלך לקבלת התראות)' },
+  { key: 'brand.legalName', label: 'פרטים משפטיים של SiteUp: שם בעל העסק / החברה (מופיע בתקנון ובמדיניות הפרטיות)' },
+  { key: 'brand.taxId', label: 'מספר עוסק / ח.פ. של SiteUp' },
+  { key: 'brand.address', label: 'כתובת העסק של SiteUp' },
+  { key: 'brand.email', label: 'אימייל לפניות (פרטיות, נגישות, ביטולים)' },
   { key: 'ai.apiKey', label: 'Anthropic API key (כתיבת תוכן לאתרים)', secret: true },
   { key: 'gemini.apiKey', label: 'Gemini API key (תמונות AI - Nano Banana, מ-aistudio.google.com/apikey)', secret: true },
   { key: 'gemini.model', label: 'דגם תמונות Gemini (ריק = gemini-nano-banana-2.1)' },

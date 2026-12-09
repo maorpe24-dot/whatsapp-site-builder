@@ -194,7 +194,7 @@ const S2 = {
   .product h3 { margin: 0; font-size: 1.25rem; } .product p { margin: 4px 0; color: #6f6455; font-size: .92rem; }
   .product b { display: block; color: var(--p); margin: 6px 0; }
   .product .add { border: 1.5px solid #2a2520; background: transparent; padding: 7px 18px; font: inherit; font-weight: 700; cursor: pointer; }
-  footer { background: #f7f3ec; color: #8a7d6b; text-align: center; padding: 30px 0; font-size: .9rem; border-top: 1px solid #e6dccb; }`,
+  footer { background: #f7f3ec; color: #6b5f4e; text-align: center; padding: 30px 0; font-size: .9rem; border-top: 1px solid #e6dccb; }`,
   sections: {
     products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
   <h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
@@ -360,7 +360,7 @@ const T1 = {
   .product .ph { background: #f3f3f3; aspect-ratio: 1; overflow: hidden; margin-bottom: 10px; }
   .product .ph img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s; }
   .product:hover .ph img { transform: scale(1.05); }
-  .product h3 { margin: 0; font-size: 1rem; font-weight: 600; } .product p { margin: 2px 0 0; font-size: .85rem; color: #777; }
+  .product h3 { margin: 0; font-size: 1rem; font-weight: 600; } .product p { margin: 2px 0 0; font-size: .85rem; color: #666; }
   .product b { display: block; margin: 4px 0 10px; font-weight: 700; }
   .product .add { margin-top: auto; border: 1.5px solid #121212; background: #fff; color: #121212; padding: 9px; font: inherit; font-weight: 700; cursor: pointer; width: 100%; }
   .product .add:hover { background: #121212; color: #fff; }
@@ -370,7 +370,7 @@ const T1 = {
   .perks .card::before { content: "✓"; display: grid; place-items: center; width: 42px; height: 42px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, var(--p) 12%, #fff); color: var(--p); font-weight: 800; }
   .gal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; } .gal img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
   .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; text-align: center; }
-  .info .card { border: 1px solid #e5e5e5; padding: 18px; } .info h3 { margin: 0 0 .2em; font-size: .9rem; color: #777; font-weight: 600; } .info p { margin: 0; font-weight: 700; }
+  .info .card { border: 1px solid #e5e5e5; padding: 18px; } .info h3 { margin: 0 0 .2em; font-size: .9rem; color: #666; font-weight: 600; } .info p { margin: 0; font-weight: 700; }
   .info a { color: #121212; }
   footer { background: #f3f3f3; color: #666; text-align: center; padding: 30px 0; font-size: .9rem; }
   .cart-btn { display: none !important; }`,
@@ -427,7 +427,7 @@ const T2 = {
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; background: #f1f2f4; border-radius: 99px; padding: 6px 12px; font-size: .86rem; color: #333; text-decoration: none; }
   .chip svg { width: 15px; height: 15px; fill: var(--p); }
-  .chip.open { background: color-mix(in srgb, #16a34a 14%, #fff); color: #15803d; font-weight: 700; }
+  .chip.open { background: color-mix(in srgb, #16a34a 14%, #fff); color: #11652f; font-weight: 700; }
   section { padding: 22px 0; } section.alt { background: transparent; }
   section > .wrap { background: #fff; border-radius: 20px; padding: 20px; }
   h2 { font-size: 1.35rem; font-weight: 800; margin: 0 0 .5em; }
@@ -447,7 +447,7 @@ const T2 = {
   .svc h3 { margin: 0; font-size: 1rem; } .svc p { margin: 2px 0 0; color: #6b7079; font-size: .9rem; }
   .gal { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; } .gal img { width: 70%; max-width: 260px; aspect-ratio: 4/3; object-fit: cover; border-radius: 14px; scroll-snap-align: start; flex: none; }
   .info p { margin: 6px 0; } .info a { color: var(--p); font-weight: 700; }
-  footer { text-align: center; color: #8a8f98; padding: 20px 0 110px; font-size: .88rem; }
+  footer { text-align: center; color: #5f6570; padding: 20px 0 110px; font-size: .88rem; }
   .cart-btn { display: none !important; }
   .cbar { position: fixed; bottom: 12px; right: 12px; left: 12px; z-index: 7; max-width: 736px; margin: 0 auto; display: none; justify-content: space-between; align-items: center; background: var(--p); color: #fff; border: 0; border-radius: 16px; padding: 15px 18px; font: inherit; font-weight: 800; font-size: 1.05rem; box-shadow: 0 10px 30px rgba(0,0,0,.25); cursor: pointer; }
   body.cart-has .cbar { display: flex; }

@@ -3,6 +3,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { config, sitesDir } from './config.js';
 import { SHOWCASE_DESIGNS, designsFor, templateFor } from './templates.js';
+import { A11Y_CSS, a11yWidget, legalLinks, accessibilityPage, privacyPage, termsPage, LEGAL_FILES, readableColor } from './sitelegal.js';
+export { readableColor };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
@@ -102,15 +104,16 @@ function socialLinks(business) {
 function cartHtml(products, business, phone) {
   const data = JSON.stringify(products.map((p) => ({ name: p.name, price: p.price ?? null }))).replace(/</g, '\\u003c');
   return `<button class="cart-btn" id="cartBtn" data-open-cart>🛒 הסל שלי (<span data-cart-count>0</span>)</button>
-<div class="cart" id="cart"><div class="panel">
-  <h2 style="margin-top:0">הסל שלי</h2>
-  <div id="cartLines"></div>
+<div class="cart" id="cart"><div class="panel" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
+  <h2 style="margin-top:0" id="cartTitle" tabindex="-1">הסל שלי</h2>
+  <div id="cartLines" aria-live="polite"></div>
   <p style="font-weight:700;font-size:1.1rem">סה"כ: <span id="cartTotal"></span></p>
-  <input id="cName" placeholder="שם מלא">
-  <textarea id="cNote" rows="2" placeholder="כתובת למשלוח / הערות להזמנה"></textarea>
+  <label for="cName" class="sr-only">שם מלא</label><input id="cName" placeholder="שם מלא" autocomplete="name">
+  <label for="cNote" class="sr-only">כתובת למשלוח והערות להזמנה</label><textarea id="cNote" rows="2" placeholder="כתובת למשלוח / הערות להזמנה"></textarea>
+  <p class="cart-note">הפרטים לא נשמרים באתר: הם מצורפים להודעת הוואטסאפ שתשלחו לעסק. <a href="${LEGAL_FILES.privacy}">מדיניות פרטיות</a> · <a href="${LEGAL_FILES.terms}">תקנון וביטולים</a></p>
   <button class="send" id="cartSend">שליחת ההזמנה בוואטסאפ</button>
   ${business.paymentLink ? `<a class="pay" href="${esc(business.paymentLink)}" target="_blank" rel="noopener">💳 לתשלום</a>` : ''}
-  <p style="text-align:center"><a href="#" id="cartClose">המשך קנייה</a></p>
+  <p style="text-align:center"><a href="#" id="cartClose" role="button">המשך קנייה</a></p>
 </div></div>
 <script>
 (() => {
@@ -123,16 +126,19 @@ function cartHtml(products, business, phone) {
     const count = items.reduce((s, [, q]) => s + q, 0);
     document.querySelectorAll('[data-cart-count]').forEach((e) => { e.textContent = count; });
     document.body.classList.toggle('cart-has', count > 0);
-    $('cartLines').innerHTML = items.map(([i, q]) => '<div class="line"><span>' + P[i].name.replace(/</g, '&lt;') + (P[i].price != null ? ' · ' + fmt(P[i].price) : '') + '</span><span class="qty"><button data-d="-1" data-i="' + i + '">−</button> ' + q + ' <button data-d="1" data-i="' + i + '">+</button></span></div>').join('');
+    $('cartLines').innerHTML = items.map(([i, q]) => '<div class="line"><span>' + P[i].name.replace(/</g, '&lt;') + (P[i].price != null ? ' · ' + fmt(P[i].price) : '') + '</span><span class="qty"><button data-d="-1" data-i="' + i + '" aria-label="הפחת אחד">−</button> <span aria-label="כמות">' + q + '</span> <button data-d="1" data-i="' + i + '" aria-label="הוסף אחד">+</button></span></div>').join('');
     const total = items.reduce((s, [i, q]) => s + (P[i].price || 0) * q, 0);
     $('cartTotal').textContent = fmt(total) + (items.some(([i]) => P[i].price == null) ? ' + פריטים במחיר לפי בירור' : '');
     document.querySelectorAll('[data-cart-sum]').forEach((e) => { e.textContent = fmt(total); });
   }
   document.querySelectorAll('[data-add]').forEach((b) => b.onclick = () => { const i = b.dataset.add; cart[i] = (cart[i] || 0) + 1; save(); b.textContent = '✓'; setTimeout(() => { b.textContent = b.dataset.label; }, 1100); });
   $('cartLines').onclick = (e) => { const i = e.target.dataset.i; if (i == null) return; cart[i] = Math.max(0, (cart[i] || 0) + Number(e.target.dataset.d)); save(); };
-  document.querySelectorAll('[data-open-cart]').forEach((b) => b.onclick = () => $('cart').classList.add('open'));
-  $('cartClose').onclick = (e) => { e.preventDefault(); $('cart').classList.remove('open'); };
-  $('cart').onclick = (e) => { if (e.target.id === 'cart') $('cart').classList.remove('open'); };
+  let opener = null;
+  const close = () => { $('cart').classList.remove('open'); if (opener) opener.focus(); };
+  document.querySelectorAll('[data-open-cart]').forEach((b) => b.onclick = () => { opener = b; $('cart').classList.add('open'); $('cartTitle').focus(); });
+  $('cartClose').onclick = (e) => { e.preventDefault(); close(); };
+  $('cart').onclick = (e) => { if (e.target.id === 'cart') close(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('cart').classList.contains('open')) close(); });
   $('cartSend').onclick = () => {
     const items = Object.entries(cart).filter(([i, q]) => P[i] && q > 0);
     if (!items.length) return;
@@ -166,7 +172,7 @@ function creditHtml() {
   return `<div class="credit">${link}</div>`;
 }
 
-const WA_SVG = '<svg viewBox="0 0 32 32"><path d="M16 3C9 3 3.3 8.6 3.3 15.6c0 2.2.6 4.4 1.7 6.3L3.2 29l7.3-1.9c1.8 1 3.9 1.5 5.9 1.5 7 0 12.7-5.7 12.7-12.6C29.1 8.6 23 3 16 3zm0 23.1c-1.9 0-3.7-.5-5.3-1.4l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1-1.6-1.5-3.5-1.5-5.4 0-5.8 4.8-10.5 10.6-10.5s10.6 4.7 10.6 10.5S21.8 26.1 16 26.1zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7.1c-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.6-1.8-1.7-2.1s0-.5.1-.6l.5-.6c.2-.2.2-.4.3-.6s0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.1-1.2 2.7 1.2 3.1 1.4 3.3 2.4 3.6 5.7 5c.8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5s.3-1.4.2-1.5c-.1-.2-.3-.3-.7-.4z"/></svg>';
+const WA_SVG = '<svg aria-hidden="true" viewBox="0 0 32 32"><path d="M16 3C9 3 3.3 8.6 3.3 15.6c0 2.2.6 4.4 1.7 6.3L3.2 29l7.3-1.9c1.8 1 3.9 1.5 5.9 1.5 7 0 12.7-5.7 12.7-12.6C29.1 8.6 23 3 16 3zm0 23.1c-1.9 0-3.7-.5-5.3-1.4l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1-1.6-1.5-3.5-1.5-5.4 0-5.8 4.8-10.5 10.6-10.5s10.6 4.7 10.6 10.5S21.8 26.1 16 26.1zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7.1c-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.6-1.8-1.7-2.1s0-.5.1-.6l.5-.6c.2-.2.2-.4.3-.6s0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.1-1.2 2.7 1.2 3.1 1.4 3.3 2.4 3.6 5.7 5c.8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5s.3-1.4.2-1.5c-.1-.2-.3-.3-.7-.4z"/></svg>';
 
 /** Shared styles every template gets: cart drawer, floating WhatsApp, preview bar, section photos. */
 const BASE_CSS = `
@@ -194,7 +200,10 @@ const BASE_CSS = `
   .cart input, .cart textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 10px; font: inherit; margin-top: 8px; }
   .cart .send { width: 100%; margin-top: 12px; border: 0; border-radius: 999px; padding: 14px; background: #25d366; color: #fff; font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
   .cart .pay { display: block; text-align: center; margin-top: 10px; padding: 12px; border-radius: 999px; border: 2px solid var(--p); color: var(--p); font-weight: 700; text-decoration: none; }
-  .cart a { color: #333; }`;
+  .cart a { color: #333; }
+  .cart-note { font-size: .82rem; color: #555; margin: 8px 0 0; }
+  .credit { opacity: 1; }
+${A11Y_CSS}`;
 
 export function renderSite({ business, content, photos }, { theme = content.theme || 1, preview = false, baseHref = '' } = {}) {
   const c = content;
@@ -211,7 +220,7 @@ export function renderSite({ business, content, photos }, { theme = content.them
     mapUrl: business.area ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${business.name} ${business.area}`)}` : null,
     social: socialLinks(business),
     year: new Date().getFullYear(),
-    credit: creditHtml() + stockCredit(c, photos),
+    credit: legalLinks() + creditHtml() + stockCredit(c, photos),
     title: (k) => (c.titles?.[k] || '').trim() || SECTION_NAMES[k],
     secPhotos: (k) => {
       const list = (c.sectionPhotos?.[k] || []).filter(Boolean);
@@ -238,16 +247,18 @@ ${baseHref ? `<base href="${esc(baseHref)}">` : ''}
 ${hero ? `<meta property="og:image" content="${esc(hero)}">` : ''}
 ${tpl.fonts}
 <style>
-  :root { --p: ${c.primaryColor}; --a: ${c.accentColor}; ${tpl.vars ? tpl.vars(x) : ''} }
+  :root { --p: ${readableColor(c.primaryColor)}; --a: ${c.accentColor}; ${tpl.vars ? tpl.vars(x) : ''} }
 ${BASE_CSS}
 ${tpl.css}
 </style>
 </head>
 <body>
 ${preview ? `<div class="preview-bar">תצוגה מקדימה: עיצוב ${Number(theme)} (${esc(designs[Number(theme) - 1]?.name || designs[0].name)})</div>` : ''}
-${tpl.body(x, sectionsHtml)}
+<a class="skip" href="#main">דלג לתוכן</a>
+${tpl.body(x, `<main id="main" tabindex="-1">\n${sectionsHtml}\n</main>`)}
 ${isStore && products.length ? cartHtml(products, business, phone) : ''}
-<a class="float-wa" href="${esc(x.wa)}" aria-label="וואטסאפ">${WA_SVG}</a>
+<a class="float-wa" href="${esc(x.wa)}" aria-label="שליחת הודעת וואטסאפ לעסק" target="_blank" rel="noopener">${WA_SVG}</a>
+${a11yWidget()}
 </body>
 </html>
 `;
@@ -257,6 +268,10 @@ export function writeSite(site) {
   const dir = path.join(sitesDir(), site.slug);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'index.html'), renderSite(site));
+  // Legal pages required in Israel: accessibility statement, privacy policy, terms (with cancellations for stores).
+  fs.writeFileSync(path.join(dir, LEGAL_FILES.accessibility), accessibilityPage(site));
+  fs.writeFileSync(path.join(dir, LEGAL_FILES.privacy), privacyPage(site));
+  fs.writeFileSync(path.join(dir, LEGAL_FILES.terms), termsPage(site));
   // Previews of all designs, so the owner can compare and switch at any time.
   for (const d of designsFor(site)) fs.writeFileSync(path.join(dir, `design-${d.id}.html`), renderSite(site, { theme: d.id, preview: true }));
   return dir;

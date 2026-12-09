@@ -25,7 +25,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
   const pending = users.filter((u) => !u.approved);
   const approved = users.filter((u) => u.approved);
   const userRow = (u) => `<tr>
-    <td dir="ltr">+${esc(u.phone)}${u.delivery ? `<br><small dir="rtl" style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : ''}</td><td>${esc(u.name || '')}</td><td>${esc(u.note || '')}</td><td>${esc(u.updated_at)}</td>
+    <td dir="ltr">+${esc(u.phone)}${u.delivery ? `<br><small dir="rtl" style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : ''}</td><td>${esc(u.name || '')}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}</td><td>${esc(u.note || '')}</td><td>${esc(u.updated_at)}</td>
     <td><form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}">
       ${u.approved
         ? '<button class="red" name="action" value="block">חסום</button>'
@@ -34,7 +34,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
     ${u.approved ? `<form class="inline" method="post" action="/admin/users/reset"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" title="ההודעה הבאה שלו תתחיל מההתחלה">🔄 התחל מחדש</button></form>
     <details style="display:inline-block"><summary>✉️ שלח הודעה</summary>
       <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
-      <textarea name="text" rows="4" style="width:100%;min-width:260px" required></textarea><br><button class="green">שלח</button></form></details>` : ''}</td></tr>`;
+      <textarea name="text" rows="4" style="width:100%;min-width:260px" required></textarea><br><label style="font-size:12px"><input type="checkbox" name="service" value="1"> הודעת שירות (לא פרסומת)</label><br><small style="color:#666">פרסומת: רק למי שהסכים מראש, לכתוב בהתחלה "פרסומת" ובסוף "להסרה השב הסר".</small><br><button class="green">שלח</button></form></details>` : ''}</td></tr>`;
 
   return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול</title>${STYLE}</head>
 <body><div class="wrap">

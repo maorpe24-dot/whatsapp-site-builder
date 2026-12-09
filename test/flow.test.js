@@ -59,18 +59,23 @@ test('full flow after approval: details, photos, site built', async () => {
   await say(io, { buttonId: 'same_phone' });
   await say(io, { text: 'חיפה' });
   await say(io, { buttonId: 'skip' });
+  // sketches of the 3 showcase designs come before any photos
+  const sketches = io.sent.slice(-3);
+  assert.deepEqual(sketches.map((m) => m.buttons[0].id), ['sketch_1', 'sketch_2', 'sketch_3']);
+  assert.match(sketches[0].text, /מודרני/);
+  assert.match(sketches[2].text, /\/sketches\/showcase-3\.html/);
+  assert.match(io.sent.at(-4).text, /סקיצות/);
+  await say(io, { text: 'משהו' });
+  assert.match(last(io).text, /איזו סקיצה/);
+  await say(io, { buttonId: 'sketch_2' });
+  assert.match(last(io).text, /בחרת \*אלגנטי\*/);
   await handleIncoming({ from: PHONE, type: 'image', mediaId: 'm1' }, io, { ackDelayMs: 0 });
   await handleIncoming({ from: PHONE, type: 'image', mediaId: 'm2' }, io, { ackDelayMs: 0 });
   assert.match(last(io).text, /קיבלתי 2 תמונות/);
   await say(io, { buttonId: 'build' });
 
-  // 3 designs to choose from, each with a preview page
-  const designs = io.sent.at(-2).text;
-  assert.match(designs, /3 עיצובים/);
-  assert.match(designs, /https:\/\/pitza-msha\.example\.co\.il\/design-3\.html/);
-  assert.deepEqual(last(io).buttons.map((b) => b.id), ['design_1', 'design_2', 'design_3']);
+  // design was chosen up front: the site is built in that design, previews of the others still exist
   for (const n of [1, 2, 3]) assert.ok(fs.existsSync(path.join(tmp, 'sites', 'pitza-msha', `design-${n}.html`)));
-  await say(io, { buttonId: 'design_2' });
   assert.equal(db.getSiteBySlug('pitza-msha').content.theme, 2);
   assert.match(fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8'), /Frank Ruhl Libre/);
 
@@ -429,6 +434,8 @@ test('online store: products from WhatsApp (photo + caption), catalog with cart 
   await S({ buttonId: 'same_phone' });
   await S({ buttonId: 'skip' });
   await S({ buttonId: 'skip' });
+  assert.match(io.sent.at(-2).text, /תפריט/); // store sketches
+  await S({ buttonId: 'sketch_2' });
   await S({ type: 'image', image: true, mediaId: 'm1' });
   await S({ buttonId: 'build' });
   assert.match(last(io).text, /מוצרים/);
@@ -734,4 +741,70 @@ test('funnel: stage + stuck/active/done status per customer', async () => {
   assert.equal(f.reached.find((r) => r.state === 'site_ready').count, 1);
   const { funnelSection } = await import('../src/pages.js');
   assert.match(funnelSection([mk({ state: 'ask_photos', updated_at: '2026-12-01 10:00:00' })], now), /נתקע/);
+});
+
+test('legal: every site gets accessibility statement, privacy, terms; footer links; a11y menu; opt-out "הסר"', async () => {
+  const site = db.listSites()[0];
+  site.business = { ...site.business, siteType: 'store' };
+  writeSite(site);
+  const dir = path.join(tmp, 'sites', site.slug);
+  const index = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  for (const f of ['accessibility.html', 'privacy.html', 'terms.html']) {
+    assert.ok(fs.existsSync(path.join(dir, f)), f);
+    assert.match(index, new RegExp(`href="${f}"`));
+  }
+  assert.match(index, /class="skip" href="#main"/);
+  assert.match(index, /<main id="main"/);
+  assert.match(index, /id="a11yBtn"/);
+  assert.match(index, /for="cName"/);
+  assert.match(fs.readFileSync(path.join(dir, 'accessibility.html'), 'utf8'), /5568/);
+  const terms = fs.readFileSync(path.join(dir, 'terms.html'), 'utf8');
+  assert.match(terms, /14 יום/); assert.match(terms, /100 ₪/);
+  const { readableColor } = await import('../src/generator.js');
+  assert.notEqual(readableColor('#f5c542'), '#f5c542'); // too light for white text: darkened
+  assert.equal(readableColor('#1a1a1a'), '#1a1a1a');
+  const { missingLegal } = await import('../src/sitelegal.js');
+  assert.ok(missingLegal({ siteType: 'store' }).includes('מספר עוסק / ח.פ.'));
+
+  const io = fakeIO();
+  await handleIncoming({ from: '972500000777', type: 'text', text: 'הסר' }, io, { ackDelayMs: 0 });
+  assert.match(last(io).text, /הוסרת/);
+  assert.ok(db.getSetting('optout:972500000777'));
+});
+
+test('sketch flow: "choose for me" builds with stock photos and the picked design', async () => {
+  const { config: cfg } = await import('../src/config.js');
+  const prev = cfg.pixabay?.apiKey;
+  cfg.pixabay = { ...(cfg.pixabay || {}), apiKey: 'test' };
+  const realFetch = globalThis.fetch;
+  const { default: sharp } = await import('sharp');
+  const jpg = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#a87' } }).jpeg().toBuffer();
+  const TAGS = ['carpentry, wood', 'wood, workshop', 'furniture, table', 'saw, timber', 'cabinet, joinery', 'plank, chisel'];
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('pixabay.com/api')) return new Response(JSON.stringify({ hits: TAGS.map((tags, i) => ({ id: 100 + i, tags, user: `u${i}`, largeImageURL: `https://img/${i}.jpg` })) }));
+    return new Response(jpg, { headers: { 'content-type': 'image/jpeg' } });
+  };
+  try {
+    const io = fakeIO();
+    const p = '972507771111';
+    const S = (m) => handleIncoming({ from: p, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
+    db.setApproved(p, true);
+    await onApproved(p, io);
+    await S({ text: 'נגרות יוסי' });
+    await S({ buttonId: 'type_showcase' });
+    await S({ text: 'נגר' });
+    await S({ buttonId: 'same_phone' });
+    await S({ buttonId: 'skip' });
+    await S({ buttonId: 'skip' });
+    await S({ text: '3' });
+    assert.deepEqual(last(io).buttons.map((b) => b.id), ['photos_mine', 'photos_auto', 'restart']);
+    await S({ buttonId: 'photos_auto' });
+    const site = db.listSites().find((x) => x.owner_phone === p);
+    assert.equal(site.content.theme, 3);
+    assert.ok(site.photos.length >= 3, `stock photos: ${site.photos.length}`);
+    assert.ok(io.sent.some((m) => /האתר שלך מוכן/.test(m.text)));
+  } finally {
+    globalThis.fetch = realFetch;
+    cfg.pixabay = { ...(cfg.pixabay || {}), apiKey: prev };
+  }
 });

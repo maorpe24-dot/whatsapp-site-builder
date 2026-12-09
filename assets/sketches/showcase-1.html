@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>העסק שלך | משפט קצר שמסביר מה העסק נותן</title>
+<meta name="description" content="כאן יופיע טקסט על העסק שלך: מי אתם, כמה שנים אתם בתחום ולמה כדאי לבחור בכם. את הטקסט נכתוב בשבילך.">
+<meta property="og:title" content="העסק שלך">
+<meta property="og:description" content="משפט קצר שמסביר מה העסק נותן">
+<meta property="og:image" content="img/s1.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap">
+<style>
+  :root { --p: #1b60cc; --a: #f59e0b; --hero-bg: linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,.15) 40%, rgba(0,0,0,.78) 100%), url('img/s1.jpg') center/cover; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  img { max-width: 100%; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  .preview-bar { position: sticky; top: 0; z-index: 20; background: #111; color: #fff; text-align: center; padding: 8px; font: 600 .95rem system-ui, Arial, sans-serif; }
+  .sec-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 0 0 22px; }
+  .sec-photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; display: block; }
+  .float-wa { position: fixed; bottom: 18px; left: 18px; z-index: 8; width: 58px; height: 58px; border-radius: 50%; background: #25d366;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); transition: bottom .2s; }
+  .float-wa svg { width: 32px; height: 32px; fill: #fff; }
+  .social a { display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; color: var(--p); text-decoration: none; font-weight: 700; }
+  .social svg { width: 24px; height: 24px; fill: currentColor; }
+  .credit { margin-top: 6px; font-size: .8rem; opacity: .75; } .credit a { color: inherit; }
+  .cart-btn { position: fixed; bottom: 18px; right: 18px; z-index: 8; border: 0; border-radius: 999px; padding: 14px 20px; background: var(--p); color: #fff; font: inherit; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; display: none; }
+  body.cart-has .cart-btn { display: block; }
+  .cart { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.5); display: none; font-family: system-ui, Arial, sans-serif; }
+  .cart.open { display: block; }
+  .cart .panel { position: absolute; bottom: 0; right: 0; left: 0; max-height: 88vh; overflow: auto; background: #fff; color: #1c1c1c; border-radius: 18px 18px 0 0; padding: 18px; max-width: 560px; margin: 0 auto; }
+  .cart h2 { text-align: right; font-size: 1.4rem; } .cart h2::before, .cart h2::after { display: none; }
+  .cart .line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .cart .qty button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #ccc; background: #fff; font-size: 1rem; cursor: pointer; }
+  .cart input, .cart textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 10px; font: inherit; margin-top: 8px; }
+  .cart .send { width: 100%; margin-top: 12px; border: 0; border-radius: 999px; padding: 14px; background: #25d366; color: #fff; font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+  .cart .pay { display: block; text-align: center; margin-top: 10px; padding: 12px; border-radius: 999px; border: 2px solid var(--p); color: var(--p); font-weight: 700; text-decoration: none; }
+  .cart a { color: #333; }
+  .cart-note { font-size: .82rem; color: #555; margin: 8px 0 0; }
+  .credit { opacity: 1; }
+
+  .skip { position: absolute; right: 8px; top: -60px; z-index: 50; background: #111; color: #fff; padding: 10px 16px; border-radius: 8px; font: 700 1rem system-ui, Arial, sans-serif; }
+  .skip:focus { top: 8px; }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; box-shadow: 0 0 0 5px #fff; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .legal-links { margin-top: 8px; font-size: .85rem; } .legal-links a { color: inherit; }
+  .a11y-btn { position: fixed; top: 50%; left: 0; z-index: 40; width: 46px; height: 46px; border: 0; border-radius: 0 10px 10px 0; background: #1a5fd0; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  .a11y-btn svg { width: 28px; height: 28px; fill: #fff; }
+  .a11y-panel { position: fixed; top: 50%; left: 52px; transform: translateY(-50%); z-index: 41; width: 250px; background: #fff; color: #111; border: 2px solid #1a5fd0; border-radius: 12px; padding: 12px; font: 15px/1.4 system-ui, Arial, sans-serif; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+  .a11y-panel[hidden] { display: none; }
+  .a11y-panel h2 { font-size: 1.05rem; margin: 0 0 8px; text-align: right; } .a11y-panel h2::before, .a11y-panel h2::after { display: none; }
+  .a11y-panel button { display: block; width: 100%; margin: 4px 0; padding: 8px 10px; border: 1px solid #bbb; border-radius: 8px; background: #f6f6f6; color: #111; font: inherit; text-align: right; cursor: pointer; }
+  .a11y-panel button[aria-pressed="true"] { background: #1a5fd0; color: #fff; border-color: #1a5fd0; }
+  .a11y-panel a { color: #1a5fd0; display: block; margin-top: 8px; }
+  html.a11y-font-1 { font-size: 112.5%; } html.a11y-font-2 { font-size: 125%; } html.a11y-font-3 { font-size: 140%; }
+  html.a11y-contrast body, html.a11y-contrast body * { background-color: #000 !important; color: #fff !important; border-color: #fff !important; text-shadow: none !important; box-shadow: none !important; }
+  html.a11y-contrast a, html.a11y-contrast a * { color: #ff0 !important; }
+  html.a11y-contrast img { filter: none !important; }
+  html.a11y-gray { filter: grayscale(1); }
+  html.a11y-links a { text-decoration: underline !important; outline: 2px dashed currentColor; outline-offset: 2px; }
+  html.a11y-readable body, html.a11y-readable body * { font-family: Arial, Helvetica, sans-serif !important; letter-spacing: .02em; }
+  html.a11y-still *, html.a11y-still *::before, html.a11y-still *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+  body { font-family: "Heebo", system-ui, Arial, sans-serif; background: #f6f7f9; color: #15181d; }
+  .nav { position: absolute; top: 0; right: 0; left: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; color: #fff; }
+  .nav b { font-size: 1.15rem; font-weight: 800; }
+  .nav a { color: #fff; text-decoration: none; font-weight: 700; border: 1.5px solid rgba(255,255,255,.7); border-radius: 999px; padding: 6px 14px; font-size: .9rem; }
+  .hero { position: relative; min-height: 86vh; display: flex; align-items: flex-end; color: #fff; padding: 0 0 110px;
+    background: var(--hero-bg); }
+  .hero h1 { font-size: clamp(2.4rem, 8vw, 4.4rem); line-height: 1.05; font-weight: 900; margin: 0 0 .25em; letter-spacing: -.01em; max-width: 13em; }
+  .hero p { font-size: 1.2rem; margin: 0 0 1.4em; max-width: 32em; opacity: .95; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: .9em 1.6em; border-radius: 14px; font-weight: 800; text-decoration: none; margin: 0 0 .5em .5em; }
+  .btn-main { background: var(--p); color: #fff; }
+  .btn-ghost { background: rgba(255,255,255,.14); color: #fff; backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.35); }
+  .strip { position: relative; z-index: 2; margin-top: -70px; }
+  .strip .box { background: #fff; border-radius: 20px; box-shadow: 0 18px 40px rgba(16,24,40,.12); display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .strip .it { display: flex; gap: 12px; align-items: center; padding: 18px 20px; border-bottom: 1px solid #eef0f3; }
+  .strip .it:last-child { border-bottom: 0; }
+  @media (min-width: 700px) { .strip .it { border-bottom: 0; border-left: 1px solid #eef0f3; } .strip .it:last-child { border-left: 0; } }
+  .strip svg { width: 40px; height: 40px; padding: 9px; border-radius: 12px; background: color-mix(in srgb, var(--p) 12%, #fff); fill: var(--p); flex: none; }
+  .strip small { display: block; color: #6b7280; font-size: .8rem; } .strip a { color: inherit; text-decoration: none; } .strip b { font-weight: 700; }
+  section { padding: 64px 0; } section.alt { background: #fff; }
+  h2 { font-size: clamp(1.7rem, 4.5vw, 2.4rem); font-weight: 900; margin: 0 0 .7em; letter-spacing: -.01em; }
+  h2::before { content: ""; display: block; width: 36px; height: 5px; border-radius: 9px; background: var(--a); margin-bottom: 14px; }
+  .lead { font-size: 1.15rem; color: #374151; max-width: 46em; }
+  .svc { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; counter-reset: s; }
+  .svc .card { background: #fff; border-radius: 18px; padding: 24px; box-shadow: 0 1px 3px rgba(16,24,40,.08); border: 1px solid #eef0f3; }
+  section.alt .svc .card { background: #f6f7f9; box-shadow: none; }
+  .svc .card::before { counter-increment: s; content: "0" counter(s); display: block; font-weight: 900; font-size: 1.6rem; color: var(--p); margin-bottom: 6px; }
+  .svc h3 { margin: 0 0 .3em; font-size: 1.15rem; } .svc p { margin: 0; color: #4b5563; }
+  .gal { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 760px) { .gal { grid-template-columns: repeat(3, 1fr); } }
+  .gal img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; display: block; }
+  .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .info .card { background: #fff; border-radius: 18px; padding: 20px; border: 1px solid #eef0f3; }
+  .info h3 { margin: 0 0 .3em; font-size: 1rem; color: #6b7280; font-weight: 500; } .info p { margin: 0; font-weight: 700; font-size: 1.1rem; }
+  .info a { color: var(--p); }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
+  .product { background: #fff; border-radius: 18px; overflow: hidden; border: 1px solid #eef0f3; display: flex; flex-direction: column; }
+  .product img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+  .product .pb { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { margin: 0 0 4px; font-size: 1.02rem; } .product p { margin: 0 0 10px; color: #6b7280; font-size: .9rem; }
+  .product .row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .product .row b { color: var(--p); }
+  .product .add { border: 0; border-radius: 10px; padding: 8px 12px; background: var(--p); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  footer { background: #0f1115; color: #9ca3af; text-align: center; padding: 28px 0 96px; font-size: .9rem; }
+  .mbar { position: fixed; bottom: 0; right: 0; left: 0; z-index: 7; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.94); backdrop-filter: blur(10px); border-top: 1px solid #e5e7eb; }
+  .mbar a { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 12px; border-radius: 12px; font-weight: 800; text-decoration: none; }
+  .mbar .call { background: #111827; color: #fff; } .mbar .wa { background: #25d366; color: #fff; }
+  .mbar svg { width: 18px; height: 18px; fill: currentColor; }
+  .float-wa { display: none; }
+  .cart-btn { bottom: 82px; }
+  @media (min-width: 900px) { .mbar { display: none; } .float-wa { display: flex; } footer { padding-bottom: 28px; } .cart-btn { bottom: 18px; } }
+</style>
+</head>
+<body>
+
+<a class="skip" href="#main">דלג לתוכן</a>
+<nav class="nav"><b>העסק שלך</b><a href="tel:+972500000000">050-0000000</a></nav>
+<header class="hero"><div class="wrap">
+  <h1>כאן תופיע הכותרת שלך</h1>
+  <p>משפט קצר שמסביר מה העסק נותן</p>
+  <a class="btn btn-main" href="https://wa.me/972500000000?text=%D7%94%D7%99%D7%99%2C%20%D7%94%D7%92%D7%A2%D7%AA%D7%99%20%D7%9E%D7%94%D7%90%D7%AA%D7%A8%20%D7%A9%D7%9C%20%D7%94%D7%A2%D7%A1%D7%A7%20%D7%A9%D7%9C%D7%9A">דברו איתנו בוואטסאפ</a><a class="btn btn-ghost" href="#contact">איך מגיעים</a>
+</div></header>
+<div class="strip"><div class="wrap"><div class="box">
+  <div class="it"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg><div><small>חייגו עכשיו</small><b><a href="tel:+972500000000">050-0000000</a></b></div></div>
+  <div class="it"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><div><small>איפה אנחנו</small><b><a href="https://www.google.com/maps/search/?api=1&amp;query=%D7%94%D7%A2%D7%A1%D7%A7%20%D7%A9%D7%9C%D7%9A%20%D7%94%D7%A2%D7%99%D7%A8%20%D7%A9%D7%9C%D7%9A" target="_blank" rel="noopener">העיר שלך</a></b></div></div>
+  <div class="it"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm.5 5v5.3l4.5 2.7-.8 1.2-5.2-3.2V7h1.5z"/></svg><div><small>שעות פעילות</small><b>א-ה 9:00-18:00</b></div></div>
+</div></div></div>
+<main id="main" tabindex="-1">
+<section><div class="wrap">
+  <h2>מי אנחנו</h2>
+  <p class="lead">כאן יופיע טקסט על העסק שלך: מי אתם, כמה שנים אתם בתחום ולמה כדאי לבחור בכם. את הטקסט נכתוב בשבילך.</p>
+</div></section>
+
+<section class="alt"><div class="wrap">
+  <h2>מה אנחנו מציעים</h2>
+  <div class="svc"><div class="card"><h3>שירות ראשון</h3><p>תיאור קצר של השירות</p></div><div class="card"><h3>שירות שני</h3><p>תיאור קצר של השירות</p></div><div class="card"><h3>שירות שלישי</h3><p>תיאור קצר של השירות</p></div></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>גלריה</h2>
+  <div class="gal"><img src="img/s2.jpg" alt="העסק שלך" loading="lazy"><img src="img/s3.jpg" alt="העסק שלך" loading="lazy"><img src="img/s4.jpg" alt="העסק שלך" loading="lazy"><img src="img/s5.jpg" alt="העסק שלך" loading="lazy"></div>
+</div></section>
+
+<section id="contact" class="alt"><div class="wrap">
+  <h2>יצירת קשר</h2>
+  <div class="info">
+    <div class="card"><h3>טלפון</h3><p><a href="tel:+972500000000">050-0000000</a></p></div>
+    <div class="card"><h3>איפה אנחנו</h3><p><a href="https://www.google.com/maps/search/?api=1&amp;query=%D7%94%D7%A2%D7%A1%D7%A7%20%D7%A9%D7%9C%D7%9A%20%D7%94%D7%A2%D7%99%D7%A8%20%D7%A9%D7%9C%D7%9A" target="_blank" rel="noopener">העיר שלך</a></p></div>
+    <div class="card"><h3>שעות פעילות</h3><p>א-ה 9:00-18:00</p></div>
+    
+  </div>
+</div></section>
+</main>
+<footer>© 2026 העסק שלך<div class="legal-links"><a href="accessibility.html">הצהרת נגישות</a> · <a href="privacy.html">מדיניות פרטיות</a> · <a href="terms.html">תקנון</a></div><div class="credit">נבנה עם אתר בוואטסאפ</div></footer>
+<div class="mbar"><a class="call" href="tel:+972500000000"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>חיוג</a><a class="wa" href="https://wa.me/972500000000?text=%D7%94%D7%99%D7%99%2C%20%D7%94%D7%92%D7%A2%D7%AA%D7%99%20%D7%9E%D7%94%D7%90%D7%AA%D7%A8%20%D7%A9%D7%9C%20%D7%94%D7%A2%D7%A1%D7%A7%20%D7%A9%D7%9C%D7%9A">וואטסאפ</a></div>
+
+<a class="float-wa" href="https://wa.me/972500000000?text=%D7%94%D7%99%D7%99%2C%20%D7%94%D7%92%D7%A2%D7%AA%D7%99%20%D7%9E%D7%94%D7%90%D7%AA%D7%A8%20%D7%A9%D7%9C%20%D7%94%D7%A2%D7%A1%D7%A7%20%D7%A9%D7%9C%D7%9A" aria-label="שליחת הודעת וואטסאפ לעסק" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M16 3C9 3 3.3 8.6 3.3 15.6c0 2.2.6 4.4 1.7 6.3L3.2 29l7.3-1.9c1.8 1 3.9 1.5 5.9 1.5 7 0 12.7-5.7 12.7-12.6C29.1 8.6 23 3 16 3zm0 23.1c-1.9 0-3.7-.5-5.3-1.4l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1-1.6-1.5-3.5-1.5-5.4 0-5.8 4.8-10.5 10.6-10.5s10.6 4.7 10.6 10.5S21.8 26.1 16 26.1zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7.1c-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.6-1.8-1.7-2.1s0-.5.1-.6l.5-.6c.2-.2.2-.4.3-.6s0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.1-1.2 2.7 1.2 3.1 1.4 3.3 2.4 3.6 5.7 5c.8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5s.3-1.4.2-1.5c-.1-.2-.3-.3-.7-.4z"/></svg></a>
+<button class="a11y-btn" id="a11yBtn" aria-label="תפריט נגישות" aria-expanded="false" aria-controls="a11yPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm9 7h-6v13h-2v-6h-2v6H9V9H3V7h18v2z"/></svg></button>
+<div class="a11y-panel" id="a11yPanel" role="dialog" aria-label="הגדרות נגישות" hidden>
+  <h2>נגישות</h2>
+  <button data-a11y="font">הגדלת טקסט</button>
+  <button data-a11y="contrast" aria-pressed="false">ניגודיות גבוהה</button>
+  <button data-a11y="gray" aria-pressed="false">גווני אפור</button>
+  <button data-a11y="links" aria-pressed="false">הדגשת קישורים</button>
+  <button data-a11y="readable" aria-pressed="false">גופן קריא</button>
+  <button data-a11y="still" aria-pressed="false">עצירת אנימציות</button>
+  <button data-a11y="reset">איפוס הגדרות</button>
+  <a href="accessibility.html">הצהרת נגישות</a>
+</div>
+<script>
+(() => {
+  const KEY = 'a11y', root = document.documentElement, btn = document.getElementById('a11yBtn'), panel = document.getElementById('a11yPanel');
+  let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const apply = () => {
+    root.classList.remove('a11y-font-1', 'a11y-font-2', 'a11y-font-3');
+    if (s.font) root.classList.add('a11y-font-' + s.font);
+    for (const k of ['contrast', 'gray', 'links', 'readable', 'still']) {
+      root.classList.toggle('a11y-' + k, !!s[k]);
+      const b = panel.querySelector('[data-a11y="' + k + '"]'); if (b) b.setAttribute('aria-pressed', String(!!s[k]));
+    }
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
+  };
+  const toggle = (open) => { panel.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open) panel.querySelector('button').focus(); };
+  btn.onclick = () => toggle(panel.hidden);
+  panel.onclick = (e) => {
+    const k = e.target.dataset && e.target.dataset.a11y; if (!k) return;
+    if (k === 'font') s.font = ((s.font || 0) + 1) % 4;
+    else if (k === 'reset') s = {};
+    else s[k] = !s[k];
+    apply();
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { toggle(false); btn.focus(); } });
+  apply();
+})();
+</script>
+</body>
+</html>

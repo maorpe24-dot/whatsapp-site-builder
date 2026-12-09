@@ -13,9 +13,11 @@ import { applyEdit, EDIT_HELP } from './edit.js';
 import { editorUrl } from './editor.js';
 import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles } from './photoedit.js';
 import { socialUrl } from './generator.js';
+import { missingLegal } from './sitelegal.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
+const OPT_OUT = /^(הסר|הסרה|הסירו אותי|להסרה|stop|unsubscribe)[\s.!]*$/i;
 const DONE = /^(סיום|סיימתי|זהו|done|בנה|תבנה)/i;
 const GREETING = /^(היי|הי|שלום|הלו|אהלן|hi|hello|hey)[\s!.?]*$/i;
 const RESTART = /^(התחל מחדש|להתחיל מחדש|מההתחלה|התחלה|חזור להתחלה|חזרה להתחלה|אתר חדש|restart|start over)$/i;
@@ -39,9 +41,14 @@ const T = {
   gotPhotos: (n) => `${n === 1 ? 'קיבלתי תמונה אחת' : `קיבלתי ${n} תמונות`} ✅ אפשר לשלוח עוד, או לבנות את האתר עכשיו.`,
   building: '⏳ בונה לך את האתר... זה לוקח בערך דקה.',
   stockAdded: (n, own) => `📸 הוספתי לאתר ${n} תמונות מקצועיות שמתאימות לתחום שלך${own ? ', אחרי התמונות ששלחת' : ''}. רוצה עוד? כתוב *עוד תמונות*. תמונה שלא מתאימה אפשר למחוק בעורך או לכתוב *מחק תמונה 5*.`,
+  optedOut: '✅ הוסרת מרשימת הדיוור. לא נשלח לך יותר הודעות פרסומת. הודעות שירות על האתר שלך (אם יש לך) ימשיכו להגיע.',
   built: (url) => `🎉 האתר שלך מוכן!\n${url}\n\nרוצה כתובת משלך, כמו www.העסק-שלך.com? לחץ על "דומיין משלי".\nשליחת תמונות נוספות תעדכן את האתר אוטומטית.`,
   chooseDesign: (links) => `✨ הכנתי לך 3 עיצובים. כנס לכל קישור ותבחר את מה שהכי מתאים לך:\n\n${links}\n\nכל עיצוב בנוי אחרת. את הצבעים אפשר לשנות אחר כך בעורך. התמונות שלך שופרו אוטומטית (תאורה, צבעים וחדות).`,
   pickDesign: 'איזה עיצוב לבחור?',
+  sketchIntro: (type) => `🎨 לפני שנבנה, בחר איך האתר ${type === 'store' ? 'של החנות ' : ''}שלך ייראה. הנה ${designsFor(type).length} סקיצות (התמונות והטקסטים שלך יחליפו את הדוגמה):`,
+  sketchCaption: (d, url) => `*${d.id}. ${d.name}*\n${d.desc}\nלצפייה מלאה: ${url}`,
+  pickSketch: 'איזו סקיצה בחרת? לחץ על הכפתור שמתחת לסקיצה, או כתוב את המספר.',
+  askPhotoSource: (name) => `מעולה, בחרת *${name}* 👌\n\nועכשיו התמונות. מה מתאים לך?\n📸 *אשלח תמונות*: תמונות שלך מהעסק (הכי מומלץ, אמיתי ואישי)\n✨ *תבחרו בשבילי*: אבחר תמונות מקצועיות שמתאימות לתחום שלך`,
   askSocial: '📣 יש לעסק דף *פייסבוק* או *אינסטגרם*? אחבר אותם לאתר עם כפתורים, כדי שלקוחות יוכלו לעקוב אחריך.',
   sendSocial: 'שלח לי את הקישורים (אחד או שניים), למשל:\nfacebook.com/pizzamoshe\n@pizzamoshe',
   guideWhich: 'בשמחה! 🙌 אני אלווה אותך צעד אחרי צעד, הודעה אחת בכל פעם. זה לוקח בערך 5 דקות לכל דף, ואני מכין לך מראש את התמונות והטקסטים.\n\nאיזה דף לפתוח?',
@@ -105,6 +112,12 @@ async function readPhoto(msg, io) {
 async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   const user = db.getUser(msg.from);
   db.setUserName(msg.from, msg.name);
+
+  // ----- spam law (חוק התקשורת, סעיף 30א): "הסר" stops marketing messages, for anyone -----
+  if (OPT_OUT.test((msg.text || '').trim())) {
+    db.setSetting(`optout:${msg.from}`, new Date().toISOString());
+    return io.sendText(msg.from, T.optedOut);
+  }
 
   // ----- only approved (paying) customers can use the bot -----
   if (config.requireApproval && !user.approved && msg.from !== config.admin.whatsapp) {
@@ -251,8 +264,33 @@ ${site.business.name}
       return ask(T.askHours, [{ id: 'skip', title: 'דלג' }, RESTART_BTN]);
 
     case 'ask_hours':
-      go('ask_photos', { ...user.draft, hours: btn === 'skip' || SKIP.test(text) ? '' : text.slice(0, 200), photos: [] });
-      return ask(T.askPhotos, [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN]);
+      go('choose_sketch', { ...user.draft, hours: btn === 'skip' || SKIP.test(text) ? '' : text.slice(0, 200), photos: [] });
+      return sendSketches(user, io);
+
+    // The customer picks a design from sketches before we build anything.
+    case 'choose_sketch': {
+      const designs = designsFor(user.draft.siteType || 'showcase');
+      const m = /^sketch_(\d)$/.exec(btn || '') || /^\s*(\d)\s*$/.exec(text);
+      const d = m && designs.find((x) => x.id === Number(m[1]));
+      if (!d) return sendSketches(user, io, true);
+      if (!stockOn()) { go('ask_photos', { ...user.draft, theme: d.id }); return ask(`בחרת *${d.name}* 👌\n\n${T.askPhotos}`, [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN]); }
+      go('ask_photo_source', { ...user.draft, theme: d.id });
+      return ask(T.askPhotoSource(d.name), PHOTO_SOURCE_BTNS);
+    }
+
+    case 'ask_photo_source': {
+      if (btn === 'photos_auto' || /תבחר|בשבילי|אוטומטי/.test(text)) {
+        go('ask_photos', { ...user.draft, photos: [], autoPhotos: true });
+        if (user.draft.siteType === 'store') { go('ask_products', { ...user.draft, products: [], pending: [] }); return ask(T.askProducts, STORE_BTNS); }
+        return buildSite(user, io);
+      }
+      if (btn === 'photos_mine' || msg.type === 'image' || /אשלח|שלי/.test(text)) {
+        go('ask_photos', { ...user.draft, photos: [] });
+        if (msg.type !== 'image') return ask(T.askPhotos, [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN]);
+        return step(msg, io, { ackDelayMs }); // the photo they just sent counts
+      }
+      return ask(T.askPhotoSource(designsFor(user.draft.siteType || 'showcase').find((x) => x.id === user.draft.theme)?.name || ''), PHOTO_SOURCE_BTNS);
+    }
 
     case 'ask_photos': {
       if (msg.type === 'image') {
@@ -373,6 +411,7 @@ async function buildSite(user, io) {
   const business = { name: user.draft.name, category: user.draft.category, phone: user.draft.phone, area: user.draft.area, hours: user.draft.hours, siteType: user.draft.siteType || 'showcase' };
   const photos = (user.draft.photos || []).filter((p) => fs.existsSync(p.file)).map((p) => ({ buffer: fs.readFileSync(p.file), mime: p.mime }));
   const content = await generateContent(business, photos);
+  if (user.draft.theme) content.theme = user.draft.theme;
   const slug = uniqueSlug(business.name, db.slugTaken);
   const photoNames = await savePhotos(slug, photos);
   const products = [];
@@ -394,13 +433,33 @@ async function buildSite(user, io) {
   let site = db.createSite({ owner_phone: user.phone, slug, business, content, photos: [...photoNames, ...stock.map((x) => x.file)] });
   writeSite(site);
   fs.rmSync(uploadsDir(user.phone), { recursive: true, force: true });
+  const theme = user.draft.theme;
   user.state = 'choose_design';
   user.draft = {};
   user.site_id = site.id;
   db.saveUser(user);
   if (stock.length) await io.sendText(user.phone, T.stockAdded(stock.length, photoNames.length));
+  // Design already picked from the sketches: go straight to the finished site.
+  if (theme) return applyDesign(user, site, theme, io);
   return sendDesigns(site, io);
 }
+
+const PHOTO_SOURCE_BTNS = [{ id: 'photos_mine', title: '📸 אשלח תמונות' }, { id: 'photos_auto', title: '✨ תבחרו בשבילי' }, RESTART_BTN];
+const sketchUrl = (type, id, ext) => `${config.publicUrl}/sketches/${type}-${id}.${ext}`;
+
+async function sendSketches(user, io, again = false) {
+  const type = user.draft.siteType === 'store' ? 'store' : 'showcase';
+  const designs = designsFor(type);
+  if (again) return ask3(io, user.phone, T.pickSketch, designs.map((d) => ({ id: `sketch_${d.id}`, title: `${d.id}. ${d.name}` })));
+  await io.sendText(user.phone, T.sketchIntro(type));
+  for (const d of designs) {
+    const caption = T.sketchCaption(d, sketchUrl(type, d.id, 'html'));
+    const btns = [{ id: `sketch_${d.id}`, title: `✅ בחר ${d.name}` }];
+    if (io.sendImageButtons) await io.sendImageButtons(user.phone, sketchUrl(type, d.id, 'jpg'), caption, btns);
+    else await io.sendButtons(user.phone, caption, btns);
+  }
+}
+const ask3 = (io, to, text, buttons) => io.sendButtons(to, text, buttons.slice(0, 3));
 
 const designUrl = (site, id) => `${siteUrl(site).replace(/\/?$/, '/')}design-${id}.html`;
 
@@ -418,6 +477,10 @@ async function applyDesign(user, site, id, io) {
   user.draft = { ...user.draft, socialAsked: true };
   db.saveUser(user);
   await io.sendButtons(user.phone, T.built(siteUrl(updated)), menuButtons(true));
+  const miss = missingLegal(updated.business);
+  if (firstTime && updated.business.siteType === 'store' && miss.length) {
+    await io.sendText(user.phone, `⚖️ לפי החוק, בחנות אונליין חייבים להציג בתקנון פרטים על העסק. הוספתי לאתר תקנון, מדיניות פרטיות והצהרת נגישות, ורק חסרים: ${miss.join(', ')}.\nאפשר להשלים כאן, בחלק "פרטים משפטיים":\n${editorUrl(updated)}`);
+  }
   if (firstTime) {
     user.state = 'ask_social';
     db.saveUser(user);

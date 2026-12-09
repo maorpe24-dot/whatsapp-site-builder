@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>החנות שלך | משפט קצר על החנות</title>
+<meta name="description" content="כאן יופיע טקסט על החנות שלך. את הטקסט נכתוב בשבילך.">
+<meta property="og:title" content="החנות שלך">
+<meta property="og:description" content="משפט קצר על החנות">
+<meta property="og:image" content="img/s1.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bellefair&family=Assistant:wght@300;400;600&display=swap">
+<style>
+  :root { --p: #1b60cc; --a: #f59e0b; --hero-bg: linear-gradient(rgba(10,9,7,.55), rgba(10,9,7,.75)), url('img/s1.jpg') center/cover; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  img { max-width: 100%; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  .preview-bar { position: sticky; top: 0; z-index: 20; background: #111; color: #fff; text-align: center; padding: 8px; font: 600 .95rem system-ui, Arial, sans-serif; }
+  .sec-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 0 0 22px; }
+  .sec-photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; display: block; }
+  .float-wa { position: fixed; bottom: 18px; left: 18px; z-index: 8; width: 58px; height: 58px; border-radius: 50%; background: #25d366;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); transition: bottom .2s; }
+  .float-wa svg { width: 32px; height: 32px; fill: #fff; }
+  .social a { display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; color: var(--p); text-decoration: none; font-weight: 700; }
+  .social svg { width: 24px; height: 24px; fill: currentColor; }
+  .credit { margin-top: 6px; font-size: .8rem; opacity: .75; } .credit a { color: inherit; }
+  .cart-btn { position: fixed; bottom: 18px; right: 18px; z-index: 8; border: 0; border-radius: 999px; padding: 14px 20px; background: var(--p); color: #fff; font: inherit; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; display: none; }
+  body.cart-has .cart-btn { display: block; }
+  .cart { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.5); display: none; font-family: system-ui, Arial, sans-serif; }
+  .cart.open { display: block; }
+  .cart .panel { position: absolute; bottom: 0; right: 0; left: 0; max-height: 88vh; overflow: auto; background: #fff; color: #1c1c1c; border-radius: 18px 18px 0 0; padding: 18px; max-width: 560px; margin: 0 auto; }
+  .cart h2 { text-align: right; font-size: 1.4rem; } .cart h2::before, .cart h2::after { display: none; }
+  .cart .line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .cart .qty button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #ccc; background: #fff; font-size: 1rem; cursor: pointer; }
+  .cart input, .cart textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 10px; font: inherit; margin-top: 8px; }
+  .cart .send { width: 100%; margin-top: 12px; border: 0; border-radius: 999px; padding: 14px; background: #25d366; color: #fff; font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+  .cart .pay { display: block; text-align: center; margin-top: 10px; padding: 12px; border-radius: 999px; border: 2px solid var(--p); color: var(--p); font-weight: 700; text-decoration: none; }
+  .cart a { color: #333; }
+  .cart-note { font-size: .82rem; color: #555; margin: 8px 0 0; }
+  .credit { opacity: 1; }
+
+  .skip { position: absolute; right: 8px; top: -60px; z-index: 50; background: #111; color: #fff; padding: 10px 16px; border-radius: 8px; font: 700 1rem system-ui, Arial, sans-serif; }
+  .skip:focus { top: 8px; }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #1a5fd0; outline-offset: 2px; box-shadow: 0 0 0 5px #fff; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .legal-links { margin-top: 8px; font-size: .85rem; } .legal-links a { color: inherit; }
+  .a11y-btn { position: fixed; top: 50%; left: 0; z-index: 40; width: 46px; height: 46px; border: 0; border-radius: 0 10px 10px 0; background: #1a5fd0; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  .a11y-btn svg { width: 28px; height: 28px; fill: #fff; }
+  .a11y-panel { position: fixed; top: 50%; left: 52px; transform: translateY(-50%); z-index: 41; width: 250px; background: #fff; color: #111; border: 2px solid #1a5fd0; border-radius: 12px; padding: 12px; font: 15px/1.4 system-ui, Arial, sans-serif; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+  .a11y-panel[hidden] { display: none; }
+  .a11y-panel h2 { font-size: 1.05rem; margin: 0 0 8px; text-align: right; } .a11y-panel h2::before, .a11y-panel h2::after { display: none; }
+  .a11y-panel button { display: block; width: 100%; margin: 4px 0; padding: 8px 10px; border: 1px solid #bbb; border-radius: 8px; background: #f6f6f6; color: #111; font: inherit; text-align: right; cursor: pointer; }
+  .a11y-panel button[aria-pressed="true"] { background: #1a5fd0; color: #fff; border-color: #1a5fd0; }
+  .a11y-panel a { color: #1a5fd0; display: block; margin-top: 8px; }
+  html.a11y-font-1 { font-size: 112.5%; } html.a11y-font-2 { font-size: 125%; } html.a11y-font-3 { font-size: 140%; }
+  html.a11y-contrast body, html.a11y-contrast body * { background-color: #000 !important; color: #fff !important; border-color: #fff !important; text-shadow: none !important; box-shadow: none !important; }
+  html.a11y-contrast a, html.a11y-contrast a * { color: #ff0 !important; }
+  html.a11y-contrast img { filter: none !important; }
+  html.a11y-gray { filter: grayscale(1); }
+  html.a11y-links a { text-decoration: underline !important; outline: 2px dashed currentColor; outline-offset: 2px; }
+  html.a11y-readable body, html.a11y-readable body * { font-family: Arial, Helvetica, sans-serif !important; letter-spacing: .02em; }
+  html.a11y-still *, html.a11y-still *::before, html.a11y-still *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+  body { font-family: "Assistant", system-ui, Arial, sans-serif; font-weight: 300; background: #0f0e0c; color: #eee8de; }
+  h1, h2, h3, .serif { font-family: "Bellefair", "Frank Ruhl Libre", Georgia, serif; font-weight: 400; }
+  .head { position: absolute; top: 0; right: 0; left: 0; z-index: 3; }
+  .head .wrap { display: flex; justify-content: space-between; align-items: center; height: 70px; }
+  .head b { font-family: "Bellefair", Georgia, serif; font-weight: 400; font-size: 1.6rem; letter-spacing: .03em; }
+  .head button, .head a { background: none; border: 0; color: #eee8de; font: inherit; font-size: .95rem; cursor: pointer; text-decoration: none; }
+  .hero { min-height: 92vh; display: flex; align-items: center; justify-content: center; text-align: center; background: var(--hero-bg); padding: 90px 0 60px; }
+  .hero .k { letter-spacing: .05em; font-size: .9rem; color: var(--a); margin: 0 0 18px; }
+  .hero h1 { font-size: clamp(2.8rem, 10vw, 5.4rem); line-height: 1.02; margin: 0 0 .3em; }
+  .hero p { font-size: 1.15rem; color: #cfc6b8; margin: 0 auto 2em; max-width: 28em; }
+  .ul { display: inline-block; color: #eee8de; text-decoration: none; letter-spacing: .04em; font-size: 1rem; padding-bottom: 6px; border-bottom: 1px solid var(--a); }
+  section { padding: 80px 0; } section.alt { background: #15130f; }
+  h2 { font-size: clamp(2rem, 6vw, 3rem); text-align: center; margin: 0 0 1em; letter-spacing: .03em; }
+  h2::after { content: ""; display: block; width: 1px; height: 34px; background: var(--a); margin: 14px auto 0; }
+  .feat { display: grid; gap: 28px; align-items: center; margin-bottom: 56px; }
+  @media (min-width: 800px) { .feat { grid-template-columns: 1.2fr 1fr; gap: 50px; } }
+  .feat img { width: 100%; aspect-ratio: 4/5; object-fit: cover; display: block; }
+  .feat .k { letter-spacing: .04em; font-size: .9rem; color: var(--a); }
+  .feat h3 { font-size: clamp(2rem, 6vw, 2.8rem); margin: 8px 0 10px; } .feat p { color: #bdb4a6; margin: 0 0 14px; font-size: 1.05rem; }
+  .feat b { display: block; font-weight: 400; font-size: 1.4rem; color: var(--a); margin-bottom: 22px; }
+  .tall { display: grid; grid-template-columns: repeat(2, 1fr); gap: 26px 14px; }
+  @media (min-width: 900px) { .tall { grid-template-columns: repeat(3, 1fr); gap: 40px 24px; } }
+  .tall .product .ph { position: relative; aspect-ratio: 4/5; overflow: hidden; background: #1c1a16; }
+  .tall .product img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .8s; }
+  .tall .product:hover img { transform: scale(1.06); }
+  .tall .product .ov { position: absolute; inset: auto 0 0 0; padding: 40px 14px 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+  .tall .product h3 { margin: 0; font-size: 1.35rem; } .tall .product .ov b { font-weight: 400; color: var(--a); }
+  .tall .product p { color: #a79e90; font-size: .88rem; margin: 10px 0 4px; }
+  .add { background: none; border: 0; border-bottom: 1px solid var(--a); color: #eee8de; font: inherit; font-size: .92rem; padding: 6px 0; margin-top: 8px; cursor: pointer; }
+  .quote { max-width: 760px; margin: 0 auto; text-align: center; font-family: "Bellefair", Georgia, serif; font-size: clamp(1.4rem, 4vw, 2rem); line-height: 1.6; color: #e2dacd; }
+  .svc { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); border-top: 1px solid #3a352d; }
+  .svc .card { padding: 26px 20px; border-bottom: 1px solid #3a352d; text-align: center; }
+  .svc h3 { margin: 0 0 6px; font-size: 1.4rem; color: var(--a); } .svc p { margin: 0; color: #bdb4a6; }
+  .gal { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; } @media (min-width: 800px) { .gal { grid-template-columns: repeat(4, 1fr); } }
+  .gal img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; filter: saturate(.9); }
+  .ct { text-align: center; } .ct .big { font-family: "Bellefair", Georgia, serif; font-size: clamp(2rem, 7vw, 3rem); color: #eee8de; text-decoration: none; direction: ltr; display: inline-block; }
+  .ct p { color: #bdb4a6; margin: 8px 0; } .ct a { color: #eee8de; } .ct .social a { color: var(--a); }
+  footer { border-top: 1px solid #2a2620; color: #8a8275; text-align: center; padding: 28px 0; font-size: .85rem; letter-spacing: .05em; }
+  .cart-btn { background: var(--a); color: #0f0e0c; border-radius: 0; }
+</style>
+</head>
+<body>
+
+<a class="skip" href="#main">דלג לתוכן</a>
+<div class="head"><div class="wrap"><b>החנות שלך</b><button data-open-cart>סל (<span data-cart-count>0</span>)</button></div></div>
+<header class="hero"><div class="wrap">
+  <p class="k">העיר שלך</p>
+  <h1>כאן תופיע הכותרת שלך</h1>
+  <p>משפט קצר על החנות</p>
+  <a class="ul" href="#shop">לקולקציה</a>
+</div></header>
+<main id="main" tabindex="-1">
+<section id="shop"><div class="wrap">
+  <h2>החנות שלנו</h2>
+  <div class="feat product"><img src="img/s6.jpg" alt="מוצר ראשון" loading="lazy"><div><span class="k">המומלץ שלנו</span><h3>מוצר ראשון</h3><p>תיאור קצר</p><b>89 ₪</b><button class="add" data-add="0" data-label="הוספה לסל" aria-label="הוסף לסל">הוספה לסל</button></div></div>
+  <div class="tall"><div class="product"><div class="ph"><img src="img/s7.jpg" alt="מוצר שני" loading="lazy"><div class="ov"><h3>מוצר שני</h3><b>129 ₪</b></div></div><p>תיאור קצר</p><button class="add" data-add="1" data-label="הוספה לסל" aria-label="הוסף לסל">הוספה לסל</button></div>
+  <div class="product"><div class="ph"><img src="img/s8.jpg" alt="מוצר שלישי" loading="lazy"><div class="ov"><h3>מוצר שלישי</h3><b>59 ₪</b></div></div><p>תיאור קצר</p><button class="add" data-add="2" data-label="הוספה לסל" aria-label="הוסף לסל">הוספה לסל</button></div>
+  <div class="product"><div class="ph"><img src="img/s2.jpg" alt="מוצר רביעי" loading="lazy"><div class="ov"><h3>מוצר רביעי</h3><b>199 ₪</b></div></div><p>תיאור קצר</p><button class="add" data-add="3" data-label="הוספה לסל" aria-label="הוסף לסל">הוספה לסל</button></div></div>
+</div></section>
+
+<section id="about" class="alt"><div class="wrap">
+  <h2>מי אנחנו</h2>
+  <p class="quote">כאן יופיע טקסט על החנות שלך. את הטקסט נכתוב בשבילך.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>גלריה</h2>
+  <div class="gal"><img src="img/s3.jpg" alt="החנות שלך" loading="lazy"><img src="img/s4.jpg" alt="החנות שלך" loading="lazy"></div>
+</div></section>
+
+<section id="contact" class="ct alt"><div class="wrap">
+  <h2>יצירת קשר</h2>
+  <a class="big" href="tel:+972500000000">050-0000000</a>
+  <p><a href="https://www.google.com/maps/search/?api=1&amp;query=%D7%94%D7%97%D7%A0%D7%95%D7%AA%20%D7%A9%D7%9C%D7%9A%20%D7%94%D7%A2%D7%99%D7%A8%20%D7%A9%D7%9C%D7%9A" target="_blank" rel="noopener">העיר שלך</a></p><p>א-ה 9:00-18:00</p>
+  
+  <p style="margin-top:22px"><a class="ul" href="https://wa.me/972500000000?text=%D7%94%D7%99%D7%99%2C%20%D7%94%D7%92%D7%A2%D7%AA%D7%99%20%D7%9E%D7%94%D7%90%D7%AA%D7%A8%20%D7%A9%D7%9C%20%D7%94%D7%97%D7%A0%D7%95%D7%AA%20%D7%A9%D7%9C%D7%9A">לשיחה בוואטסאפ</a></p>
+</div></section>
+</main>
+<footer>© 2026 החנות שלך<div class="legal-links"><a href="accessibility.html">הצהרת נגישות</a> · <a href="privacy.html">מדיניות פרטיות</a> · <a href="terms.html">תקנון</a></div><div class="credit">נבנה עם אתר בוואטסאפ</div></footer>
+<button class="cart-btn" id="cartBtn" data-open-cart>🛒 הסל שלי (<span data-cart-count>0</span>)</button>
+<div class="cart" id="cart"><div class="panel" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
+  <h2 style="margin-top:0" id="cartTitle" tabindex="-1">הסל שלי</h2>
+  <div id="cartLines" aria-live="polite"></div>
+  <p style="font-weight:700;font-size:1.1rem">סה"כ: <span id="cartTotal"></span></p>
+  <label for="cName" class="sr-only">שם מלא</label><input id="cName" placeholder="שם מלא" autocomplete="name">
+  <label for="cNote" class="sr-only">כתובת למשלוח והערות להזמנה</label><textarea id="cNote" rows="2" placeholder="כתובת למשלוח / הערות להזמנה"></textarea>
+  <p class="cart-note">הפרטים לא נשמרים באתר: הם מצורפים להודעת הוואטסאפ שתשלחו לעסק. <a href="privacy.html">מדיניות פרטיות</a> · <a href="terms.html">תקנון וביטולים</a></p>
+  <button class="send" id="cartSend">שליחת ההזמנה בוואטסאפ</button>
+  
+  <p style="text-align:center"><a href="#" id="cartClose" role="button">המשך קנייה</a></p>
+</div></div>
+<script>
+(() => {
+  const P = [{"name":"מוצר ראשון","price":89},{"name":"מוצר שני","price":129},{"name":"מוצר שלישי","price":59},{"name":"מוצר רביעי","price":199}], KEY = 'cart:' + location.pathname, $ = (id) => document.getElementById(id);
+  let cart = {}; try { cart = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const fmt = (n) => n.toLocaleString('he-IL', { maximumFractionDigits: 2 }) + ' ₪';
+  const save = () => { localStorage.setItem(KEY, JSON.stringify(cart)); draw(); };
+  function draw() {
+    const items = Object.entries(cart).filter(([i, q]) => P[i] && q > 0);
+    const count = items.reduce((s, [, q]) => s + q, 0);
+    document.querySelectorAll('[data-cart-count]').forEach((e) => { e.textContent = count; });
+    document.body.classList.toggle('cart-has', count > 0);
+    $('cartLines').innerHTML = items.map(([i, q]) => '<div class="line"><span>' + P[i].name.replace(/</g, '&lt;') + (P[i].price != null ? ' · ' + fmt(P[i].price) : '') + '</span><span class="qty"><button data-d="-1" data-i="' + i + '" aria-label="הפחת אחד">−</button> <span aria-label="כמות">' + q + '</span> <button data-d="1" data-i="' + i + '" aria-label="הוסף אחד">+</button></span></div>').join('');
+    const total = items.reduce((s, [i, q]) => s + (P[i].price || 0) * q, 0);
+    $('cartTotal').textContent = fmt(total) + (items.some(([i]) => P[i].price == null) ? ' + פריטים במחיר לפי בירור' : '');
+    document.querySelectorAll('[data-cart-sum]').forEach((e) => { e.textContent = fmt(total); });
+  }
+  document.querySelectorAll('[data-add]').forEach((b) => b.onclick = () => { const i = b.dataset.add; cart[i] = (cart[i] || 0) + 1; save(); b.textContent = '✓'; setTimeout(() => { b.textContent = b.dataset.label; }, 1100); });
+  $('cartLines').onclick = (e) => { const i = e.target.dataset.i; if (i == null) return; cart[i] = Math.max(0, (cart[i] || 0) + Number(e.target.dataset.d)); save(); };
+  let opener = null;
+  const close = () => { $('cart').classList.remove('open'); if (opener) opener.focus(); };
+  document.querySelectorAll('[data-open-cart]').forEach((b) => b.onclick = () => { opener = b; $('cart').classList.add('open'); $('cartTitle').focus(); });
+  $('cartClose').onclick = (e) => { e.preventDefault(); close(); };
+  $('cart').onclick = (e) => { if (e.target.id === 'cart') close(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('cart').classList.contains('open')) close(); });
+  $('cartSend').onclick = () => {
+    const items = Object.entries(cart).filter(([i, q]) => P[i] && q > 0);
+    if (!items.length) return;
+    const lines = items.map(([i, q]) => q + ' × ' + P[i].name + (P[i].price != null ? ' (' + fmt(P[i].price * q) + ')' : ''));
+    const text = 'היי, אני רוצה להזמין מהאתר:\n' + lines.join('\n') + '\nסה"כ: ' + $('cartTotal').textContent
+      + ($('cName').value ? '\nשם: ' + $('cName').value : '') + ($('cNote').value ? '\nהערות: ' + $('cNote').value : '');
+    window.open('https://wa.me/972500000000?text=' + encodeURIComponent(text), '_blank');
+    cart = {}; save(); $('cart').classList.remove('open');
+  };
+  draw();
+})();
+</script>
+<a class="float-wa" href="https://wa.me/972500000000?text=%D7%94%D7%99%D7%99%2C%20%D7%94%D7%92%D7%A2%D7%AA%D7%99%20%D7%9E%D7%94%D7%90%D7%AA%D7%A8%20%D7%A9%D7%9C%20%D7%94%D7%97%D7%A0%D7%95%D7%AA%20%D7%A9%D7%9C%D7%9A" aria-label="שליחת הודעת וואטסאפ לעסק" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M16 3C9 3 3.3 8.6 3.3 15.6c0 2.2.6 4.4 1.7 6.3L3.2 29l7.3-1.9c1.8 1 3.9 1.5 5.9 1.5 7 0 12.7-5.7 12.7-12.6C29.1 8.6 23 3 16 3zm0 23.1c-1.9 0-3.7-.5-5.3-1.4l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1-1.6-1.5-3.5-1.5-5.4 0-5.8 4.8-10.5 10.6-10.5s10.6 4.7 10.6 10.5S21.8 26.1 16 26.1zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7.1c-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.6-1.8-1.7-2.1s0-.5.1-.6l.5-.6c.2-.2.2-.4.3-.6s0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.1-1.2 2.7 1.2 3.1 1.4 3.3 2.4 3.6 5.7 5c.8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5s.3-1.4.2-1.5c-.1-.2-.3-.3-.7-.4z"/></svg></a>
+<button class="a11y-btn" id="a11yBtn" aria-label="תפריט נגישות" aria-expanded="false" aria-controls="a11yPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm9 7h-6v13h-2v-6h-2v6H9V9H3V7h18v2z"/></svg></button>
+<div class="a11y-panel" id="a11yPanel" role="dialog" aria-label="הגדרות נגישות" hidden>
+  <h2>נגישות</h2>
+  <button data-a11y="font">הגדלת טקסט</button>
+  <button data-a11y="contrast" aria-pressed="false">ניגודיות גבוהה</button>
+  <button data-a11y="gray" aria-pressed="false">גווני אפור</button>
+  <button data-a11y="links" aria-pressed="false">הדגשת קישורים</button>
+  <button data-a11y="readable" aria-pressed="false">גופן קריא</button>
+  <button data-a11y="still" aria-pressed="false">עצירת אנימציות</button>
+  <button data-a11y="reset">איפוס הגדרות</button>
+  <a href="accessibility.html">הצהרת נגישות</a>
+</div>
+<script>
+(() => {
+  const KEY = 'a11y', root = document.documentElement, btn = document.getElementById('a11yBtn'), panel = document.getElementById('a11yPanel');
+  let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const apply = () => {
+    root.classList.remove('a11y-font-1', 'a11y-font-2', 'a11y-font-3');
+    if (s.font) root.classList.add('a11y-font-' + s.font);
+    for (const k of ['contrast', 'gray', 'links', 'readable', 'still']) {
+      root.classList.toggle('a11y-' + k, !!s[k]);
+      const b = panel.querySelector('[data-a11y="' + k + '"]'); if (b) b.setAttribute('aria-pressed', String(!!s[k]));
+    }
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
+  };
+  const toggle = (open) => { panel.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open) panel.querySelector('button').focus(); };
+  btn.onclick = () => toggle(panel.hidden);
+  panel.onclick = (e) => {
+    const k = e.target.dataset && e.target.dataset.a11y; if (!k) return;
+    if (k === 'font') s.font = ((s.font || 0) + 1) % 4;
+    else if (k === 'reset') s = {};
+    else s[k] = !s[k];
+    apply();
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { toggle(false); btn.focus(); } });
+  apply();
+})();
+</script>
+</body>
+</html>
