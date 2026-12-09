@@ -158,6 +158,7 @@ export function createApp({ io = whatsappIO } = {}) {
   app.get('/admin/settings', adminAuth, (req, res) => res.send(settingsPage({
     fields: EDITABLE.map((f) => ({ ...f, value: getConfigValue(f.key) })),
     msg: req.query.msg, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken,
+    users: db.listUsers(),
   })));
   app.get('/admin/settings/check', adminAuth, async (req, res) => {
     const { lines } = await checkWhatsApp();

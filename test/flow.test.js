@@ -719,3 +719,19 @@ test('stock relevance: carpentry keeps wood/work shots, drops unrelated, pushes 
   config.pixabay.apiKey = old;
   assert.deepEqual(got.map((g) => g.id), [3, 4, 2]);
 });
+
+test('funnel: stage + stuck/active/done status per customer', async () => {
+  const { customerStatus, funnelSummary } = await import('../src/funnel.js');
+  const now = Date.parse('2026-12-09T12:00:00Z');
+  const mk = (o) => ({ phone: '9725', approved: 1, site_id: null, draft: '{}', updated_at: '2026-12-09 11:00:00', ...o });
+  const stuck = customerStatus(mk({ state: 'ask_photos', updated_at: '2026-12-07 10:00:00', draft: '{"name":"נגרות דני"}' }), now);
+  assert.equal(stuck.status, 'stuck'); assert.equal(stuck.label, 'שליחת תמונות'); assert.equal(stuck.business, 'נגרות דני');
+  assert.equal(customerStatus(mk({ state: 'ask_category' }), now).status, 'active');
+  assert.equal(customerStatus(mk({ state: 'site_ready', site_id: 3 }), now).status, 'done');
+  assert.equal(customerStatus(mk({ state: 'new', approved: 0 }), now).status, 'waiting');
+  const f = funnelSummary([mk({ state: 'ask_photos' }), mk({ state: 'site_ready', site_id: 1 })], now);
+  assert.equal(f.reached.find((r) => r.state === 'ask_photos').count, 2);
+  assert.equal(f.reached.find((r) => r.state === 'site_ready').count, 1);
+  const { funnelSection } = await import('../src/pages.js');
+  assert.match(funnelSection([mk({ state: 'ask_photos', updated_at: '2026-12-01 10:00:00' })], now), /נתקע/);
+});

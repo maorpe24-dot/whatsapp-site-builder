@@ -56,6 +56,7 @@ const PROFILES = [
   P(/מנעול|מנעולן/, ['locksmith door lock', 'keys and lock'], ['lock', 'key', 'door', 'locksmith']),
   P(/מזגן|מיזוג/, ['air conditioner technician', 'air conditioning unit'], ['air', 'conditioner', 'conditioning', 'hvac', 'cooling']),
 ];
+const SILLY_TAGS = ['figure', 'toy', 'cartoon', 'funny', 'cute', 'illustration', 'comic', 'lego'];
 const PEOPLE_TAGS = ['woman', 'girl', 'man', 'model', 'portrait', 'people', 'person', 'female', 'male', 'face', 'lady', 'boy', 'young', 'beautiful', 'sexy', 'fashion model'];
 
 /** Search plan for a business type: { queries, tags, people }. Curated list first, then Claude, then the raw text. */
@@ -80,7 +81,8 @@ export function scorePhoto(text, plan) {
   const hits = plan.tags.filter((tag) => t.includes(tag)).length;
   if (plan.tags.length && !hits) return null;
   const people = plan.people ? 0 : PEOPLE_TAGS.filter((w) => new RegExp(`\\b${w}\\b`).test(t)).length;
-  return hits * 2 - people * 3;
+  const silly = SILLY_TAGS.filter((w) => new RegExp(`\\b${w}\\b`).test(t)).length;
+  return hits * 2 - people * 3 - silly * 4;
 }
 
 async function searchOne(query, perPage, fetchImpl) {
@@ -113,6 +115,11 @@ export async function searchStock(plan, count = 6, { skipIds = [], fetchImpl = f
   }
   const out = [];
   const seen = new Set(skipIds.map(String));
+  // The same photo is sometimes uploaded twice: treat identical tag lists as duplicates.
+  const sig = (p) => `${p.by}|${words(p.text).split(/,\s*/).sort().join(',')}`;
+  const sigs = new Set();
+  for (const l of lists) for (let k = l.length - 1; k >= 0; k--) { const g = sig(l[k]); if (sigs.has(g) && l[k].text) l.splice(k, 1); }
+  for (const l of lists) for (const p of l) if (p.text) sigs.add(sig(p));
   for (let i = 0; out.length < count && lists.some((l) => l.length > i); i++) {
     for (const l of lists) {
       const p = l[i];

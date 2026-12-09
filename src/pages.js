@@ -1,3 +1,5 @@
+import { funnelSummary, STATUS_LABEL } from './funnel.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const STYLE = `<style>
@@ -39,6 +41,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
 ${NAV}
 <h1>פאנל ניהול</h1>
 ${msg ? `<div class="msg">${esc(msg)}</div>` : ''}
+${funnelSection(users)}
 
 ${whatsappReady ? '' : `<div class="msg" style="background:#fff3cd;border-color:#f0d58c">
   <b>וואטסאפ עוד לא מחובר.</b> בהגדרות ה-Webhook של Meta:<br>
@@ -160,7 +163,31 @@ ${error ? `<div class="msg" style="background:#fde2e1;border-color:#f5b5b1">${es
 </div></body></html>`;
 }
 
-export function settingsPage({ fields, msg, webhookUrl, verifyToken }) {
+const ORDER = { stuck: 0, active: 1, idle: 2, waiting: 3, done: 4 };
+const COLOR = { stuck: '#fde2e1', active: '#fff3cd', idle: '#eee', waiting: '#e8e8ff', done: '#d1f2dc' };
+
+// "Where is each customer?" panel: counts per status, how many reached each step, and a row per customer.
+export function funnelSection(users, now = Date.now()) {
+  if (!users.length) return '<h2>מעקב לקוחות</h2><p>עדיין אין לקוחות.</p>';
+  const { rows, byStatus, reached, approvedCount } = funnelSummary(users, now);
+  rows.sort((a, b) => ORDER[a.c.status] - ORDER[b.c.status] || a.c.hours - b.c.hours);
+  const max = Math.max(1, approvedCount);
+  return `<h2 id="funnel">מעקב לקוחות: איפה כל אחד עומד</h2>
+<p>${Object.entries(STATUS_LABEL).map(([k, l]) => `<span class="badge" style="background:${COLOR[k]};font-size:14px;padding:4px 10px">${l}: <b>${byStatus[k]}</b></span>`).join(' ')}</p>
+${approvedCount ? `<details><summary>כמה לקוחות מאושרים הגיעו לכל שלב (מתוך ${approvedCount})</summary><table>
+${reached.map((r, i) => `<tr><td style="width:180px">${i + 1}. ${esc(r.label)}</td><td><div style="background:#1f6feb;color:#fff;border-radius:4px;padding:2px 6px;width:${Math.max(4, Math.round((r.count / max) * 100))}%;box-sizing:border-box">${r.count}</div></td></tr>`).join('')}
+</table></details>` : ''}
+<table><tr><th>סטטוס</th><th>לקוח</th><th>עסק</th><th>שלב נוכחי</th><th>פעילות אחרונה</th></tr>
+${rows.map(({ u, c }) => `<tr style="background:${COLOR[c.status]}">
+  <td>${STATUS_LABEL[c.status]}</td>
+  <td dir="ltr" style="text-align:right">+${esc(u.phone)}${u.name ? `<br><small dir="rtl">${esc(u.name)}</small>` : ''}</td>
+  <td>${esc(c.business) || '—'}${c.category ? `<br><small>${esc(c.category.slice(0, 40))}</small>` : ''}</td>
+  <td>${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` <small>(שלב ${c.step}/${c.total})</small>`}</td>
+  <td>${esc(c.ago)}<br><small>${esc(c.when)}</small></td></tr>`).join('')}
+</table>`;
+}
+
+export function settingsPage({ fields, msg, webhookUrl, verifyToken, users = [] }) {
   const row = (f) => `<tr><td><label for="${esc(f.key)}">${esc(f.label)}</label></td><td>
     ${f.secret
       ? `<input type="password" id="${esc(f.key)}" name="${esc(f.key)}" autocomplete="off" dir="ltr" style="width:100%" placeholder="${f.value ? 'מוגדר ✓ (השאר ריק כדי לא לשנות)' : 'לא מוגדר'}">
@@ -174,6 +201,7 @@ ${NAV}
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <p><a href="/admin/settings/check" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f6feb;color:#fff;text-decoration:none;font-weight:700">🔍 בדוק חיבור לוואטסאפ</a>
 <a href="/admin/settings/check-ai" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#7b3fe4;color:#fff;text-decoration:none;font-weight:700">🎨 בדוק תמונות AI</a></p>
+${funnelSection(users)}
 <div class="msg" style="background:#eef4ff;border-color:#c5d7fb">
   <b>להגדרת ה-Webhook ב-Meta:</b><br>
   Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>
