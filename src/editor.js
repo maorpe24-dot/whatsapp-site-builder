@@ -73,7 +73,7 @@ export function sanitizeEdit(site, data) {
   };
 }
 
-export function editorPage(site, token, { enhance = false, studio = false, stock = false } = {}) {
+export function editorPage(site, token, { enhance = false, studio = false, stock = false, styles = [] } = {}) {
   const data = {
     business: site.business,
     content: { ...site.content, products: site.content.products || [], theme: site.content.theme || 1, sections: sectionOrder(site.content), titles: site.content.titles || {}, sectionPhotos: site.content.sectionPhotos || {} },
@@ -172,7 +172,7 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
 <script>
 const SLUG = ${JSON.stringify(site.slug)}, TOKEN = ${JSON.stringify(token)};
 const NAMES = ${JSON.stringify(SECTION_NAMES)};
-const ENHANCE = ${JSON.stringify({ on: enhance, studio })};
+const ENHANCE = ${JSON.stringify({ on: enhance, studio, styles })};
 const data = ${json};
 let dirty = false;
 const $ = (s) => document.querySelector(s);
@@ -246,11 +246,11 @@ function renderPhotos() {
   $('#photos').innerHTML = data.photos.map((p, i) => \`<div class="photo"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="">
     \${i === 0 ? '<span class="badge">ראשית</span>' : ''}
     <div class="tools"><button type="button" data-a="up" data-i="\${i}" title="הזז קדימה">➡️</button><button type="button" data-a="del" data-i="\${i}" title="מחק">🗑️</button><button type="button" data-a="down" data-i="\${i}" title="הזז אחורה">⬅️</button></div>
-    \${ENHANCE.on ? \`<div class="enh"><button type="button" data-a="white" data-i="\${i}">✨ רקע לבן</button>\${ENHANCE.studio ? \`<button type="button" data-a="studio" data-i="\${i}">✨ סטודיו</button>\` : ''}</div>\` : ''}</div>\`).join('');
+    \${ENHANCE.on ? \`<div class="enh">\${ENHANCE.styles.map((k) => \`<button type="button" data-a="\${k}" data-i="\${i}">✨ \${{ ai: 'שיפור AI', white: 'רקע לבן', studio: 'סטודיו' }[k]}</button>\`).join('')}</div>\` : ''}</div>\`).join('');
 }
 $('#photos').addEventListener('click', (e) => {
   const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
-  if (a === 'white' || a === 'studio') return enhance(i, a, e.target);
+  if (a === 'white' || a === 'studio' || a === 'ai') return enhance(i, a, e.target);
   if (a === 'del') { if (!confirm('למחוק את התמונה?')) return; data.photos.splice(i, 1); } else move(data.photos, i, a === 'up' ? -1 : 1);
   renderPhotos(); changed();
 });

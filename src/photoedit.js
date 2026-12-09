@@ -6,15 +6,21 @@ import { config, sitesDir } from './config.js';
 import * as db from './db.js';
 import sharp from 'sharp';
 import { enhancePhoto } from './generator.js';
+import { geminiOn, generateImage, ENHANCE_PROMPT } from './gemini.js';
 
 export const STYLES = {
   white: { title: 'רקע לבן נקי', desc: 'מסיר את הרקע ומשאיר את המוצר על לבן' },
   studio: { title: 'רקע סטודיו', desc: 'רקע מקצועי עם תאורה וצל, שנוצר ב-AI' },
+  ai: { title: 'שיפור AI', desc: 'תאורה, צבעים וחדות כמו של צלם מקצועי' },
 };
 export const MAX_EDITS_PER_SITE = 40; // cost guard
 
-export const photoEditOn = () => !!(config.photoroom.apiKey || config.rembgUrl);
+export const whiteOn = () => !!(config.photoroom.apiKey || config.rembgUrl);
+export const aiEnhanceOn = () => geminiOn();
+export const photoEditOn = () => whiteOn() || aiEnhanceOn();
 export const studioOn = () => !!config.photoroom.apiKey && config.photoroom.studio !== 'false';
+/** Styles that can be used right now, in display order. */
+export const availableStyles = () => ['ai', 'white', 'studio'].filter((k) => (k === 'ai' ? aiEnhanceOn() : k === 'white' ? whiteOn() : studioOn()));
 
 const STUDIO_PROMPT = (category) =>
   `Professional commercial product photo for a small business (${String(category || '').slice(0, 80)}): `
@@ -28,6 +34,14 @@ async function call(url, form) {
 
 /** Returns an edited JPEG buffer. style: 'white' (Basic plan, ~$0.02) or 'studio' (Plus plan, ~$0.10). */
 export async function editPhoto(buffer, style, category) {
+  if (style === 'ai') {
+    const small = await sharp(buffer, { failOn: 'none' }).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
+    const meta = await sharp(small).metadata();
+    const r = (meta.width || 4) / (meta.height || 3);
+    const aspectRatio = r > 1.6 ? '16:9' : r > 1.15 ? '4:3' : r > 0.87 ? '1:1' : r > 0.65 ? '3:4' : '9:16';
+    const { buffer: out } = await generateImage(ENHANCE_PROMPT, { aspectRatio, images: [{ buffer: small, mime: 'image/jpeg' }] });
+    return sharp(out, { failOn: 'none' }).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+  }
   const form = new FormData();
   if (style === 'white' && !config.photoroom.apiKey) return localWhite(buffer);
   if (style === 'white') {

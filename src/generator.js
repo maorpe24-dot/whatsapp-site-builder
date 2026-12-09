@@ -149,7 +149,7 @@ function cartHtml(products, business, phone) {
 
 /** Pexels and Pixabay ask to show where their photos come from. */
 function stockCredit(c, photos) {
-  const used = (c.stock || []).filter((x) => photos.includes(x.file) || Object.values(c.sectionPhotos || {}).some((l) => l?.includes(x.file)));
+  const used = (c.stock || []).filter((x) => x.source !== 'AI').filter((x) => photos.includes(x.file) || Object.values(c.sectionPhotos || {}).some((l) => l?.includes(x.file)));
   if (!used.length) return '';
   const names = [...new Set(used.map((x) => x.by).filter(Boolean))].slice(0, 4).map(esc).join(', ');
   const sources = [...new Set(used.map((x) => x.source || 'Pexels'))]

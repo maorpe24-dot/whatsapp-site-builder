@@ -10,7 +10,7 @@ import { whatsappIO, verifySignature, parseWebhook, checkWhatsApp, connectNumber
 import { registerDomain, checkDomains } from './domains.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
-import { editSitePhoto, photoEditOn, studioOn } from './photoedit.js';
+import { editSitePhoto, photoEditOn, studioOn, availableStyles } from './photoedit.js';
 import { addStockPhotos, stockOn } from './stock.js';
 import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
@@ -308,7 +308,7 @@ export function createApp({ io = whatsappIO } = {}) {
   };
   app.get('/edit/:slug', (req, res) => {
     const site = editSite(req, res);
-    if (site) res.send(editorPage(site, req.query.t, { enhance: photoEditOn(), studio: studioOn(), stock: stockOn() }));
+    if (site) res.send(editorPage(site, req.query.t, { enhance: photoEditOn(), studio: studioOn(), stock: stockOn(), styles: availableStyles() }));
   });
   app.post('/edit/:slug/preview', express.json({ limit: '1mb' }), (req, res) => {
     const site = editSite(req, res);
@@ -343,8 +343,8 @@ export function createApp({ io = whatsappIO } = {}) {
   app.post('/edit/:slug/enhance', express.json({ limit: '10kb' }), async (req, res) => {
     const site = editSite(req, res);
     if (!site) return;
-    const style = req.body.style === 'studio' ? 'studio' : 'white';
-    if (!photoEditOn() || (style === 'studio' && !studioOn())) return res.status(400).json({ error: 'off' });
+    const style = ['studio', 'ai', 'white'].includes(req.body.style) ? req.body.style : 'white';
+    if (!availableStyles().includes(style)) return res.status(400).json({ error: 'off' });
     const photo = String(req.body.photo || '');
     if (!/^[\w.-]+$/.test(photo) || !fs.existsSync(path.join(sitesDir(), site.slug, 'img', photo))) return res.status(400).json({ error: 'bad photo' });
     try {

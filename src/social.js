@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { geminiOn, generateImage, coverPrompt } from './gemini.js';
+import { queryFor } from './stock.js';
 import { sitesDir, siteUrl } from './config.js';
 
 const FONT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'Heebo.ttf');
@@ -37,11 +39,16 @@ export async function makeSocialImages(site) {
       .composite([{ input: letter, gravity: 'centre' }]).jpeg({ quality: 90 }).toBuffer();
   }
 
-  // Cover: photo darkened on the left/right, business name and tagline in the middle.
-  const base = hero
-    ? sharp(hero).rotate().resize(1640, 624, { fit: 'cover' })
+  // Cover: an AI background for the trade (Gemini) or the main photo, darkened, name + tagline in the middle.
+  let bg = null;
+  if (geminiOn()) {
+    try { bg = (await generateImage(coverPrompt(await queryFor(site.business.category)), { aspectRatio: '21:9' })).buffer; } catch (e) { console.error('AI cover failed', e.message); }
+  }
+  const src = bg || hero;
+  const base = src
+    ? sharp(src).rotate().resize(1640, 624, { fit: 'cover' })
     : sharp({ create: { width: 1640, height: 624, channels: 3, background: color } });
-  const shade = Buffer.from(`<svg width="1640" height="624"><rect width="1640" height="624" fill="black" opacity="${hero ? 0.45 : 0}"/></svg>`);
+  const shade = Buffer.from(`<svg width="1640" height="624"><rect width="1640" height="624" fill="black" opacity="${src ? 0.45 : 0}"/></svg>`);
   const title = await textLayer(name, { size: 120, width: 1400 });
   const tag = site.content.tagline ? await textLayer(site.content.tagline, { size: 52, width: 1300, weight: 500 }) : null;
   const tMeta = await sharp(title).metadata();

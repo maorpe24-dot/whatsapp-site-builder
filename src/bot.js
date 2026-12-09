@@ -11,7 +11,7 @@ import { candidates, checkDomains } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
 import { editorUrl } from './editor.js';
-import { photoEditOn, studioOn, editSitePhoto, STYLES } from './photoedit.js';
+import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles } from './photoedit.js';
 import { socialUrl } from './generator.js';
 
 const MAX_PHOTOS = 12;
@@ -170,14 +170,15 @@ ${site.business.name}
     const i = Number(enh[1]) - 1;
     if (!site.photos[i]) return say(`אין תמונה ${enh[1]}. באתר יש ${site.photos.length} תמונות.`);
     go(user.state, { ...user.draft, enhanceIdx: i });
-    return ask(`איך לשפר את תמונה ${enh[1]}?\n${Object.entries(STYLES).filter(([k]) => k === 'white' || studioOn()).map(([, v]) => `• *${v.title}*: ${v.desc}`).join('\n')}`,
-      [{ id: 'enh_white', title: STYLES.white.title }, ...(studioOn() ? [{ id: 'enh_studio', title: STYLES.studio.title }] : []), { id: 'enh_cancel', title: 'ביטול' }]);
+    const styles = availableStyles().slice(0, 2);
+    return ask(`איך לשפר את תמונה ${enh[1]}?\n${styles.map((k) => `• *${STYLES[k].title}*: ${STYLES[k].desc}`).join('\n')}`,
+      [...styles.map((k) => ({ id: `enh_${k}`, title: STYLES[k].title })), { id: 'enh_cancel', title: 'ביטול' }]);
   }
   if (site && btn === 'enh_cancel') return ask(T.menu, menuButtons(true));
-  if (site && (btn === 'enh_white' || btn === 'enh_studio')) {
+  if (site && /^enh_(white|studio|ai)$/.test(btn || '')) {
     const i = user.draft.enhanceIdx;
     const style = btn.slice(4);
-    if (!site.photos[i] || (style === 'studio' && !studioOn())) return ask(T.menu, menuButtons(true));
+    if (!site.photos[i] || !availableStyles().includes(style)) return ask(T.menu, menuButtons(true));
     await say('⏳ משפר את התמונה, זה לוקח כמה שניות...');
     let name;
     try { name = await editSitePhoto(site, site.photos[i], style); } catch (e) {

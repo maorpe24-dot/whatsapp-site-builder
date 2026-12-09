@@ -8,8 +8,10 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { config, sitesDir } from './config.js';
 import { stockQuery } from './ai.js';
+import { geminiOn, generateImage, sitePhotoPrompt, SCENES } from './gemini.js';
+import crypto from 'node:crypto';
 
-export const stockOn = () => !!(config.pixabay.apiKey || config.pexels.apiKey);
+export const stockOn = () => !!(config.gemini.apiKey || config.pixabay.apiKey || config.pexels.apiKey);
 
 // Common Israeli small-business types, used when there is no Claude key to translate.
 const DICT = [
@@ -52,6 +54,11 @@ export async function searchStock(query, count = 6, page = 1, fetchImpl = fetch)
 export async function addStockPhotos(slug, category, count = 6, { skipIds = [], fetchImpl = fetch } = {}) {
   if (!stockOn() || count <= 0) return [];
   const query = await queryFor(category);
+  if (geminiOn()) {
+    const ai = await aiPhotos(slug, query, count, skipIds, fetchImpl);
+    if (ai.length) return ai;
+    if (!config.pixabay.apiKey && !config.pexels.apiKey) return [];
+  }
   const found = (await searchStock(query, count + skipIds.length, 1, fetchImpl)).filter((p) => !skipIds.includes(p.id)).slice(0, count);
   const dir = path.join(sitesDir(), slug, 'img');
   fs.mkdirSync(dir, { recursive: true });
@@ -68,4 +75,23 @@ export async function addStockPhotos(slug, category, count = 6, { skipIds = [], 
     } catch { /* skip this one */ }
   }
   return out;
+}
+
+/** AI-generated photos (Gemini) for the business type, each a different scene. */
+async function aiPhotos(slug, query, count, skipIds, fetchImpl) {
+  const dir = path.join(sitesDir(), slug, 'img');
+  fs.mkdirSync(dir, { recursive: true });
+  const offset = skipIds.filter((x) => String(x).startsWith('ai-')).length;
+  const jobs = Array.from({ length: count }, (_, k) => SCENES[(offset + k) % SCENES.length]);
+  const results = await Promise.allSettled(jobs.map(async (scene) => {
+    const { buffer } = await generateImage(sitePhotoPrompt(query, scene), { aspectRatio: '4:3', fetchImpl });
+    const buf = await sharp(buffer, { failOn: 'none' })
+      .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
+    const id = `ai-${crypto.randomInt(1e9)}`;
+    const file = `${id}.jpg`;
+    fs.writeFileSync(path.join(dir, file), buf);
+    return { file, id, by: null, url: null, source: 'AI' };
+  }));
+  for (const r of results) if (r.status === 'rejected') console.error('AI photo failed', r.reason?.message);
+  return results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
 }

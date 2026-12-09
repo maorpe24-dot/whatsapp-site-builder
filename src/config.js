@@ -28,6 +28,8 @@ export const config = {
   // Free stock photos by business type (https://www.pexels.com/api/).
   pexels: { apiKey: env.PEXELS_API_KEY || '' },
   pixabay: { apiKey: env.PIXABAY_API_KEY || '' },
+  // Google Gemini image model (Nano Banana): AI photos, photo enhancement, social covers.
+  gemini: { apiKey: env.GEMINI_API_KEY || '', model: env.GEMINI_IMAGE_MODEL || '' },
   photoroom: {
     apiKey: env.PHOTOROOM_API_KEY || '',
     studio: env.PHOTOROOM_STUDIO || 'true',
@@ -69,6 +71,8 @@ export const EDITABLE = [
   { key: 'brand.name', label: 'שם השירות שלך (מופיע בתחתית כל אתר: "נבנה עם ...")' },
   { key: 'brand.whatsapp', label: 'מספר וואטסאפ לקישור בתחתית האתרים (ריק = המספר שלך לקבלת התראות)' },
   { key: 'ai.apiKey', label: 'Anthropic API key (כתיבת תוכן לאתרים)', secret: true },
+  { key: 'gemini.apiKey', label: 'Gemini API key (תמונות AI - Nano Banana, מ-aistudio.google.com/apikey)', secret: true },
+  { key: 'gemini.model', label: 'דגם תמונות Gemini (ריק = gemini-nano-banana-2.1)' },
   { key: 'pixabay.apiKey', label: 'Pixabay API key (תמונות מקצועיות לפי תחום העסק, חינם)', secret: true },
   { key: 'pexels.apiKey', label: 'Pexels API key (תמונות מקצועיות לפי תחום העסק, חינם)', secret: true },
   { key: 'photoroom.apiKey', label: 'Photoroom API key (עריכת תמונות מקצועית)', secret: true },

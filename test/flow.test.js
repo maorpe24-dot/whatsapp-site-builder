@@ -371,7 +371,7 @@ test('professional photo editing via Photoroom (mocked): bot command and editor'
     try {
       const base = `http://127.0.0.1:${server.address().port}`;
       let r = await realFetch(`${base}/edit/pitza-msha?t=${t}`);
-      assert.match(await r.text(), /✨ רקע לבן/);
+      assert.match(await r.text(), /"styles":\["white"/);
       r = await realFetch(`${base}/edit/pitza-msha/enhance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, photo: site.photos[1], style: 'white' }) });
       const body = await r.json();
       assert.equal(r.status, 200, JSON.stringify(body));
@@ -669,4 +669,28 @@ test('a plain greeting mid-build starts over, and admin reset works', async () =
   const u2 = db.getUser(phone); u2.state = 'ask_type'; db.saveUser(u2);
   db.resetUser(phone);
   assert.equal(db.getUser(phone).state, 'new');
+});
+
+test('Gemini: AI photos for the trade and AI enhance, falls back cleanly', async () => {
+  const { generateImage } = await import('../src/gemini.js');
+  const { addStockPhotos } = await import('../src/stock.js');
+  const sharpLib = (await import('sharp')).default;
+  const png = await sharpLib({ create: { width: 40, height: 30, channels: 3, background: '#888' } }).png().toBuffer();
+  const old = { ...config.gemini }; const oldPx = config.pixabay.apiKey;
+  config.gemini.apiKey = 'g'; config.pixabay.apiKey = '';
+  const calls = [];
+  const fake = async (url, opt) => {
+    calls.push({ url, body: JSON.parse(opt.body) });
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.toString('base64') } }] } }] }) };
+  };
+  const one = await generateImage('x', { fetchImpl: fake });
+  assert.ok(one.buffer.length > 10);
+  assert.match(calls[0].url, /gemini-nano-banana-2\.1:generateContent$/);
+  assert.deepEqual(calls[0].body.generationConfig.responseModalities, ['IMAGE']);
+  const got = await addStockPhotos('ai-test', 'ציפורניים', 3, { fetchImpl: fake });
+  assert.equal(got.length, 3);
+  assert.ok(got.every((g) => g.source === 'AI' && /^ai-\d+\.jpg$/.test(g.file)));
+  const failing = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'bad key' } }) });
+  assert.deepEqual(await addStockPhotos('ai-test', 'ציפורניים', 2, { fetchImpl: failing }), []);
+  Object.assign(config.gemini, old); config.pixabay.apiKey = oldPx;
 });
