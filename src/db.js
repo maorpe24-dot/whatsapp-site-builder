@@ -82,6 +82,11 @@ export function setUserName(phone, name) {
   if (name) db.prepare('UPDATE users SET name = ? WHERE phone = ? AND name IS NULL').run(name, phone);
 }
 
+/** Admin "start over": the next message from this number starts the conversation from the greeting. */
+export function resetUser(phone) {
+  db.prepare(`UPDATE users SET state = 'new', draft = '{}', updated_at = datetime('now') WHERE phone = ?`).run(phone);
+}
+
 export function saveUser(u) {
   db.prepare(`UPDATE users SET state = ?, draft = ?, site_id = ?, updated_at = datetime('now') WHERE phone = ?`)
     .run(u.state, JSON.stringify(u.draft || {}), u.site_id ?? null, u.phone);

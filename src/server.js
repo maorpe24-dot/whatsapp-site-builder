@@ -184,6 +184,13 @@ export function createApp({ io = whatsappIO } = {}) {
 
   app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers(), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token })));
 
+  // Reset a customer's conversation: their next message starts from the greeting.
+  app.post('/admin/users/reset', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    if (phone) db.resetUser(phone);
+    res.redirect('/admin?msg=' + encodeURIComponent(`השיחה עם +${phone} אופסה. ההודעה הבאה שלו תתחיל מההתחלה.`));
+  });
+
   // Approve / block a customer's number (after they paid).
   app.post('/admin/users', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
     let phone = String(req.body.phone || '').replace(/\D/g, '');

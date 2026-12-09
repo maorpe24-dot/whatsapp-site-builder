@@ -17,6 +17,7 @@ import { socialUrl } from './generator.js';
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
 const DONE = /^(סיום|סיימתי|זהו|done|בנה|תבנה)/i;
+const GREETING = /^(היי|הי|שלום|הלו|אהלן|hi|hello|hey)[\s!.?]*$/i;
 const RESTART = /^(התחל מחדש|להתחיל מחדש|מההתחלה|התחלה|חזור להתחלה|חזרה להתחלה|אתר חדש|restart|start over)$/i;
 const EDIT = /^(ערוך|עריכה|ערוך אתר|לערוך|שינוי|שינויים|לשנות|תיקון)$/i;
 const ENHANCE = /^(?:שפר|תשפר|לשפר|שיפור)\s*(?:את\s*)?(?:ה)?תמונה(?:\s*מספר)?\s*(\d+)$/;
@@ -129,6 +130,11 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   // ----- global commands -----
   if (btn === 'restart' || RESTART.test(text)) {
     fs.rmSync(uploadsDir(user.phone), { recursive: true, force: true });
+    go('ask_name', {});
+    return say(T.welcome(msg.name));
+  }
+  // A plain "hi" in the middle of an unfinished first build starts over with the greeting.
+  if (!site && GREETING.test(text) && !['new', 'ask_name'].includes(user.state)) {
     go('ask_name', {});
     return say(T.welcome(msg.name));
   }

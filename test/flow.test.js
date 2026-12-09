@@ -657,3 +657,16 @@ test('connectNumber subscribes the app and registers the number', async () => {
   assert.match(calls[1][0], /111\/register$/);
   assert.deepEqual(calls[1][1], { messaging_product: 'whatsapp', pin: '123456' });
 });
+
+test('a plain greeting mid-build starts over, and admin reset works', async () => {
+  const phone = '972500000777';
+  db.setApproved(phone, true, null);
+  const io = fakeIO();
+  const u = db.getUser(phone); u.state = 'ask_type'; db.saveUser(u);
+  await handleIncoming({ from: phone, type: 'text', text: 'היי' }, io, { ackDelayMs: 0 });
+  assert.match(io.sent.at(-1).text, /מה שם העסק/);
+  assert.equal(db.getUser(phone).state, 'ask_name');
+  const u2 = db.getUser(phone); u2.state = 'ask_type'; db.saveUser(u2);
+  db.resetUser(phone);
+  assert.equal(db.getUser(phone).state, 'new');
+});
