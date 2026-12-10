@@ -39,7 +39,10 @@ const last = (io) => io.sent.at(-1);
 test('unapproved number gets pending reply and admin is notified once', async () => {
   const io = fakeIO();
   await say(io, { text: 'היי' });
+  assert.match(last(io).text, /300 ₪/);
+  assert.match(last(io).text, /39 ₪/);
   await say(io, { text: 'שוב' });
+  assert.doesNotMatch(last(io).text, /39 ₪/);
   const toAdmin = io.sent.filter((m) => m.to === '972599999999');
   assert.equal(toAdmin.length, 1);
   assert.match(toAdmin[0].text, /פנייה חדשה/);
@@ -107,9 +110,11 @@ test('domain request flow (demo mode) creates a lead for the admin', async () =>
   await say(io, { text: 'pizzamoshe' });
   const offer = last(io);
   assert.ok(offer.buttons.length >= 1, 'offers buttons');
-  assert.match(offer.text, /₪/);
+  assert.match(offer.text, /כלול בדמי ההקמה/);
+  assert.ok(offer.buttons.some((b) => b.title.endsWith('.co.il')), 'offers a .co.il domain');
   await say(io, { buttonId: 'pick_0' });
   assert.match(last(io).text, /שמרתי לך/);
+  assert.doesNotMatch(last(io).text, /₪/);
   assert.ok(io.sent.some((m) => m.to === '972599999999' && /ליד חדש/.test(m.text)));
   const site = db.getSiteBySlug('pitza-msha');
   assert.equal(site.domain_status, 'requested');
@@ -955,4 +960,16 @@ test('journey page: visual path shows where the customer stopped', async () => {
     r = await fetch(`${base}/admin`, { headers: { cookie } });
     assert.match(await r.text(), /\/admin\/journey\//);
   } finally { server.close(); }
+});
+
+test('.co.il availability is read from the ISOC-IL whois answer', async () => {
+  const { checkIlDomain, isIlDomain } = await import('../src/domains.js');
+  assert.ok(isIlDomain('pizza.co.il'));
+  assert.ok(!isIlDomain('pizza.com'));
+  const free = await checkIlDomain('free.co.il', async () => '% No data was found to match the request criteria.');
+  assert.equal(free.available, true);
+  const taken = await checkIlDomain('taken.co.il', async () => 'domain:       taken.co.il\nstatus: Transfer Locked');
+  assert.equal(taken.available, false);
+  const down = await checkIlDomain('x.co.il', async () => { throw new Error('timeout'); });
+  assert.equal(down.available, null);
 });

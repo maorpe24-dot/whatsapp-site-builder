@@ -7,7 +7,7 @@ import { generateContent } from './ai.js';
 import { addStockPhotos, stockOn } from './stock.js';
 import { makeSocialImages, socialTexts, guideSteps, GUIDE_BUTTONS, PLATFORM_NAME } from './social.js';
 import { savePhotos, writeSite, designsFor, parseProduct, formatPrice } from './generator.js';
-import { candidates, checkDomains } from './domains.js';
+import { candidates, checkDomains, isIlDomain } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
 import { editorUrl } from './editor.js';
@@ -67,10 +67,11 @@ const T = {
   askDomain: 'איזה דומיין היית רוצה? כתוב שם באנגלית (למשל *pizzamoshe*) או דומיין מלא (למשל *pizzamoshe.com*).',
   checking: '🔎 בודק זמינות...',
   noneAvailable: 'לצערי אף אחד מהם לא פנוי. נסה שם אחר באנגלית:',
-  offer: (list) => `אלה הדומיינים הפנויים (מחיר לשנה, כולל חיבור לאתר ו-SSL):\n${list}\n\nבחר אחד מהכפתורים:`,
-  requested: (d, p) => `מעולה! שמרתי לך את *${d}* ב-${p} ₪ לשנה.\nנציג יחזור אליך בקרוב עם קישור לתשלום, ואחרי התשלום האתר יעבור לכתובת החדשה אוטומטית.`,
+  offer: (list) => `אלה הדומיינים הפנויים (הדומיין כלול בדמי ההקמה, בלי תוספת תשלום, כולל חיבור לאתר ו-SSL):\n${list}\n\nבחר אחד מהכפתורים:`,
+  requested: (d) => `מעולה! שמרתי לך את *${d}* ✅\nהדומיין כלול בדמי ההקמה, בלי תוספת תשלום. נציג יחזור אליך בקרוב, ואחרי הרישום האתר יעבור לכתובת החדשה אוטומטית.`,
   menu: 'מה תרצה לעשות?',
-  pending: 'היי! 👋 תודה שפנית אלינו.\nהשירות פתוח ללקוחות רשומים בלבד. קיבלנו את הפנייה שלך ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום.\nאחרי האישור תוכל להתחיל לבנות את האתר ישר מכאן.',
+  pending: 'היי! 👋 תודה שפנית ל-SiteUp.\nאנחנו בונים לעסק שלך אתר מקצועי, ישר מהוואטסאפ.\n\n💰 *המחירים שלנו:*\n🔥 *מבצע היכרות ל-10 הלקוחות הראשונים:* הקמת אתר ב-*300 ₪* בלבד (במקום 500 ₪), כולל דומיין משלך (למשל .co.il)\n• מנוי חודשי: 39 ₪, כולל אחסון ועדכונים קטנים\n• בלי התחייבות: אפשר לבטל בכל חודש\n\n✅ מה מקבלים: דף נחיתה מעוצב, המלצות של לקוחות, כפתור חיוג ווואטסאפ, מותאם לנייד ולגוגל.\n\nהשירות פתוח ללקוחות רשומים בלבד. קיבלנו את הפנייה שלך, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום 😊\nאחרי האישור תוכל להתחיל לבנות את האתר ישר מכאן.',
+  pendingAgain: 'תודה! 🙏 הפנייה שלך אצלנו. השירות פתוח ללקוחות רשומים בלבד, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום.',
   approved: 'החשבון שלך אושר ✅ אפשר להתחיל!',
   error: 'אופס, משהו השתבש אצלי 😅 נסה שוב עוד רגע.',
   needText: 'כרגע אני מחכה לתשובה בטקסט 🙂',
@@ -126,7 +127,8 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
 
   // ----- only approved (paying) customers can use the bot -----
   if (config.requireApproval && !user.approved && msg.from !== config.admin.whatsapp) {
-    if (user.state !== 'pending') {
+    const firstContact = user.state !== 'pending';
+    if (firstContact) {
       user.state = 'pending';
       db.saveUser(user);
       if (config.admin.whatsapp) {
@@ -134,7 +136,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
           `🔔 פנייה חדשה מ-+${msg.from}${msg.name ? ` (${msg.name})` : ''}\nאחרי שישלם, אשר אותו בפאנל: ${config.publicUrl}/admin`).catch(() => {});
       }
     }
-    return io.sendText(user.phone, T.pending);
+    return io.sendText(user.phone, firstContact ? T.pending : T.pendingAgain);
   }
   if (user.state === 'pending') user.state = 'new';
 
@@ -355,11 +357,11 @@ ${site.business.name}
       if (!text) return say(T.askDomain);
       await say(T.checking);
       const list = candidates(text, site?.slug || slugify(user.draft.name));
-      const results = (await checkDomains(list)).filter((r) => r.available && r.priceIls);
+      const results = (await checkDomains(list)).filter((r) => r.available === true);
       if (!results.length) return say(T.noneAvailable);
       const top = results.slice(0, 3);
       go('choose_domain', { ...user.draft, offers: top });
-      return ask(T.offer(top.map((r) => `• ${r.domain} – ${r.priceIls} ₪`).join('\n')),
+      return ask(T.offer(top.map((r) => `• ${r.domain}`).join('\n')),
         top.map((r, i) => ({ id: `pick_${i}`, title: r.domain })));
     }
 
@@ -367,13 +369,13 @@ ${site.business.name}
       const i = Number(btn?.replace('pick_', ''));
       const offer = user.draft.offers?.[i];
       if (!offer || !site) { go('ask_domain'); return say(T.askDomain); }
-      db.updateSite(site.id, { domain: offer.domain, domain_status: 'requested', domain_price_ils: offer.priceIls });
+      db.updateSite(site.id, { domain: offer.domain, domain_status: 'requested', domain_price_ils: 0 });
       go('site_ready', { offers: undefined });
       if (config.admin.whatsapp) {
         await io.sendText(config.admin.whatsapp,
-          `💰 ליד חדש לדומיין\n${site.business.name}\n${offer.domain} – ${offer.priceIls} ₪ (עלות ${offer.costUsd}$)\nלקוח: +${user.phone}\n${config.publicUrl}/admin`).catch(() => {});
+          `💰 ליד חדש לדומיין (כלול בדמי ההקמה)\n${site.business.name}\n${offer.domain}${isIlDomain(offer.domain) ? ' – לרשום ידנית אצל רשם ישראלי' : offer.costUsd != null ? ` (עלות ${offer.costUsd}$)` : ''}\nלקוח: +${user.phone}\n${config.publicUrl}/admin`).catch(() => {});
       }
-      return say(T.requested(offer.domain, offer.priceIls));
+      return say(T.requested(offer.domain));
     }
 
     case 'ask_social_links':

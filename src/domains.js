@@ -1,8 +1,39 @@
 import dnsPromises from 'node:dns/promises';
+import net from 'node:net';
 import { config } from './config.js';
 
 const API = 'https://api.porkbun.com/api/json/v3';
-export const SUGGEST_TLDS = ['com', 'co', 'net', 'online'];
+export const SUGGEST_TLDS = ['co.il', 'com', 'co', 'net'];
+
+/** Israeli domains (.il) are not sold by Porkbun: availability comes from the ISOC-IL whois, and registration is manual. */
+export const isIlDomain = (d) => /\.il$/i.test(String(d || ''));
+const IL_WHOIS = 'whois.isoc.org.il';
+const inTests = () => !!process.env.NODE_TEST_CONTEXT;
+
+/** Raw whois answer for a domain from the ISOC-IL server (port 43). */
+function whoisIl(domain, timeoutMs = 6000) {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    const sock = net.connect(43, IL_WHOIS, () => sock.write(`${domain}\r\n`));
+    sock.setTimeout(timeoutMs, () => { sock.destroy(); reject(new Error('whois timeout')); });
+    sock.on('data', (c) => { out += c; });
+    sock.on('end', () => resolve(out));
+    sock.on('error', reject);
+  });
+}
+
+/** Is a .il domain free? available: null when the whois server could not be reached. */
+export async function checkIlDomain(domain, lookup = whoisIl) {
+  if (inTests() && lookup === whoisIl) return { domain, available: !(domain.length % 3 === 0 || domain.startsWith('test')), premium: false, costUsd: null, il: true, mock: true };
+  try {
+    const raw = String(await lookup(domain));
+    const free = /No data was found|No entries found|NOT FOUND/i.test(raw);
+    const taken = /^domain:\s*\S/im.test(raw);
+    return { domain, available: free ? true : taken ? false : null, premium: false, costUsd: null, il: true };
+  } catch {
+    return { domain, available: null, premium: false, costUsd: null, il: true };
+  }
+}
 
 const auth = () => ({ apikey: config.porkbun.apiKey, secretapikey: config.porkbun.secretKey });
 export const porkbunConfigured = () => !!(config.porkbun.apiKey && config.porkbun.secretKey);
@@ -37,8 +68,17 @@ function mockCheck(domain) {
   return { domain, available: !taken, premium: false, costUsd: domain.endsWith('.com') ? 11.08 : 9.73, mock: true };
 }
 
-/** Checks several domains. Returns [{domain, available, costUsd, priceIls}]. */
+/** Checks several domains (.il through ISOC-IL whois, the rest through Porkbun). Returns [{domain, available, costUsd, priceIls}]. */
 export async function checkDomains(domains) {
+  const il = domains.filter(isIlDomain);
+  const rest = domains.filter((d) => !isIlDomain(d));
+  const ilResults = await Promise.all(il.map((d) => checkIlDomain(d)));
+  const restResults = rest.length ? await checkGlobal(rest) : [];
+  const byDomain = new Map([...ilResults, ...restResults].map((r) => [r.domain, r]));
+  return domains.map((d) => byDomain.get(d));
+}
+
+async function checkGlobal(domains) {
   let results;
   if (!porkbunConfigured()) {
     results = domains.map(mockCheck);
@@ -66,6 +106,8 @@ export function serverIp() {
   const m = /^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.sslip\.io$/.exec(config.baseDomain || '');
   return m ? m.slice(1).join('.') : '';
 }
+
+export const IL_MANUAL = 'דומיין ישראלי (.co.il) לא נקנה דרך Porkbun. רושמים אותו ידנית אצל רשם ישראלי (למשל Domain The Net או LiveDNS), מפנים אותו לשרת לפי ההוראות, ואז לוחצים "יש ללקוח דומיין, חבר".';
 
 const API_ACCESS_HELP = 'ב-Porkbun צריך לאפשר API לדומיין: Account → API Access → "Opt In All Domains" (או בדומיין עצמו: Details → API Access → On).';
 
@@ -102,6 +144,7 @@ export function dnsInstructions(domain, ip = serverIp()) {
  * because it spends real money from the Porkbun balance.
  */
 export async function registerDomain(domain, costUsd, { dryRun = false } = {}) {
+  if (isIlDomain(domain)) throw new Error(IL_MANUAL);
   if (!porkbunConfigured()) throw new Error('Porkbun API keys are not set');
   const cost = Math.round(costUsd * 100);
   const res = await call(`/domain/create/${domain}`, { cost, agreeToTerms: 'yes', ...(dryRun && { dryRun: true }) });

@@ -8,7 +8,7 @@ import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue } fr
 import * as db from './db.js';
 import { handleIncoming, onApproved, swapSiteStock } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber } from './whatsapp.js';
-import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured } from './domains.js';
+import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
@@ -335,7 +335,12 @@ export function createApp({ io = whatsappIO } = {}) {
       }
       const d = site.domain;
       if (!d && action !== 'cancel') throw new Error('לא הוזן דומיין');
-      if (action === 'quote') {
+      if (action === 'quote' && isIlDomain(d)) {
+        const [q] = await checkDomains([d]);
+        msg = q.available === true ? `✅ ${d} פנוי.\n${IL_MANUAL}` : q.available === false ? `❌ ${d} תפוס. נסה שם אחר, או אם הוא של הלקוח לחץ "יש ללקוח דומיין, חבר".` : `⚠️ לא הצלחתי לבדוק את ${d} מול ה-whois של איגוד האינטרנט הישראלי. נסה שוב עוד רגע.`;
+      } else if (action === 'register' && isIlDomain(d)) {
+        throw new Error(IL_MANUAL);
+      } else if (action === 'quote') {
         if (!porkbunConfigured()) throw new Error('כדי לבדוק ולקנות דומיינים צריך להכניס בהגדרות Porkbun API key ו-secret.');
         const [q] = await checkDomains([d]);
         if (!q.available) msg = `❌ ${d} תפוס${q.premium ? ' (דומיין פרימיום)' : ''}. נסה שם אחר, או אם הוא של הלקוח לחץ "יש ללקוח דומיין, חבר".`;
