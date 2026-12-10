@@ -880,3 +880,55 @@ test('site pages are served with no-cache so photo swaps show at once', async ()
     assert.equal(r2.headers['cache-control'], 'no-cache');
   } finally { server.close(); }
 });
+
+test('domains: server IP from sslip, Porkbun DNS points domain+www at us, DNS check, admin connect flow', async () => {
+  const D = await import('../src/domains.js');
+  const savedBase = config.baseDomain, savedPb = { ...config.porkbun };
+  config.baseDomain = '162-55-51-97.sslip.io';
+  const savedIp = config.server.ip; config.server.ip = '';
+  assert.equal(D.serverIp(), '162.55.51.97');
+  config.porkbun.apiKey = 'pk'; config.porkbun.secretKey = 'sk';
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opt) => {
+    const u = String(url);
+    if (!u.includes('porkbun.com')) return realFetch(url, opt);
+    calls.push([u.replace(/^.*\/v3/, ''), JSON.parse(opt.body)]);
+    if (u.includes('/dns/retrieve/')) return new Response(JSON.stringify({ status: 'SUCCESS', records: [
+      { id: '1', name: 'shop.com', type: 'ALIAS', content: 'pixie.porkbun.com' }, { id: '2', name: '*.shop.com', type: 'CNAME', content: 'pixie.porkbun.com' },
+      { id: '3', name: 'shop.com', type: 'MX', content: 'mx' }, { id: '4', name: 'www.shop.com', type: 'CNAME', content: 'x' }] }));
+    return new Response(JSON.stringify({ status: 'SUCCESS' }));
+  };
+  try {
+    await D.pointDns('shop.com');
+    const paths = calls.map((c) => c[0]);
+    assert.deepEqual(paths.filter((p) => p.startsWith('/dns/delete')), ['/dns/delete/shop.com/1', '/dns/delete/shop.com/2', '/dns/delete/shop.com/4']);
+    assert.deepEqual(calls.filter((c) => c[0].startsWith('/dns/create')).map((c) => [c[1].name, c[1].type, c[1].content]), [['', 'A', '162.55.51.97'], ['www', 'A', '162.55.51.97']]);
+    const st = await D.dnsStatus('shop.com', '162.55.51.97', async (h) => (h === 'shop.com' ? ['162.55.51.97'] : ['1.2.3.4']));
+    assert.deepEqual([st.root, st.www], [true, false]);
+    assert.match(D.dnsInstructions('shop.com'), /162\.55\.51\.97/);
+
+    // admin: connect a domain the customer owns that doesn't point to us yet -> waiting for DNS + instructions
+    const site = db.listSites()[0];
+    const app = createApp({ io: fakeIO() });
+    const server = app.listen(0);
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      let r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: config.admin.password || 'pw' }) });
+      const cookie = r.headers.get('set-cookie').split(';')[0];
+      r = await fetch(`${base}/admin/sites/${site.id}/domain`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ action: 'connect', domain: 'https://www.Not-Ours-Test.invalid/' }) });
+      const msg = decodeURIComponent(r.headers.get('location').split('msg=')[1]);
+      assert.match(msg, /עוד לא מפנה/);
+      assert.match(msg, /162\.55\.51\.97/);
+      const s2 = db.getSite(site.id);
+      assert.deepEqual([s2.domain, s2.domain_status], ['not-ours-test.invalid', 'dns_pending']);
+      r = await fetch(`${base}/admin`, { headers: { cookie } });
+      assert.match(await r.text(), /ממתין ל-DNS/);
+      r = await fetch(`${base}/admin/sites/${site.id}/domain`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ action: 'cancel' }) });
+      assert.equal(db.getSite(site.id).domain, null);
+    } finally { server.close(); }
+  } finally {
+    globalThis.fetch = realFetch;
+    config.baseDomain = savedBase; config.server.ip = savedIp; Object.assign(config.porkbun, savedPb);
+  }
+});

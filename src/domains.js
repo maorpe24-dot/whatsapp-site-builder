@@ -1,3 +1,4 @@
+import dnsPromises from 'node:dns/promises';
 import { config } from './config.js';
 
 const API = 'https://api.porkbun.com/api/json/v3';
@@ -59,18 +60,53 @@ export function candidates(nameOrDomain, baseSlug) {
   return SUGGEST_TLDS.map((t) => `${label}.${t}`);
 }
 
+/** Our server's public IPv4: SERVER_IP, or read from an sslip.io base domain (162-55-51-97.sslip.io). */
+export function serverIp() {
+  if (config.server?.ip) return config.server.ip;
+  const m = /^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.sslip\.io$/.exec(config.baseDomain || '');
+  return m ? m.slice(1).join('.') : '';
+}
+
+const API_ACCESS_HELP = 'ב-Porkbun צריך לאפשר API לדומיין: Account → API Access → "Opt In All Domains" (או בדומיין עצמו: Details → API Access → On).';
+
+/** Points domain + www at our server in Porkbun DNS (removes the parking records Porkbun adds). */
+export async function pointDns(domain, ip = serverIp()) {
+  if (!ip) throw new Error('חסרה כתובת ה-IP של השרת (SERVER_IP)');
+  try {
+    const { records = [] } = await call(`/dns/retrieve/${domain}`);
+    for (const r of records) {
+      const host = r.name === domain ? '' : r.name.replace(`.${domain}`, '');
+      if (['', 'www', '*'].includes(host) && ['A', 'AAAA', 'ALIAS', 'CNAME'].includes(r.type)) await call(`/dns/delete/${domain}/${r.id}`);
+    }
+    for (const name of ['', 'www']) await call(`/dns/create/${domain}`, { type: 'A', name, content: ip, ttl: '600' });
+  } catch (e) {
+    if (/API_ACCESS|api access/i.test(e.message)) throw new Error(`${e.message}. ${API_ACCESS_HELP}`);
+    throw e;
+  }
+}
+
+/** Does the domain (and www) already resolve to our server? */
+export async function dnsStatus(domain, ip = serverIp(), resolve4 = dnsPromises.resolve4) {
+  const look = async (h) => { try { return await resolve4(h); } catch { return []; } };
+  const [root, www] = await Promise.all([look(domain), look(`www.${domain}`)]);
+  return { root: root.includes(ip), www: www.includes(ip), rootIps: root, wwwIps: www, ip };
+}
+
+/** What the owner must set at their registrar to connect a domain they already own. */
+export function dnsInstructions(domain, ip = serverIp()) {
+  return `בהגדרות ה-DNS של ${domain} אצל החברה שבה הוא רשום (לדוגמה Domain The Net, LiveDNS, GoDaddy, Namecheap):\n1. רשומת A, שם: @ (או ריק), ערך: ${ip}\n2. רשומת A, שם: www, ערך: ${ip}\n3. למחוק רשומות A / CNAME / ALIAS ישנות של @ ושל www.\nהשינוי נקלט בדרך כלל תוך כמה דקות עד שעה.`;
+}
+
 /**
- * Registers a domain and points it at our server. Only called from the admin panel,
+ * Registers a domain (1 year) and points it at our server. Only called from the admin panel,
  * because it spends real money from the Porkbun balance.
  */
 export async function registerDomain(domain, costUsd, { dryRun = false } = {}) {
   if (!porkbunConfigured()) throw new Error('Porkbun API keys are not set');
   const cost = Math.round(costUsd * 100);
-  const res = await call(`/domain/create/${domain}`, { cost, agreeToTerms: 'yes', dryRun });
-  if (!dryRun && process.env.SERVER_IP) {
-    for (const name of ['', 'www']) {
-      await call(`/dns/create/${domain}`, { type: 'A', name, content: process.env.SERVER_IP, ttl: '600' }).catch((e) => console.error(e.message));
-    }
+  const res = await call(`/domain/create/${domain}`, { cost, agreeToTerms: 'yes', ...(dryRun && { dryRun: true }) });
+  if (!dryRun) {
+    try { await pointDns(domain); } catch (e) { res.dnsError = e.message; }
   }
   return res;
 }

@@ -48,6 +48,7 @@ export const config = {
     address: env.BRAND_ADDRESS || '',
     email: env.BRAND_EMAIL || '',
   },
+  server: { ip: env.SERVER_IP || '' },
   domainMarkupIls: Number(env.DOMAIN_MARKUP_ILS || 40),
   usdToIls: Number(env.USD_TO_ILS || 3.7),
   // Only numbers the admin approved (after payment) can use the bot.
@@ -86,6 +87,7 @@ export const EDITABLE = [
   { key: 'pexels.apiKey', label: 'Pexels API key (תמונות מקצועיות לפי תחום העסק, חינם)', secret: true },
   { key: 'photoroom.apiKey', label: 'Photoroom API key (עריכת תמונות מקצועית)', secret: true },
   { key: 'photoroom.studio', label: 'רקע סטודיו AI (true/false, דורש Plus plan)' },
+  { key: 'server.ip', label: 'כתובת IP של השרת (לחיבור דומיינים; ריק = אוטומטי)' },
   { key: 'porkbun.apiKey', label: 'Porkbun API key', secret: true },
   { key: 'porkbun.secretKey', label: 'Porkbun secret key', secret: true },
 ];

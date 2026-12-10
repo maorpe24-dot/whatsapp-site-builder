@@ -8,7 +8,8 @@ import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue } fr
 import * as db from './db.js';
 import { handleIncoming, onApproved, swapSiteStock } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber } from './whatsapp.js';
-import { registerDomain, checkDomains } from './domains.js';
+import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured } from './domains.js';
+import { normalizeDomain } from './slug.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
@@ -227,7 +228,7 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו'));
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp() })));
 
   // Send a free-text WhatsApp message to a customer from the bot number
   // (works inside the 24h window after the customer's last message).
@@ -303,35 +304,82 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin?msg=' + encodeURIComponent(updated ? `🔄 ${site.business.name}: הוחלפו ${old.length} תמונות ב-${fresh.length} חדשות.` : `לא נמצאו תמונות חלופיות ל-${site.business.name}.`));
   });
 
+  // Domain is live: show it on the site, warm up the HTTPS certificate, tell the customer.
+  async function activateDomain(site, notify = true) {
+    const updated = db.updateSite(site.id, { domain_status: 'active' });
+    writeSite(updated);
+    fetch(`https://${site.domain}/`).catch(() => {}); // Caddy issues the certificate on the first visit
+    if (notify) await io.sendText(site.owner_phone, `🎉 הדומיין שלך פעיל! האתר זמין עכשיו בכתובת https://${site.domain}\n(בחלק מהמכשירים זה יכול לקחת עד שעה)`).catch(() => {});
+    return updated;
+  }
+
   app.post('/admin/sites/:id/domain', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
-    const site = db.getSite(Number(req.params.id));
-    if (!site?.domain) return res.redirect('/admin?msg=' + encodeURIComponent('לאתר אין דומיין מבוקש'));
+    let site = db.getSite(Number(req.params.id));
+    if (!site) return res.redirect('/admin?msg=' + encodeURIComponent('האתר לא נמצא'));
+    const action = req.body.action;
     let msg;
     try {
-      if (req.body.action === 'activate') {
-        db.updateSite(site.id, { domain_status: 'active' });
-        msg = `${site.domain} סומן כפעיל. ודא שרשומת A מפנה לשרת.`;
-      } else if (req.body.action === 'quote' || req.body.action === 'register') {
-        const [q] = await checkDomains([site.domain]);
-        if (!q.available) throw new Error('הדומיין כבר לא פנוי');
-        if (req.body.action === 'quote') {
-          const r = await registerDomain(site.domain, q.costUsd, { dryRun: true });
-          msg = `בדיקה (בלי חיוב): ${site.domain} עולה ${q.costUsd}$. ${r.message || ''}`;
-        } else {
-          await registerDomain(site.domain, q.costUsd);
-          db.updateSite(site.id, { domain_status: 'active' });
-          await io.sendText(site.owner_phone, `🎉 הדומיין שלך פעיל! האתר זמין עכשיו בכתובת https://${site.domain}\n(ייתכן שייקח עד שעה עד שיעבוד בכל מקום)`).catch(() => {});
-          msg = `${site.domain} נרשם והופעל`;
+      if (req.body.domain !== undefined && ['quote', 'register', 'connect'].includes(action)) {
+        const d = normalizeDomain(req.body.domain);
+        if (!d) throw new Error('כתובת דומיין לא תקינה. לדוגמה: pizza-moshe.com');
+        const other = db.getSiteByDomain(d);
+        if (other && other.id !== site.id) throw new Error(`${d} כבר מחובר לאתר אחר (${other.business.name})`);
+        if (d !== site.domain) site = db.updateSite(site.id, { domain: d, domain_status: site.domain_status === 'active' ? 'active' : (site.domain_status || 'requested') });
+      }
+      const d = site.domain;
+      if (!d && action !== 'cancel') throw new Error('לא הוזן דומיין');
+      if (action === 'quote') {
+        if (!porkbunConfigured()) throw new Error('כדי לבדוק ולקנות דומיינים צריך להכניס בהגדרות Porkbun API key ו-secret.');
+        const [q] = await checkDomains([d]);
+        if (!q.available) msg = `❌ ${d} תפוס${q.premium ? ' (דומיין פרימיום)' : ''}. נסה שם אחר, או אם הוא של הלקוח לחץ "יש ללקוח דומיין, חבר".`;
+        else {
+          const dry = await registerDomain(d, q.costUsd, { dryRun: true }).catch((e) => ({ message: e.message }));
+          msg = `✅ ${d} פנוי. מחיר לשנה ב-Porkbun: ${q.costUsd}$ (ללקוח לפי המחירון: ${q.priceIls} ₪).${dry?.message ? `\nבדיקת רכישה: ${dry.message}` : ''}`;
+          db.updateSite(site.id, { domain_price_ils: q.priceIls });
         }
-      } else if (req.body.action === 'cancel') {
-        db.updateSite(site.id, { domain: null, domain_status: null, domain_price_ils: null });
-        msg = 'בקשת הדומיין בוטלה';
+      } else if (action === 'register') {
+        if (!porkbunConfigured()) throw new Error('כדי לקנות דומיינים צריך להכניס בהגדרות Porkbun API key ו-secret.');
+        const [q] = await checkDomains([d]);
+        if (!q.available) throw new Error(`${d} כבר לא פנוי`);
+        const r = await registerDomain(d, q.costUsd);
+        site = db.updateSite(site.id, { domain_status: 'dns_pending', domain_price_ils: q.priceIls });
+        if (r.dnsError) msg = `✅ ${d} נקנה (${q.costUsd}$), אבל הפניית ה-DNS נכשלה:\n${r.dnsError}\nאחרי התיקון לחץ "בדוק עכשיו".`;
+        else {
+          const st = await dnsStatus(d);
+          if (st.root) { await activateDomain(site); msg = `🎉 ${d} נקנה (${q.costUsd}$), הופנה לשרת והופעל. הלקוח קיבל הודעה.`; }
+          else msg = `✅ ${d} נקנה (${q.costUsd}$) וה-DNS הוגדר לשרת. ההפעלה תקרה לבד תוך כמה דקות (המערכת בודקת כל 5 דקות), והלקוח יקבל הודעה.`;
+        }
+      } else if (action === 'connect' || action === 'check') {
+        const st = await dnsStatus(d);
+        if (st.root) {
+          if (site.domain_status !== 'active') { await activateDomain(site); msg = `🎉 ${d} מפנה לשרת והופעל, כולל HTTPS. הלקוח קיבל הודעה.${st.www ? '' : '\n(שים לב: www עוד לא מפנה. כדאי להוסיף גם רשומת A ל-www.)'}`; }
+          else msg = `✅ ${d} מפנה לשרת (${st.ip})${st.www ? ', גם www' : ', אבל www עוד לא'}.`;
+        } else {
+          if (site.domain_status !== 'active') db.updateSite(site.id, { domain_status: 'dns_pending' });
+          msg = `⏳ ${d} עוד לא מפנה לשרת${st.rootIps.length ? ` (כרגע מפנה ל-${st.rootIps.join(', ')})` : ''}.\n\n${dnsInstructions(d)}\n\nהמערכת תבדוק לבד כל 5 דקות ותפעיל אוטומטית.`;
+        }
+      } else if (action === 'activate') {
+        await activateDomain(site);
+        msg = `${d} הופעל.`;
+      } else if (action === 'cancel') {
+        const updated = db.updateSite(site.id, { domain: null, domain_status: null, domain_price_ils: null });
+        writeSite(updated);
+        msg = 'הדומיין נותק מהאתר';
       }
     } catch (e) {
       msg = `שגיאה: ${e.message}`;
     }
     res.redirect('/admin?msg=' + encodeURIComponent(msg || ''));
   });
+
+  // Domains waiting for DNS: check every 5 minutes and switch them on by themselves.
+  if (!process.env.NODE_TEST_CONTEXT) {
+    setInterval(async () => {
+      for (const site of db.listSites().filter((x) => x.domain && x.domain_status === 'dns_pending')) {
+        try { if ((await dnsStatus(site.domain)).root) await activateDomain(site); } catch (e) { console.error('dns check', site.domain, e.message); }
+      }
+    }, 5 * 60 * 1000).unref();
+  }
 
   // ---------- chat simulator (test the bot without Meta) ----------
   if (config.enableSimulator) {
