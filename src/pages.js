@@ -74,7 +74,7 @@ ${sites.map((s) => `<tr>
   <td><input type="checkbox" form="bulkDel" name="ids" value="${s.id}" aria-label="סמן למחיקה"></td>
   <td><b>${esc(s.business.name)}</b><br><small>${esc(s.business.category)}</small><br><small style="color:#888">עודכן: ${esc(String(s.updated_at || '').slice(0, 10))}</small></td>
   <td dir="ltr">+${esc(s.owner_phone)}</td>
-  <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a></td>
+  <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a>${(s.content.stock || []).length ? `<form class="inline" method="post" action="/admin/sites/${s.id}/swap-photos"><button class="grey" title="מחליף את התמונות שהמערכת בחרה (תמונות של הלקוח נשארות)">🔄 החלף תמונות (${s.content.stock.length})</button></form>` : ''}</td>
   <td>${s.domain ? `${esc(s.domain)}<br><span class="badge ${esc(s.domain_status)}">${s.domain_status === 'active' ? 'פעיל' : 'ממתין לתשלום'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}` : '—'}</td>
   <td>${s.domain && s.domain_status !== 'active' ? `<form class="inline" method="post" action="/admin/sites/${s.id}/domain">
       <button class="grey" name="action" value="quote">בדיקת מחיר (בלי חיוב)</button>

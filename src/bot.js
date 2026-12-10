@@ -452,24 +452,31 @@ async function buildSite(user, io) {
   return sendDesigns(site, io);
 }
 
-async function swapStockPhotos(user, site, io) {
-  if (!stockOn()) return dropStockPhotos(user, site, io, false);
+/** Replaces the stock photos of a site with different ones (never a rejected one). Customer's own photos stay. */
+export async function swapSiteStock(site) {
   const old = site.content.stock || [];
   const oldFiles = new Set(old.map((x) => x.file));
   const own = site.photos.filter((p) => !oldFiles.has(p));
   const rejected = [...new Set([...(site.content.rejectedStock || []), ...old.map((x) => x.id)])];
-  await io.sendText(user.phone, '🔄 מחליף את התמונות שבחרתי בתמונות אחרות מהתחום שלך. רגע...');
   const fresh = await addStockPhotos(site.slug, site.business.category, Math.max(3, Math.min(6, old.length || 4)), { skipIds: rejected }).catch((e) => { console.error('swap stock failed', e.message); return []; });
-  if (!fresh.length) {
-    return io.sendButtons(user.phone, `לא מצאתי כרגע תמונות אחרות שמתאימות לתחום. הכי טוב: שלח לי תמונות שלך מהעסק, ואני אשים אותן במקום.`, [{ id: 'own_photos', title: '📸 אשלח משלי' }, DONE_EDIT_BTN]);
-  }
-  const undo = { content: site.content, photos: site.photos };
+  if (!fresh.length) return { old, fresh, own, updated: null };
   const ownFirst = site.photos[0] && !oldFiles.has(site.photos[0]);
   const photos = ownFirst ? [...own, ...fresh.map((x) => x.file)] : [...fresh.map((x) => x.file), ...own];
   const updated = db.updateSite(site.id, { content: { ...site.content, stock: fresh, rejectedStock: rejected.slice(-200) }, photos });
   writeSite(updated);
+  return { old, fresh, own, updated };
+}
+
+async function swapStockPhotos(user, site, io) {
+  if (!stockOn()) return dropStockPhotos(user, site, io, false);
+  await io.sendText(user.phone, '🔄 מחליף את התמונות שבחרתי בתמונות אחרות מהתחום שלך. רגע...');
+  const undo = { content: site.content, photos: site.photos };
+  const { old, fresh, own, updated } = await swapSiteStock(site);
+  if (!updated) {
+    return io.sendButtons(user.phone, `לא מצאתי כרגע תמונות אחרות שמתאימות לתחום. הכי טוב: שלח לי תמונות שלך מהעסק, ואני אשים אותן במקום.`, [{ id: 'own_photos', title: '📸 אשלח משלי' }, DONE_EDIT_BTN]);
+  }
   user.state = 'editing'; user.draft = { ...user.draft, undo }; db.saveUser(user);
-  return io.sendButtons(user.phone, `✅ החלפתי ${old.length ? `את ${old.length} התמונות` : 'את התמונות'} ב-${fresh.length} תמונות חדשות${own.length ? ' (התמונות ששלחת נשארו)' : ''}:\n${siteUrl(updated)}\n\nעדיין לא זה? לחץ *🔄 תמונות אחרות* שוב, או שלח תמונות משלך.`,
+  return io.sendButtons(user.phone, `✅ החלפתי ${old.length ? `את ${old.length} התמונות` : 'את התמונות'} ב-${fresh.length} תמונות חדשות${own.length ? ' (התמונות ששלחת נשארו)' : ''}:\n${siteUrl(updated)}\n\nאם אתה עדיין רואה את הישנות, רענן את הדף. עדיין לא זה? לחץ *🔄 תמונות אחרות* שוב, או שלח תמונות משלך.`,
     [{ id: 'swap_photos', title: '🔄 תמונות אחרות' }, { id: 'own_photos', title: '📸 אשלח משלי' }, { id: 'undo', title: '↩️ בטל' }]);
 }
 

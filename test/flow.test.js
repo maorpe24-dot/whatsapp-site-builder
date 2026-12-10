@@ -862,3 +862,21 @@ test('after build: "I don\'t want these photos" swaps stock photos; "delete all 
     cfg.pixabay = { ...(cfg.pixabay || {}), apiKey: prev };
   }
 });
+
+test('site pages are served with no-cache so photo swaps show at once', async () => {
+  const site = db.listSites()[0];
+  writeSite(site);
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  try {
+    const port = server.address().port;
+    const r = await fetch(`http://127.0.0.1:${port}/s/${site.slug}/`);
+    assert.equal(r.status, 200, await r.clone().text());
+    assert.equal(r.headers.get('cache-control'), 'no-cache');
+    const r2 = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port, path: '/', headers: { host: `${site.slug}.example.co.il` } }, (res) => { res.resume(); resolve(res); }).on('error', reject);
+    });
+    assert.equal(r2.statusCode, 200);
+    assert.equal(r2.headers['cache-control'], 'no-cache');
+  } finally { server.close(); }
+});
