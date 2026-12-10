@@ -22,6 +22,12 @@ function whoisIl(domain, timeoutMs = 6000) {
   });
 }
 
+/** Direct link to buy the domain: LiveDNS for Israeli domains, Porkbun for the rest. */
+export function buyUrl(domain) {
+  const d = encodeURIComponent(String(domain || '').trim().toLowerCase());
+  return isIlDomain(domain) ? `https://domains.livedns.co.il/DomainWhois.aspx?Domain=${d}` : `https://porkbun.com/checkout/search?q=${d}`;
+}
+
 /** Is a .il domain free? available: null when the whois server could not be reached. */
 export async function checkIlDomain(domain, lookup = whoisIl) {
   if (inTests() && lookup === whoisIl) return { domain, available: !(domain.length % 3 === 0 || domain.startsWith('test')), premium: false, costUsd: null, il: true, mock: true };

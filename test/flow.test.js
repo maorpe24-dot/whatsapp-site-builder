@@ -115,7 +115,7 @@ test('domain request flow (demo mode) creates a lead for the admin', async () =>
   await say(io, { buttonId: 'pick_0' });
   assert.match(last(io).text, /שמרתי לך/);
   assert.doesNotMatch(last(io).text, /₪/);
-  assert.ok(io.sent.some((m) => m.to === '972599999999' && /ליד חדש/.test(m.text)));
+  assert.ok(io.sent.some((m) => m.to === '972599999999' && /ליד חדש/.test(m.text) && /🛒 לקנייה: https:\/\//.test(m.text)));
   const site = db.getSiteBySlug('pitza-msha');
   assert.equal(site.domain_status, 'requested');
   assert.equal(site.domain, offer.buttons[0].title);
@@ -972,4 +972,10 @@ test('.co.il availability is read from the ISOC-IL whois answer', async () => {
   assert.equal(taken.available, false);
   const down = await checkIlDomain('x.co.il', async () => { throw new Error('timeout'); });
   assert.equal(down.available, null);
+});
+
+test('buy links: LiveDNS for .co.il, Porkbun for the rest', async () => {
+  const { buyUrl } = await import('../src/domains.js');
+  assert.equal(buyUrl('pizza.co.il'), 'https://domains.livedns.co.il/DomainWhois.aspx?Domain=pizza.co.il');
+  assert.equal(buyUrl('pizza.com'), 'https://porkbun.com/checkout/search?q=pizza.com');
 });

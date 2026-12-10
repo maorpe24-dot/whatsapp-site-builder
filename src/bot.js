@@ -7,7 +7,7 @@ import { generateContent } from './ai.js';
 import { addStockPhotos, stockOn } from './stock.js';
 import { makeSocialImages, socialTexts, guideSteps, GUIDE_BUTTONS, PLATFORM_NAME } from './social.js';
 import { savePhotos, writeSite, designsFor, parseProduct, formatPrice } from './generator.js';
-import { candidates, checkDomains, isIlDomain } from './domains.js';
+import { candidates, checkDomains, isIlDomain, buyUrl } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
 import { editorUrl } from './editor.js';
@@ -70,7 +70,7 @@ const T = {
   offer: (list) => `אלה הדומיינים הפנויים (הדומיין כלול בדמי ההקמה, בלי תוספת תשלום, כולל חיבור לאתר ו-SSL):\n${list}\n\nבחר אחד מהכפתורים:`,
   requested: (d) => `מעולה! שמרתי לך את *${d}* ✅\nהדומיין כלול בדמי ההקמה, בלי תוספת תשלום. נציג יחזור אליך בקרוב, ואחרי הרישום האתר יעבור לכתובת החדשה אוטומטית.`,
   menu: 'מה תרצה לעשות?',
-  pending: 'היי! 👋 תודה שפנית ל-SiteUp.\nאנחנו בונים לעסק שלך אתר מקצועי, ישר מהוואטסאפ.\n\n💰 *המחירים שלנו:*\n🔥 *מבצע היכרות ל-10 הלקוחות הראשונים:* הקמת אתר ב-*300 ₪* בלבד (במקום 500 ₪), כולל דומיין משלך (למשל .co.il)\n• מנוי חודשי: 39 ₪, כולל אחסון ועדכונים קטנים\n• בלי התחייבות: אפשר לבטל בכל חודש\n\n✅ מה מקבלים: דף נחיתה מעוצב, המלצות של לקוחות, כפתור חיוג ווואטסאפ, מותאם לנייד ולגוגל.\n\nהשירות פתוח ללקוחות רשומים בלבד. קיבלנו את הפנייה שלך, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום 😊\nאחרי האישור תוכל להתחיל לבנות את האתר ישר מכאן.',
+  pending: 'היי! 👋 תודה שפנית ל-SiteUp.\nאנחנו בונים לעסק שלך אתר מקצועי, ישר מהוואטסאפ.\n\n💰 *המחירים שלנו:*\n🔥 *מבצע היכרות ל-10 הלקוחות הראשונים:* הקמת אתר ב-*300 ₪* בלבד (במקום 500 ₪), כולל דומיין משלך (למשל .co.il)\n• מנוי חודשי: 39 ₪, כולל אחסון, חידוש הדומיין ועדכונים קטנים\n• בלי התחייבות: אפשר לבטל בכל חודש\n\n✅ מה מקבלים: דף נחיתה מעוצב, המלצות של לקוחות, כפתור חיוג ווואטסאפ, מותאם לנייד ולגוגל.\n\nהשירות פתוח ללקוחות רשומים בלבד. קיבלנו את הפנייה שלך, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום 😊\nאחרי האישור תוכל להתחיל לבנות את האתר ישר מכאן.',
   pendingAgain: 'תודה! 🙏 הפנייה שלך אצלנו. השירות פתוח ללקוחות רשומים בלבד, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום.',
   approved: 'החשבון שלך אושר ✅ אפשר להתחיל!',
   error: 'אופס, משהו השתבש אצלי 😅 נסה שוב עוד רגע.',
@@ -373,7 +373,7 @@ ${site.business.name}
       go('site_ready', { offers: undefined });
       if (config.admin.whatsapp) {
         await io.sendText(config.admin.whatsapp,
-          `💰 ליד חדש לדומיין (כלול בדמי ההקמה)\n${site.business.name}\n${offer.domain}${isIlDomain(offer.domain) ? ' – לרשום ידנית אצל רשם ישראלי' : offer.costUsd != null ? ` (עלות ${offer.costUsd}$)` : ''}\nלקוח: +${user.phone}\n${config.publicUrl}/admin`).catch(() => {});
+          `💰 ליד חדש לדומיין (כלול בדמי ההקמה)\n${site.business.name}\n${offer.domain}${isIlDomain(offer.domain) ? ' – לרשום ידנית אצל רשם ישראלי' : offer.costUsd != null ? ` (עלות ${offer.costUsd}$)` : ''}\n🛒 לקנייה: ${buyUrl(offer.domain)}\nלקוח: +${user.phone}\n${config.publicUrl}/admin`).catch(() => {});
       }
       return say(T.requested(offer.domain));
     }

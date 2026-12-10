@@ -1,5 +1,6 @@
 import { funnelSummary, STATUS_LABEL, customerStatus, journeySteps, STAGES } from './funnel.js';
 import { designsFor } from './templates.js';
+import { buyUrl } from './domains.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -33,7 +34,7 @@ const STYLE = `<style>
 const NAV = `<nav><a href="/admin">ניהול</a><a href="/admin/settings">הגדרות</a><a href="/sim">סימולטור צ'אט</a>
   <form class="inline" method="post" action="/logout" style="float:left"><button class="grey">התנתק</button></form></nav>`;
 
-const DOMAIN_STATUS = { active: '✅ פעיל', requested: 'הלקוח ביקש · ממתין לתשלום', dns_pending: '⏳ ממתין ל-DNS' };
+const DOMAIN_STATUS = { active: '✅ פעיל', requested: 'הלקוח ביקש · לקנות ולחבר', dns_pending: '⏳ ממתין ל-DNS' };
 
 // One place to buy a domain for a site, or connect one the customer already owns.
 function domainActions(s, serverIp) {
@@ -109,7 +110,7 @@ ${sites.map((s) => `<tr>
   <td><b>${esc(s.business.name)}</b><br><small>${esc(s.business.category)}</small><br><small style="color:#888">עודכן: ${esc(String(s.updated_at || '').slice(0, 10))}</small></td>
   <td dir="ltr">+${esc(s.owner_phone)}</td>
   <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a>${(s.content.stock || []).length ? `<form class="inline" method="post" action="/admin/sites/${s.id}/swap-photos"><button class="grey" title="מחליף את התמונות שהמערכת בחרה (תמונות של הלקוח נשארות)">🔄 החלף תמונות (${s.content.stock.length})</button></form>` : ''}</td>
-  <td>${s.domain ? `<b dir="ltr">${esc(s.domain)}</b><br><span class="badge ${esc(s.domain_status)}">${DOMAIN_STATUS[s.domain_status] || 'ממתין'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}` : '—'}</td>
+  <td>${s.domain ? `<b dir="ltr">${esc(s.domain)}</b><br><span class="badge ${esc(s.domain_status)}">${DOMAIN_STATUS[s.domain_status] || 'ממתין'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}${s.domain_status !== 'active' ? `<br><a href="${esc(buyUrl(s.domain))}" target="_blank" rel="noopener">🛒 קנה את הדומיין</a>` : ''}` : '—'}</td>
   <td>${domainActions(s, serverIp)}
     <form class="inline" method="post" action="/admin/sites/delete" onsubmit="return confirm('למחוק את האתר ${esc(s.business.name).replace(/'/g, '')}? הוא יירד מהאוויר מיד.')"><input type="hidden" name="ids" value="${s.id}"><button class="grey">🗑 מחק</button></form></td>
 </tr>`).join('') || '<tr><td colspan="6">עדיין אין אתרים</td></tr>'}
