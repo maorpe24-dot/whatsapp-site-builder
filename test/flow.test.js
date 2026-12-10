@@ -1035,3 +1035,29 @@ test('admin shows the last incoming webhook messages (to see if a customer messa
     assert.match(html, /audio/);
   } finally { server.close(); }
 });
+
+test('social links: "I have both" -> simple copy-the-link steps, user name or pasted share text works', async () => {
+  const { pickSocial } = await import('../src/bot.js');
+  assert.equal(pickSocial('ig', 'pizza.moshe'), 'https://www.instagram.com/pizza.moshe');
+  assert.equal(pickSocial('ig', 'https://www.instagram.com/pizza.moshe?igsh=abc123'), 'https://www.instagram.com/pizza.moshe');
+  assert.match(pickSocial('fb', 'תראה את הדף שלי https://www.facebook.com/share/1AbCdEf/ בפייסבוק'), /^https:\/\/www\.facebook\.com\/share\/1AbCdEf/);
+  assert.equal(pickSocial('fb', 'pizzamoshe'), 'https://www.facebook.com/pizzamoshe');
+  assert.equal(pickSocial('fb', 'יש לי דף'), '');
+
+  const io = fakeIO();
+  const p = '972507771111';
+  const S = (m) => handleIncoming({ from: p, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
+  await S({ buttonId: 'social_have' });
+  assert.deepEqual(last(io).buttons.map((b) => b.id), ['have_fb', 'have_ig', 'have_both']);
+  await S({ buttonId: 'have_both' });
+  assert.match(last(io).text, /העתק קישור/);
+  await S({ text: 'לא יודע' });
+  assert.match(last(io).text, /לא הצלחתי לזהות/);
+  await S({ text: 'https://www.facebook.com/share/XyZ123/' });
+  assert.match(last(io).text, /אינסטגרם/);
+  await S({ text: 'yossi.wood' });
+  const site = db.listSites().find((x) => x.owner_phone === p);
+  assert.equal(site.business.instagram, 'https://www.instagram.com/yossi.wood');
+  assert.match(site.business.facebook, /facebook\.com\/share\/XyZ123/);
+  assert.equal(db.getUser(p).state, 'site_ready');
+});

@@ -64,6 +64,7 @@ const T = {
   guideLater: 'בסדר גמור! כשתרצה להמשיך, פשוט כתוב לי *פייסבוק* או *אינסטגרם* ונמשיך מאיפה שעצרנו.',
   guideNext: (name) => `מעולה! 🎉 עכשיו נעבור ל*${name}*.`,
   socialSaved: (names, url) => `✅ חיברתי את ${names} לאתר:\n${url}`,
+  whichSocial: 'מעולה! מה יש לעסק?',
   socialBad: 'לא זיהיתי קישור לפייסבוק או לאינסטגרם. שלח קישור מלא (facebook.com/...) או שם משתמש באינסטגרם (@...).',
   updated: (url) => `✅ האתר עודכן עם התמונות החדשות:\n${url}`,
   askDomain: 'איזה דומיין היית רוצה? כתוב שם באנגלית (למשל *pizzamoshe*) או דומיין מלא (למשל *pizzamoshe.com*).',
@@ -169,8 +170,14 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   }
   if (MENU.test(text)) return ask(T.menu, menuButtons(!!site));
   if (btn === 'view' && site) return say(siteUrl(site));
-  if (site && /(facebook\.com|fb\.com|fb\.me|instagram\.com)/i.test(text)) return saveSocial(user, site, text, io);
-  if (site && btn === 'social_have') { go('ask_social_links'); return say(T.sendSocial); }
+  if (site && user.state !== 'social_link' && /(facebook\.com|fb\.com|fb\.me|instagram\.com)/i.test(text)) return saveSocial(user, site, text, io);
+  if (site && btn === 'social_have') { go('ask_social_links'); return ask(T.whichSocial, SOCIAL_WHICH_BTNS); }
+  if (site && /^have_(fb|ig|both)$/.test(btn || '')) {
+    const queue = btn === 'have_both' ? ['fb', 'ig'] : [btn.slice(5)];
+    go('social_link', { ...user.draft, linkQueue: queue });
+    return ask(LINK_HELP[queue[0]], LINK_BTNS);
+  }
+  if (site && btn === 'link_skip' && user.state === 'social_link') return nextSocialLink(user, site, io, null);
   // ----- guided opening of Facebook / Instagram -----
   if (site && (btn === 'social_help' || /^(?:(?:תעזור לי |עזרה )?(?:ל)?פתוח |פתיחת )?(?:דף |עמוד |חשבון )?(?:פייסבוק|אינסטגרם|פייסבוק ואינסטגרם)$/.test(text))) {
     if (/^.*אינסטגרם$/.test(text) && !/פייסבוק/.test(text)) return startGuide(user, site, ['ig'], io);
@@ -389,7 +396,15 @@ ${site.business.name}
 
     case 'ask_social_links':
       if (site && text) return saveSocial(user, site, text, io);
-      return say(T.sendSocial);
+      return ask(T.whichSocial, SOCIAL_WHICH_BTNS);
+
+    // One platform at a time, with simple "how to copy the link" steps. A bare user name is fine too.
+    case 'social_link': {
+      const p = (user.draft.linkQueue || ['fb'])[0];
+      const url = site && text ? pickSocial(p, text) : '';
+      if (!url) return ask(`${text ? 'לא הצלחתי לזהות 🙈 ' : ''}${LINK_HELP[p]}`, LINK_BTNS);
+      return nextSocialLink(user, site, io, url);
+    }
 
     case 'choose_design':
       if (msg.type === 'image' && site) return addPhotoToSite(site, msg, io, ackDelayMs);
@@ -544,7 +559,7 @@ async function applyDesign(user, site, id, io) {
     user.state = 'ask_social';
     db.saveUser(user);
     return io.sendButtons(user.phone, T.askSocial, [
-      { id: 'social_have', title: 'יש לי, אשלח קישור' }, { id: 'social_help', title: 'תעזור לי לפתוח' }, { id: 'social_skip', title: 'לא עכשיו' },
+      { id: 'social_have', title: 'יש לי' }, { id: 'social_help', title: 'תעזור לי לפתוח' }, { id: 'social_skip', title: 'לא עכשיו' },
     ]);
   }
 }
@@ -575,6 +590,42 @@ async function sendGuideStep(user, site, io, prefix = '') {
     await io.sendButtons(user.phone, text, buttons);
   }
   if (step.copy) await io.sendText(user.phone, step.copy);
+}
+
+const SOCIAL_WHICH_BTNS = [{ id: 'have_fb', title: 'פייסבוק' }, { id: 'have_ig', title: 'אינסטגרם' }, { id: 'have_both', title: 'גם וגם' }];
+const LINK_BTNS = [{ id: 'link_skip', title: 'דלג' }, { id: 'social_help', title: 'אין לי, תעזור לפתוח' }];
+const LINK_HELP = {
+  ig: '📸 *אינסטגרם*: פשוט כתוב לי את *שם המשתמש* שלך, זה שמופיע למעלה בפרופיל.\nלמשל: pizzamoshe\n\n(אם נוח לך יותר: בפרופיל לחץ ⋯ למעלה ← "העתק כתובת URL של הפרופיל", חזור לכאן, לחיצה ארוכה בתיבת ההודעה ← "הדבק" ← שלח)',
+  fb: '👍 *פייסבוק*: ככה מעתיקים את הקישור לדף העסקי (30 שניות):\n1. פתח את אפליקציית פייסבוק ועבור לדף של העסק.\n2. לחץ על *⋯* (שלוש נקודות) מתחת לשם הדף.\n3. לחץ *"העתק קישור"* (או "שתף" ← "העתק קישור").\n4. חזור לכאן, לחיצה ארוכה בתיבת ההודעה ← *"הדבק"* ← שלח.\n\nאם כתוב בדף שם משתמש (למשל @pizzamoshe), אפשר לשלוח רק אותו.',
+};
+
+/** facebook/instagram link from a pasted link, shared text, "@name" or a bare user name. */
+export function pickSocial(platform, text) {
+  const t = String(text || '').trim();
+  const urls = t.match(/(?:https?:\/\/)?(?:[\w-]+\.)*(?:facebook\.com|fb\.com|fb\.me|instagram\.com)\/[^\s]+/gi) || [];
+  for (const u of urls) {
+    const kind = /instagram\.com/i.test(u) ? 'instagram' : 'facebook';
+    if ((platform === 'ig') === (kind === 'instagram')) { const r = socialUrl(kind, u.replace(/[?#].*$/, '')); if (r) return r; }
+  }
+  const name = /^@?([a-z0-9._]{3,50})$/i.exec(t);
+  if (name && !/^\d+$/.test(name[1])) return socialUrl(platform === 'ig' ? 'instagram' : 'facebook', platform === 'ig' ? `@${name[1]}` : `https://www.facebook.com/${name[1]}`);
+  return '';
+}
+
+async function nextSocialLink(user, site, io, url) {
+  const [p, ...rest] = user.draft.linkQueue || ['fb'];
+  let updated = site;
+  if (url) {
+    updated = db.updateSite(site.id, { business: { ...site.business, [p === 'ig' ? 'instagram' : 'facebook']: url } });
+    writeSite(updated);
+    await io.sendText(user.phone, T.socialSaved(PLATFORM_NAME[p], siteUrl(updated)));
+  }
+  if (rest.length) {
+    user.state = 'social_link'; user.draft = { ...user.draft, linkQueue: rest }; db.saveUser(user);
+    return io.sendButtons(user.phone, LINK_HELP[rest[0]], LINK_BTNS);
+  }
+  user.state = 'site_ready'; user.draft = { ...user.draft, linkQueue: undefined }; db.saveUser(user);
+  return io.sendButtons(user.phone, url ? 'סיימנו 🎉 מה עוד?' : T.menu, menuButtons(true));
 }
 
 async function saveSocial(user, site, text, io) {
