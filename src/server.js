@@ -337,7 +337,14 @@ export function createApp({ io = whatsappIO } = {}) {
   app.post('/admin/sites/:id/swap-photos', adminAuth, async (req, res) => {
     const site = db.getSite(Number(req.params.id));
     if (!site) return res.redirect('/admin?msg=' + encodeURIComponent('האתר לא נמצא'));
-    const { old, fresh, updated } = await swapSiteStock(site);
+    let { old, fresh, updated } = await swapSiteStock(site);
+    // Nothing relevant left in the stock sites: remove the unrelated photos rather than keep them.
+    if (!updated && old.length && req.body?.dropIfNone !== '0') {
+      const oldFiles = new Set(old.map((x) => x.file));
+      const rejected = [...new Set([...(site.content.rejectedStock || []), ...old.map((x) => x.id)])];
+      writeSite(db.updateSite(site.id, { content: { ...site.content, stock: [], rejectedStock: rejected.slice(-200) }, photos: site.photos.filter((p) => !oldFiles.has(p)) }));
+      return res.redirect('/admin?msg=' + encodeURIComponent(`${site.business.name}: לא נמצאו במאגרים תמונות שמתאימות לתחום, אז הורדתי את ${old.length} התמונות שלא התאימו. כדאי לבקש מהלקוח תמונות משלו.`));
+    }
     res.redirect('/admin?msg=' + encodeURIComponent(updated ? `🔄 ${site.business.name}: הוחלפו ${old.length} תמונות ב-${fresh.length} חדשות.` : `לא נמצאו תמונות חלופיות ל-${site.business.name}.`));
   });
 

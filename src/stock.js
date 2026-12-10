@@ -18,8 +18,11 @@ export const stockOn = () => !!(config.gemini.apiKey || config.pixabay.apiKey ||
  * plus tags a photo must carry to count as relevant. Photos that are mainly a person/model
  * are pushed down unless the trade itself is about people.
  */
-const P = (re, queries, tags, people = false) => ({ re, queries, tags, people });
+const P = (re, queries, tags, people = false, avoid = []) => ({ re, queries, tags, people, avoid });
 const PROFILES = [
+  // Niche: stock sites have few real styrofoam-shape photos, so be strict and let the owner send their own.
+  P(/קלקר|פוליסטירן|פלסטופור/, ['styrofoam shapes', 'polystyrene foam', 'styrofoam'], ['styrofoam', 'polystyrene', 'thermocol'], false,
+    ['food', 'meat', 'lunch', 'fish', 'sushi', 'market', 'waste', 'trash', 'garbage', 'litter', 'pollution', 'environment', 'tray', 'cup', 'packag', 'construction', 'insulation']),
   P(/ציפורני|מניקור|פדיקור|לק ג'ל/, ['manicure nails', 'nail art design', 'gel nail polish', 'nail salon manicure'], ['nail', 'manicure', 'pedicure', 'polish']),
   P(/גבות|ריסים/, ['eyelash extension', 'eyebrow shaping', 'lashes beauty'], ['eyelash', 'lash', 'eyebrow', 'brow']),
   P(/איפור|מאפר/, ['makeup brushes cosmetics', 'makeup artist', 'cosmetics palette'], ['makeup', 'cosmetic', 'brush', 'lipstick'], true),
@@ -62,10 +65,12 @@ const PEOPLE_TAGS = ['woman', 'girl', 'man', 'model', 'portrait', 'people', 'per
 /** Search plan for a business type: { queries, tags, people }. Curated list first, then Claude, then the raw text. */
 export async function planFor(category) {
   const c = String(category || '');
-  const hit = PROFILES.find((p) => p.re.test(c));
+  // The trade named FIRST wins: "קלקר ... דמוי עוגה" is styrofoam, not a bakery.
+  let hit = null, at = Infinity;
+  for (const p of PROFILES) { const m = c.match(p.re); if (m && m.index < at) { hit = p; at = m.index; } }
   if (hit) return hit;
   const ai = await stockQuery(c);
-  if (ai?.queries?.length) return { queries: ai.queries, tags: ai.tags || [], people: !!ai.people };
+  if (ai?.queries?.length) return { queries: ai.queries, tags: ai.tags || [], people: !!ai.people, avoid: ai.avoid || [] };
   return { queries: [c], tags: [], people: true };
 }
 
@@ -80,6 +85,7 @@ export function scorePhoto(text, plan) {
   const t = words(text);
   const hits = plan.tags.filter((tag) => t.includes(tag)).length;
   if (plan.tags.length && !hits) return null;
+  if ((plan.avoid || []).some((w) => t.includes(w))) return null;
   const people = plan.people ? 0 : PEOPLE_TAGS.filter((w) => new RegExp(`\\b${w}\\b`).test(t)).length;
   const silly = SILLY_TAGS.filter((w) => new RegExp(`\\b${w}\\b`).test(t)).length;
   return hits * 2 - people * 3 - silly * 4;

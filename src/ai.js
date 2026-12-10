@@ -155,13 +155,13 @@ export async function stockQuery(category) {
       max_tokens: 300,
       messages: [{ role: 'user', content: `An Israeli small business describes its trade as: "${String(category).slice(0, 120)}".
 Plan a stock-photo search (Pixabay) for its website. Photos must show THIS trade: its work, tools, products and results, not random people or models.
-Reply with JSON only: {"queries": [3 short English queries, 2-4 words each, most specific first], "tags": [5-8 lowercase English word stems that a relevant photo's tags must contain at least one of], "people": true if the trade is mainly about people's looks (hair, makeup, fitness) else false}` }],
+Reply with JSON only: {"queries": [3 short English queries, 2-4 words each, most specific first], "tags": [5-8 lowercase English word stems that a relevant photo's tags must contain at least one of], "people": true if the trade is mainly about people's looks (hair, makeup, fitness) else false, "avoid": [3-8 lowercase English word stems of photos that look related by a shared word but show something else (e.g. for foam: beer, coffee)]}` }],
     });
     const raw = res.content.find((b) => b.type === 'text')?.text || '';
     const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
     const clean = (a, n) => (Array.isArray(a) ? a : []).map((x) => String(x).toLowerCase().replace(/[^a-z\s-]/g, '').trim()).filter(Boolean).slice(0, n);
     const queries = clean(j.queries, 4);
-    return queries.length ? { queries, tags: clean(j.tags, 10), people: !!j.people } : null;
+    return queries.length ? { queries, tags: clean(j.tags, 10), people: !!j.people, avoid: clean(j.avoid, 10) } : null;
   } catch { return null; }
 }
 

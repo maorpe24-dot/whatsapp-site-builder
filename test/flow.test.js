@@ -732,6 +732,16 @@ test('stock relevance: carpentry keeps wood/work shots, drops unrelated, pushes 
   assert.deepEqual(got.map((g) => g.id), [3, 4, 2]);
 });
 
+test('stock: trade named first wins (styrofoam "cake-like" is not a bakery), avoid words drop look-alikes', async () => {
+  const { planFor, scorePhoto } = await import('../src/stock.js');
+  const plan = await planFor('העסק עוסק במכירת קלקר חתוך לפי הזמנה. אותיות וספרות. דמוי עוגה בצורות וגדלים שונים');
+  assert.match(plan.queries[0], /styrofoam/);
+  assert.equal(scorePhoto('beers, glasses of beer, foam', plan), null);
+  assert.equal(scorePhoto('styrofoam, construction site, waste', plan), null);
+  assert.ok(scorePhoto('polystyrene, texture, white', plan) > 0);
+  assert.match((await planFor('מאפייה ועוגות')).queries[0], /bakery/);
+});
+
 test('funnel: stage + stuck/active/done status per customer', async () => {
   const { customerStatus, funnelSummary } = await import('../src/funnel.js');
   const now = Date.parse('2026-12-09T12:00:00Z');

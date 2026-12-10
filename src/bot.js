@@ -47,6 +47,7 @@ const T = {
   askPhotos: '📸 עכשיו שלח *תמונות* של העסק: העבודות, המקום, המוצרים. עד 12 תמונות.\nהתמונה הראשונה תהיה התמונה הגדולה בראש האתר.\nכשתסיים, לחץ על "בנה את האתר".',
   gotPhotos: (n) => `${n === 1 ? 'קיבלתי תמונה אחת' : `קיבלתי ${n} תמונות`} ✅ אפשר לשלוח עוד, או לבנות את האתר עכשיו.`,
   building: '⏳ בונה לך את האתר... זה לוקח בערך דקה.',
+  nicheNoPhotos: '📸 לתחום שלך כמעט אין תמונות מוכנות טובות במאגרים, אז לא שמתי תמונות שלא קשורות. הכי טוב: צלם 3-6 תמונות של העבודות או המוצרים שלך ושלח לי אותן כאן, וכל תמונה תעלה לאתר מיד.',
   stockAdded: (n, own) => `📸 הוספתי לאתר ${n} תמונות מקצועיות שמתאימות לתחום שלך${own ? ', אחרי התמונות ששלחת' : ''}. לא אוהב אותן? כתוב *תמונות אחרות* ואחליף את כולן, או פשוט שלח תמונות משלך. רוצה עוד? כתוב *עוד תמונות*. תמונה אחת שלא מתאימה: *מחק תמונה 5*.`,
   optedOut: '✅ הוסרת מרשימת הדיוור. לא נשלח לך יותר הודעות פרסומת. הודעות שירות על האתר שלך (אם יש לך) ימשיכו להגיע.',
   built: (url) => `🎉 האתר שלך מוכן!\n${url}\n\nרוצה כתובת משלך, כמו www.העסק-שלך.com? לחץ על "דומיין משלי".\nשליחת תמונות נוספות תעדכן את האתר אוטומטית.`,
@@ -498,6 +499,8 @@ async function buildSite(user, io) {
   user.site_id = site.id;
   db.saveUser(user);
   if (stock.length) await io.sendText(user.phone, T.stockAdded(stock.length, photoNames.length));
+  // Niche trade: the stock sites barely have photos of it, so the owner's own photos are the way.
+  if (stockOn() && stock.length < 3 && photoNames.length < 3) await io.sendText(user.phone, T.nicheNoPhotos);
   // Design already picked from the sketches: go straight to the finished site.
   if (theme) return applyDesign(user, site, theme, io);
   return sendDesigns(site, io);
