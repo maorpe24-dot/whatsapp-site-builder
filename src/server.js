@@ -334,6 +334,13 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin?msg=' + encodeURIComponent(msg));
   });
 
+  // Any site in any design (including designs not offered to customers yet), for the admin to compare.
+  app.get('/admin/sites/:id/design/:n', adminAuth, (req, res) => {
+    const site = db.getSite(Number(req.params.id));
+    if (!site) return res.status(404).send('not found');
+    res.type('html').send(renderSite(site, { theme: Number(req.params.n) || 1, baseHref: `/s/${site.slug}/` }));
+  });
+
   app.post('/admin/sites/:id/swap-photos', adminAuth, async (req, res) => {
     const site = db.getSite(Number(req.params.id));
     if (!site) return res.redirect('/admin?msg=' + encodeURIComponent('האתר לא נמצא'));

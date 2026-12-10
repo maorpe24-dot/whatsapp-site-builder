@@ -581,7 +581,321 @@ ${sections}
 <footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`,
 };
 
-export const TEMPLATES = { showcase: { 1: S1, 2: S2, 3: S3 }, store: { 1: T1, 2: T2, 3: T3 } };
+
+/* ───────────── Modern set (Dec 2026): tech / studio / gradient ─────────────
+ * Fresher, app-like looks: dark glow + glass, a bold bento studio, and a vivid gradient.
+ * Shared: soft reveal on scroll (CSS only, off with reduced motion), pill buttons, big rounded photos. */
+const REVEAL = `
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      main section .wrap > * { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+      @keyframes rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+    }
+  }`;
+const contactBlock = (x, btnCls = 'btn btn-main') => `<a class="big" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  <div class="meta">${x.business.area ? `<span>📍 ${areaLink(x)}</span>` : ''}${x.business.hours ? `<span>🕐 ${x.esc(x.business.hours)}</span>` : ''}</div>
+  ${socialHtml(x)}
+  <a class="${btnCls}" href="${x.esc(x.wa)}">${x.esc(x.c.cta)}</a>`;
+const productsGrid = (x, label = '+ לסל') => `<div class="products">${x.products.map((p, i) => `<div class="product">${img(x, p.photo, p.name)}<div class="pb"><h3>${x.esc(p.name)}</h3>${p.desc ? `<p>${x.esc(p.desc)}</p>` : ''}<div class="row"><b>${price(x, p)}</b>${addBtn(x, i, label)}</div></div></div>`).join('\n  ')}</div>`;
+const navLinks = (x) => `${x.isStore && x.products.length ? '<a href="#shop">מוצרים</a>' : ''}<a href="#about">אודות</a>${x.c.services?.length ? '<a href="#services">שירותים</a>' : ''}${x.gallery.length ? '<a href="#gallery">גלריה</a>' : ''}<a href="#contact">צור קשר</a>`;
+
+/* Tech: dark, glowing color blobs, glass cards, gradient headline. */
+const S4 = {
+  fonts: font('family=Rubik:wght@400;500;700;800'),
+  css: `
+  body { font-family: "Rubik", system-ui, Arial, sans-serif; background: #07080d; color: #e8eaf2; overflow-x: hidden; }
+  html { overflow-x: hidden; }
+  .glow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+  .glow i { position: absolute; width: 520px; height: 520px; border-radius: 50%; filter: blur(110px); opacity: .55; }
+  .glow i:nth-child(1) { background: var(--p); top: -180px; right: -140px; }
+  .glow i:nth-child(2) { background: var(--a); top: 200px; left: -220px; opacity: .35; }
+  .nav { position: sticky; top: 12px; z-index: 5; margin: 12px auto 0; width: min(1080px, calc(100% - 24px)); display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 10px 12px 10px 18px; border-radius: 999px; background: rgba(18,20,30,.72); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.08); }
+  .nav b { font-weight: 800; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav nav { display: none; gap: 22px; } .nav nav a { color: #b8bccb; text-decoration: none; font-size: .95rem; }
+  @media (min-width: 820px) { .nav nav { display: flex; } }
+  .nav .call { background: #fff; color: #07080d; text-decoration: none; font-weight: 700; border-radius: 999px; padding: 8px 16px; font-size: .9rem; white-space: nowrap; }
+  .hero { position: relative; padding: 70px 0 80px; }
+  .hero .wrap { position: relative; z-index: 1; display: grid; gap: 44px; align-items: center; }
+  @media (min-width: 860px) { .hero .wrap { grid-template-columns: 1.1fr 1fr; } }
+  .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: #c9cdda; font-size: .9rem; margin: 0 0 18px; }
+  .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+  .hero h1 { font-size: clamp(2.6rem, 9vw, 4.8rem); line-height: 1.02; font-weight: 800; letter-spacing: -.02em; margin: 0 0 .3em;
+    background: linear-gradient(100deg, #fff 30%, color-mix(in srgb, var(--a) 70%, #fff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { font-size: 1.2rem; color: #aeb3c4; margin: 0 0 1.8em; max-width: 30em; line-height: 1.6; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: .95em 1.7em; border-radius: 999px; font-weight: 700; text-decoration: none; margin: 0 0 .6em .5em; }
+  .btn-main { background: var(--p); color: #fff; box-shadow: 0 10px 34px -8px var(--p); }
+  .btn-ghost { background: rgba(255,255,255,.06); color: #fff; border: 1px solid rgba(255,255,255,.18); }
+  .shot { position: relative; justify-self: center; width: min(100%, 460px); }
+  .shot img { width: 100%; aspect-ratio: 4/5; object-fit: cover; border-radius: 30px; display: block; border: 1px solid rgba(255,255,255,.12); box-shadow: 0 50px 100px -30px color-mix(in srgb, var(--p) 70%, transparent); }
+  .shot .badge { position: absolute; bottom: 22px; right: -12px; background: rgba(15,17,26,.8); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.14); border-radius: 18px; padding: 12px 16px; font-size: .9rem; color: #dfe2ec; }
+  .shot .badge b { display: block; font-size: 1.05rem; color: #fff; }
+  section { position: relative; padding: 84px 0; } section.alt { background: #0c0e16; }
+  .kicker { color: var(--a); font-weight: 700; letter-spacing: .08em; font-size: .85rem; margin: 0 0 10px; }
+  h2 { font-size: clamp(2rem, 6vw, 3.2rem); font-weight: 800; letter-spacing: -.02em; margin: 0 0 .7em; line-height: 1.05; color: #fff; }
+  .lead { font-size: clamp(1.15rem, 2.6vw, 1.45rem); line-height: 1.75; color: #c3c7d4; max-width: 36em; margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { position: relative; border-radius: 24px; padding: 28px; background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); border: 1px solid rgba(255,255,255,.09); overflow: hidden; }
+  .card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: linear-gradient(140deg, color-mix(in srgb, var(--p) 80%, transparent), transparent 45%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+  .card .n { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--p) 22%, transparent); color: #fff; font-weight: 800; margin-bottom: 18px; }
+  .card h3 { margin: 0 0 .35em; font-size: 1.3rem; color: #fff; } .card p { margin: 0; color: #aeb3c4; line-height: 1.6; }
+  .bento { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 170px; gap: 12px; }
+  @media (min-width: 760px) { .bento { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 210px; } }
+  .bento img { width: 100%; height: 100%; object-fit: cover; border-radius: 22px; display: block; border: 1px solid rgba(255,255,255,.08); }
+  .bento img:first-child { grid-column: span 2; grid-row: span 2; }
+  .contact .box { border-radius: 32px; padding: clamp(32px, 6vw, 64px); text-align: center; background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--p) 55%, #07080d), #0e1019 60%); border: 1px solid rgba(255,255,255,.1); }
+  .contact h2 { font-size: clamp(2.2rem, 8vw, 4rem); }
+  .contact .big { display: inline-block; font-size: clamp(1.7rem, 6vw, 2.6rem); font-weight: 800; color: #fff; text-decoration: none; margin-bottom: 14px; direction: ltr; }
+  .contact .meta { color: #c3c7d4; margin: 0 0 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 26px; } .contact .meta a, .contact .social a { color: #fff; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+  .product { border-radius: 22px; overflow: hidden; display: flex; flex-direction: column; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); }
+  .product img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+  .product .pb { padding: 14px 16px 16px; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { margin: 0 0 4px; color: #fff; font-size: 1.1rem; } .product p { margin: 0 0 10px; color: #9ca1b3; font-size: .9rem; }
+  .product .row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; } .product b { color: #fff; font-size: 1.15rem; }
+  .product .add { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--p); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  footer { border-top: 1px solid rgba(255,255,255,.08); color: #9a9fb0; text-align: center; padding: 28px 0; font-size: .9rem; }
+  footer a { color: #c3c7d4; }${REVEAL}`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <p class="kicker">החנות</p><h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
+  ${productsGrid(x)}
+</div>`) : ''),
+    about: (x) => sec('about', '', `<div class="wrap">
+  <p class="kicker">מי אנחנו</p><h2>${x.esc(x.title('about'))}</h2>${x.secPhotos('about')}
+  <p class="lead">${x.esc(x.c.about)}</p>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('services', '', `<div class="wrap">
+  <p class="kicker">מה אנחנו עושים</p><h2>${x.esc(x.title('services'))}</h2>${x.secPhotos('services')}
+  <div class="grid">${x.c.services.map((s, i) => `<div class="card"><div class="n" aria-hidden="true">${String(i + 1).padStart(2, '0')}</div><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('gallery', '', `<div class="wrap">
+  <p class="kicker">עבודות</p><h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}
+  <div class="bento">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', 'contact', `<div class="wrap"><div class="box">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  ${contactBlock(x)}
+</div></div>`),
+  },
+  body: (x, sections) => `<div class="nav"><b>${x.esc(x.business.name)}</b><nav>${navLinks(x)}</nav><a class="call" href="tel:+${x.esc(x.phone)}">חייגו עכשיו</a></div>
+<header class="hero"><div class="glow" aria-hidden="true"><i></i><i></i></div><div class="wrap">
+  <div>
+    <p class="chip">${x.esc(x.business.category ? x.business.category.slice(0, 60) : x.business.area || 'זמינים עכשיו')}</p>
+    <h1>${x.esc(x.c.headline)}</h1>
+    <p>${x.esc(x.c.tagline)}</p>
+    ${heroCta(x, '🛒 לחנות')}<a class="btn btn-ghost" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  </div>
+  ${x.hero ? `<div class="shot">${imgEager(x, x.hero, x.business.name)}<div class="badge"><b>${x.esc(x.business.name)}</b>${x.esc(x.business.area || x.c.cta)}</div></div>` : ''}
+</div></header>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`,
+};
+
+/* Studio: light, bold type, colorful bento tiles, rounded everything. */
+const S5 = {
+  fonts: font('family=Heebo:wght@400;500;700;800;900'),
+  css: `
+  body { font-family: "Heebo", system-ui, Arial, sans-serif; background: #f4f4f1; color: #111; }
+  .nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 18px; }
+  .nav b { font-weight: 900; font-size: 1.25rem; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  .nav b::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: var(--p); transform: rotate(45deg); }
+  .nav nav { display: none; gap: 6px; background: #fff; border-radius: 999px; padding: 5px; }
+  .nav nav a { color: #222; text-decoration: none; padding: 7px 14px; border-radius: 999px; font-weight: 500; font-size: .95rem; }
+  .nav nav a:hover { background: #f0f0ec; }
+  @media (min-width: 820px) { .nav nav { display: flex; } }
+  .nav .call { background: #111; color: #fff; text-decoration: none; font-weight: 700; border-radius: 999px; padding: 10px 18px; font-size: .92rem; white-space: nowrap; }
+  .hero { padding: 26px 0 40px; }
+  .hero .tiles { display: grid; gap: 12px; }
+  @media (min-width: 880px) { .hero .tiles { grid-template-columns: 1.25fr 1fr; grid-template-rows: auto auto; } .hero .t-photo { grid-row: span 2; } }
+  .tile { border-radius: 32px; padding: clamp(26px, 4vw, 44px); position: relative; overflow: hidden; }
+  .t-main { background: #fff; }
+  .t-main h1 { font-size: clamp(2.6rem, 9vw, 5.2rem); line-height: .98; font-weight: 900; letter-spacing: -.035em; margin: 0 0 .3em; }
+  .t-main h1 em { font-style: normal; color: var(--p); }
+  .t-main p { font-size: 1.2rem; color: #444; margin: 0 0 1.6em; max-width: 28em; line-height: 1.55; }
+  .t-photo { padding: 0; min-height: 340px; background: #ddd; }
+  .t-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .t-photo .tag { position: absolute; top: 18px; right: 18px; background: #fff; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: .9rem; }
+  .t-color { background: var(--p); color: #fff; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+  .t-color .big { font-size: clamp(1.6rem, 5vw, 2.3rem); font-weight: 900; color: #fff; text-decoration: none; direction: ltr; text-align: right; }
+  .t-color small { opacity: .9; font-size: 1rem; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: .95em 1.7em; border-radius: 999px; font-weight: 700; text-decoration: none; margin: 0 0 .6em .5em; }
+  .btn-main { background: #111; color: #fff; }
+  .btn-line { background: transparent; color: #111; border: 2px solid #111; }
+  .ticker { overflow: hidden; white-space: nowrap; padding: 18px 0; border-block: 2px solid #111; margin: 26px 0 0; font-weight: 900; font-size: clamp(1.3rem, 4vw, 2rem); }
+  .ticker span { display: inline-block; animation: tk 30s linear infinite; }
+  .ticker i { font-style: normal; margin: 0 22px; } .ticker i::after { content: "✺"; color: var(--p); margin-right: 44px; }
+  @keyframes tk { to { transform: translateX(50%); } }
+  @media (prefers-reduced-motion: reduce) { .ticker span { animation: none; } }
+  section { padding: 72px 0; } section.alt { background: #fff; }
+  h2 { font-size: clamp(2.2rem, 7vw, 3.8rem); font-weight: 900; letter-spacing: -.03em; margin: 0 0 .6em; line-height: 1; }
+  .about { display: grid; gap: 28px; align-items: center; }
+  @media (min-width: 820px) { .about { grid-template-columns: 1fr 1.2fr; } }
+  .about img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 32px; display: block; }
+  .lead { font-size: clamp(1.2rem, 2.8vw, 1.55rem); line-height: 1.7; color: #222; margin: 0; }
+  .svc { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .svc .s { border-radius: 28px; padding: 28px; background: #fff; border: 2px solid #111; display: flex; flex-direction: column; gap: 6px; min-height: 180px; }
+  section.alt .svc .s { background: #f4f4f1; }
+  .svc .s:nth-child(3n+1), section.alt .svc .s:nth-child(3n+1) { background: var(--p); color: #fff; border-color: var(--p); }
+  .svc .s:nth-child(3n+2), section.alt .svc .s:nth-child(3n+2) { background: color-mix(in srgb, var(--a) 30%, #fff); }
+  .svc h3 { margin: auto 0 .2em; font-size: 1.45rem; font-weight: 900; } .svc p { margin: 0; opacity: .85; line-height: 1.55; }
+  .svc .ar { font-size: 1.6rem; font-weight: 900; }
+  .bento { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 180px; gap: 12px; }
+  @media (min-width: 760px) { .bento { grid-template-columns: repeat(3, 1fr); grid-auto-rows: 240px; } .bento img:nth-child(4n+1) { grid-row: span 2; } }
+  .bento img { width: 100%; height: 100%; object-fit: cover; border-radius: 28px; display: block; }
+  .contact .box { background: #111; color: #fff; border-radius: 36px; padding: clamp(32px, 6vw, 64px); }
+  .contact h2 { color: #fff; font-size: clamp(2.4rem, 9vw, 4.6rem); }
+  .contact .big { display: inline-block; font-size: clamp(1.7rem, 6vw, 2.8rem); font-weight: 900; color: #fff; text-decoration: none; margin-bottom: 12px; direction: ltr; }
+  .contact .meta { color: #d4d4d4; margin: 0 0 22px; display: flex; flex-wrap: wrap; gap: 8px 26px; } .contact .meta a, .contact .social a { color: #fff; }
+  .contact .btn-main { background: var(--p); }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .product { border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; background: #fff; border: 2px solid #111; }
+  section.alt .product { background: #f4f4f1; }
+  .product img { width: 100%; aspect-ratio: 1; object-fit: cover; border-bottom: 2px solid #111; }
+  .product .pb { padding: 14px 16px 16px; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { margin: 0 0 4px; font-weight: 900; } .product p { margin: 0 0 10px; color: #555; font-size: .9rem; }
+  .product .row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; } .product b { font-size: 1.2rem; font-weight: 900; }
+  .product .add { border: 0; border-radius: 999px; padding: 9px 14px; background: #111; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  footer { color: #555; text-align: center; padding: 28px 0; font-size: .9rem; }${REVEAL}`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <h2>${x.esc(x.title('products'))}</h2>${x.secPhotos('products')}
+  ${productsGrid(x)}
+</div>`) : ''),
+    about: (x) => sec('about', '', `<div class="wrap">
+  <div class="about">${x.gallery[0] ? img(x, x.gallery[0], x.business.name) : ''}<div><h2>${x.esc(x.title('about'))}</h2>${x.secPhotos('about')}<p class="lead">${x.esc(x.c.about)}</p></div></div>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('services', '', `<div class="wrap">
+  <h2>${x.esc(x.title('services'))}</h2>${x.secPhotos('services')}
+  <div class="svc">${x.c.services.map((s) => `<div class="s"><span class="ar" aria-hidden="true">↙</span><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('gallery', '', `<div class="wrap">
+  <h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}
+  <div class="bento">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', 'contact', `<div class="wrap"><div class="box">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  ${contactBlock(x)}
+</div></div>`),
+  },
+  body: (x, sections) => {
+    const h = x.esc(x.c.headline).split(' ');
+    const head = h.length > 2 ? `${h.slice(0, -1).join(' ')} <em>${h.at(-1)}</em>` : h.join(' ');
+    const words = (x.c.services || []).map((s) => s.title).filter(Boolean);
+    const strip = (words.length ? words : [x.business.name, x.c.tagline]).map((w) => `<i>${x.esc(w)}</i>`).join('');
+    return `<div class="wrap nav"><b>${x.esc(x.business.name)}</b><nav>${navLinks(x)}</nav><a class="call" href="tel:+${x.esc(x.phone)}">חייגו</a></div>
+<header class="hero"><div class="wrap"><div class="tiles">
+  <div class="tile t-main"><h1>${head}</h1><p>${x.esc(x.c.tagline)}</p>${heroCta(x, '🛒 לחנות')}</div>
+  ${x.hero ? `<div class="tile t-photo">${imgEager(x, x.hero, x.business.name)}${x.business.area ? `<span class="tag">📍 ${x.esc(x.business.area)}</span>` : ''}</div>` : ''}
+  <div class="tile t-color"><small>דברו איתנו</small><a class="big" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>${x.business.hours ? `<small>🕐 ${x.esc(x.business.hours)}</small>` : ''}</div>
+</div></div>
+<div class="ticker" aria-hidden="true"><span>${strip}${strip}${strip}${strip}</span></div></header>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`;
+  },
+};
+
+/* Gradient: vivid color hero, floating white cards, curved edge, numbered steps. */
+const S6 = {
+  fonts: font('family=Assistant:wght@400;600;700;800'),
+  vars: () => '--grad: linear-gradient(135deg, var(--p), var(--a)); --grad: linear-gradient(135deg in oklch, var(--p), var(--a));',
+  css: `
+  body { font-family: "Assistant", system-ui, Arial, sans-serif; background: #f7f8fc; color: #141824; }
+  .hero { position: relative; background: var(--grad); color: #fff; padding: 0 0 120px; clip-path: ellipse(140% 100% at 50% 0%); overflow: hidden; }
+  .hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 50% at 15% 20%, rgba(255,255,255,.25), transparent 60%), radial-gradient(40% 40% at 90% 80%, rgba(0,0,0,.18), transparent 70%); }
+  .hero::after { content: ""; position: absolute; inset: 0; background: rgba(10,12,30,.3); pointer-events: none; }
+  .hero > * { position: relative; z-index: 1; }
+  .nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 20px; }
+  .nav b { font-weight: 800; font-size: 1.2rem; }
+  .nav nav { display: none; gap: 22px; } .nav nav a { color: #fff; text-decoration: none; font-weight: 600; }
+  @media (min-width: 820px) { .nav nav { display: flex; } }
+  .nav .call { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.45); color: #fff; text-decoration: none; font-weight: 700; border-radius: 999px; padding: 8px 16px; backdrop-filter: blur(8px); white-space: nowrap; }
+  .hero .in { display: grid; gap: 40px; align-items: center; padding-top: 30px; }
+  @media (min-width: 860px) { .hero .in { grid-template-columns: 1.1fr 1fr; } }
+  .hero h1 { font-size: clamp(2.6rem, 9vw, 4.6rem); line-height: 1.02; font-weight: 800; letter-spacing: -.02em; margin: 0 0 .3em; text-shadow: 0 2px 24px rgba(0,0,0,.25); }
+  .hero p { font-size: 1.25rem; margin: 0 0 1.7em; max-width: 30em; line-height: 1.55; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: .95em 1.8em; border-radius: 999px; font-weight: 800; text-decoration: none; margin: 0 0 .6em .5em; }
+  .hero .btn-main { background: #fff; color: #141824; box-shadow: 0 14px 30px -10px rgba(0,0,0,.4); }
+  .btn-ghost { color: #fff; border: 2px solid rgba(255,255,255,.75); }
+  .stack { position: relative; justify-self: center; width: min(100%, 440px); }
+  .stack img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 36px; display: block; border: 6px solid rgba(255,255,255,.9); box-shadow: 0 40px 80px -30px rgba(0,0,0,.55); }
+  @media (min-width: 860px) { .stack img { transform: rotate(2.5deg); } }
+  .stack .pill { position: absolute; left: -10px; bottom: 26px; background: #fff; color: #141824; border-radius: 20px; padding: 12px 16px; box-shadow: 0 20px 40px -14px rgba(0,0,0,.35); font-weight: 700; display: flex; gap: 10px; align-items: center; }
+  .stack .pill svg { width: 34px; height: 34px; padding: 7px; border-radius: 12px; background: var(--grad); fill: #fff; }
+  .float { position: relative; z-index: 2; margin-top: -70px; }
+  .float .row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .float .it { background: #fff; border-radius: 22px; padding: 18px 20px; box-shadow: 0 20px 44px -22px rgba(20,24,36,.35); display: flex; gap: 12px; align-items: center; }
+  .float .it svg { width: 40px; height: 40px; padding: 9px; border-radius: 14px; background: var(--grad); fill: #fff; flex: none; }
+  .float .it a { color: inherit; } .float .it small { display: block; color: #5b6275; }
+  section { padding: 80px 0; } section.alt { background: #fff; }
+  h2 { font-size: clamp(2rem, 6vw, 3.2rem); font-weight: 800; letter-spacing: -.02em; margin: 0 0 .7em; line-height: 1.05; }
+  h2 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: clamp(1.15rem, 2.6vw, 1.45rem); line-height: 1.75; color: #3a4152; max-width: 36em; margin: 0; }
+  .steps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); counter-reset: st; }
+  .steps .st { background: #fff; border-radius: 26px; padding: 28px; box-shadow: 0 18px 40px -26px rgba(20,24,36,.4); border: 1px solid #edf0f6; }
+  section.alt .steps .st { background: #f7f8fc; }
+  .steps .st::before { counter-increment: st; content: counter(st); display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--grad); color: #fff; font-weight: 800; font-size: 1.2rem; margin-bottom: 16px; }
+  .steps h3 { margin: 0 0 .3em; font-size: 1.35rem; } .steps p { margin: 0; color: #4b5266; line-height: 1.6; }
+  .gal { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (min-width: 760px) { .gal { grid-template-columns: repeat(3, 1fr); } }
+  .gal img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 26px; display: block; transition: transform .3s; }
+  .gal img:hover { transform: scale(1.02) rotate(-.5deg); }
+  .contact .box { border-radius: 36px; padding: clamp(32px, 6vw, 64px); background: var(--grad); color: #fff; text-align: center; position: relative; overflow: hidden; }
+  .contact .box::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,.28); }
+  .contact .box > * { position: relative; z-index: 1; }
+  .contact h2 { color: #fff; font-size: clamp(2.2rem, 8vw, 4rem); }
+  .contact .big { display: inline-block; font-size: clamp(1.7rem, 6vw, 2.7rem); font-weight: 800; color: #fff; text-decoration: none; margin-bottom: 12px; direction: ltr; }
+  .contact .meta { margin: 0 0 22px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 26px; } .contact .meta a, .contact .social a { color: #fff; }
+  .contact .btn-main { background: #fff; color: #141824; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+  .product { border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; background: #fff; box-shadow: 0 18px 40px -26px rgba(20,24,36,.45); }
+  .product img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+  .product .pb { padding: 14px 16px 16px; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { margin: 0 0 4px; } .product p { margin: 0 0 10px; color: #5b6275; font-size: .9rem; }
+  .product .row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; } .product b { font-size: 1.2rem; font-weight: 800; }
+  .product .add { border: 0; border-radius: 999px; padding: 9px 14px; background: var(--p); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+  footer { color: #5b6275; text-align: center; padding: 28px 0; font-size: .9rem; }${REVEAL}`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <h2><span>${x.esc(x.title('products'))}</span></h2>${x.secPhotos('products')}
+  ${productsGrid(x)}
+</div>`) : ''),
+    about: (x) => sec('about', '', `<div class="wrap">
+  <h2><span>${x.esc(x.title('about'))}</span></h2>${x.secPhotos('about')}
+  <p class="lead">${x.esc(x.c.about)}</p>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('services', '', `<div class="wrap">
+  <h2><span>${x.esc(x.title('services'))}</span></h2>${x.secPhotos('services')}
+  <div class="steps">${x.c.services.map((s) => `<div class="st"><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('gallery', '', `<div class="wrap">
+  <h2><span>${x.esc(x.title('gallery'))}</span></h2>${x.secPhotos('gallery')}
+  <div class="gal">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+</div>`) : ''),
+    contact: (x) => sec('contact', 'contact', `<div class="wrap"><div class="box">
+  <h2>${x.esc(x.title('contact'))}</h2>${x.secPhotos('contact')}
+  ${contactBlock(x)}
+</div></div>`),
+  },
+  body: (x, sections) => `<header class="hero"><div class="wrap nav"><b>${x.esc(x.business.name)}</b><nav>${navLinks(x)}</nav><a class="call" href="tel:+${x.esc(x.phone)}">חייגו</a></div>
+<div class="wrap in">
+  <div>
+    <h1>${x.esc(x.c.headline)}</h1>
+    <p>${x.esc(x.c.tagline)}</p>
+    ${heroCta(x, '🛒 לחנות')}<a class="btn btn-ghost" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  </div>
+  ${x.hero ? `<div class="stack">${imgEager(x, x.hero, x.business.name)}<div class="pill">${ICON.phone}<span>${x.esc(x.business.phone)}</span></div></div>` : ''}
+</div></header>
+<div class="wrap float"><div class="row">
+  <div class="it">${ICON.phone}<div><small>טלפון</small><a href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a></div></div>
+  ${x.business.area ? `<div class="it">${ICON.pin}<div><small>איפה</small>${areaLink(x)}</div></div>` : ''}
+  ${x.business.hours ? `<div class="it">${ICON.clock}<div><small>שעות</small>${x.esc(x.business.hours)}</div></div>` : ''}
+</div></div>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`,
+};
+
+export const TEMPLATES = { showcase: { 1: S1, 2: S2, 3: S3, 4: S4, 5: S5, 6: S6 }, store: { 1: T1, 2: T2, 3: T3, 4: S4, 5: S5, 6: S6 } };
 
 export function templateFor(siteType, theme) {
   const set = TEMPLATES[siteType === 'store' ? 'store' : 'showcase'];
