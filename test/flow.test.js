@@ -1018,3 +1018,20 @@ test('admin domain box: buy button opens the registrar, no Porkbun auto-buy with
   assert.doesNotMatch(html, /value="register"/);
   assert.match(adminPage({ sites: [site], users: [], siteUrl: () => 'https://x', serverIp: '1.2.3.4', porkbunReady: true }), /value="register"/);
 });
+
+test('admin shows the last incoming webhook messages (to see if a customer message arrived)', async () => {
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const body = { entry: [{ changes: [{ value: { metadata: { display_phone_number: '972552669264' }, contacts: [{ profile: { name: 'יוסי' } }], messages: [{ id: 'wamid.log1', from: '972541234000', type: 'audio' }] } }] }] };
+    let r = await fetch(`${base}/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal(r.status, 200);
+    r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: config.admin.password || 'pw' }) });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const html = await (await fetch(`${base}/admin`, { headers: { cookie } })).text();
+    assert.match(html, /הודעות אחרונות שהגיעו לבוט/);
+    assert.match(html, /\+972541234000/);
+    assert.match(html, /audio/);
+  } finally { server.close(); }
+});

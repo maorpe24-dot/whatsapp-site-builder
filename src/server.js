@@ -55,9 +55,23 @@ export function createApp({ io = whatsappIO } = {}) {
     return res.sendStatus(403);
   });
 
+  // Last incoming messages, so the admin can see that a customer's message really arrived.
+  function logIncoming(e) {
+    let log = [];
+    try { log = JSON.parse(db.getSetting('incoming_log') || '[]'); } catch {}
+    log.unshift({ ...e, at: new Date().toISOString() });
+    db.setSetting('incoming_log', JSON.stringify(log.slice(0, 30)));
+  }
+
   app.post('/webhook', express.json({ limit: '2mb', verify: (req, _res, buf) => { req.rawBody = buf; } }), (req, res) => {
-    if (!verifySignature(req.rawBody, req.get('x-hub-signature-256'))) return res.sendStatus(401);
+    if (!verifySignature(req.rawBody, req.get('x-hub-signature-256'))) {
+      logIncoming({ error: 'חתימה לא תקינה (App secret לא תואם) - ההודעה נדחתה' });
+      return res.sendStatus(401);
+    }
     res.sendStatus(200); // answer Meta fast, work in the background
+    for (const change of (req.body?.entry || []).flatMap((e) => e.changes || [])) {
+      for (const m of change.value?.messages || []) logIncoming({ from: m.from, type: m.type, to: change.value?.metadata?.display_phone_number, name: change.value?.contacts?.[0]?.profile?.name });
+    }
     for (const msg of parseWebhook(req.body)) {
       if (db.markProcessed(msg.id)) handleIncoming(msg, io);
     }
@@ -228,7 +242,7 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו'));
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured() })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
 
   // Send a free-text WhatsApp message to a customer from the bot number
   // (works inside the 24h window after the customer's last message).

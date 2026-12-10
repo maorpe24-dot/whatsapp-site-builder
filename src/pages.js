@@ -57,7 +57,7 @@ function domainActions(s, serverIp, porkbunReady = false) {
     </form>${s.domain ? `<form method="post" action="/admin/sites/${id}/domain"><button class="red" name="action" value="cancel">בטל בקשה</button></form>` : ''}</details>`;
 }
 
-export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false }) {
+export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [] }) {
   const pending = users.filter((u) => !u.approved);
   const approved = users.filter((u) => u.approved);
   const userRow = (u) => `<tr>
@@ -90,6 +90,12 @@ ${whatsappReady ? '' : `<div class="msg" style="background:#fff3cd;border-color:
 ${requireApproval ? '' : '<p>⚠️ אישור לקוחות כבוי (REQUIRE_APPROVAL=false): כל מספר יכול להשתמש בבוט.</p>'}
 <table class="cards"><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
 ${pending.map(userRow).join('') || '<tr><td colspan="5">אין ממתינים</td></tr>'}</table>
+
+<details${pending.length ? '' : ' open'}><summary><b>📥 הודעות אחרונות שהגיעו לבוט (${incoming.length})</b> <small>אם לקוח כתב ולא מופיע כאן, ההודעה לא הגיעה לשרת בכלל</small></summary>
+<div class="tscroll"><table class="cards"><tr><th>מתי</th><th>ממי</th><th>סוג</th><th>למספר</th></tr>
+${incoming.map((e) => `<tr${e.error ? ' style="background:#fde2e1"' : ''}><td>${esc(new Date(e.at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td>
+  <td dir="ltr" style="text-align:right">${e.from ? `+${esc(e.from)}` : ''}${e.name ? ` <small dir="rtl">${esc(e.name)}</small>` : ''}</td><td>${esc(e.error || e.type || '')}</td><td dir="ltr" style="text-align:right">${esc(e.to || '')}</td></tr>`).join('') || '<tr><td colspan="4">עדיין לא התקבלו הודעות (מאז העדכון)</td></tr>'}
+</table></div></details>
 
 <h2>הוספת לקוח ששילם</h2>
 <form method="post" action="/admin/users">
