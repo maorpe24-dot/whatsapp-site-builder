@@ -22,7 +22,7 @@ const P = (re, queries, tags, people = false, avoid = []) => ({ re, queries, tag
 const PROFILES = [
   // Niche: stock sites have few real styrofoam-shape photos, so be strict and let the owner send their own.
   P(/קלקר|פוליסטירן|פלסטופור/, ['styrofoam shapes', 'polystyrene foam', 'styrofoam'], ['styrofoam', 'polystyrene', 'thermocol'], false,
-    ['food', 'meat', 'lunch', 'fish', 'sushi', 'market', 'waste', 'trash', 'garbage', 'litter', 'pollution', 'environment', 'tray', 'cup', 'packag', 'construction', 'insulation']),
+    ['food', 'meat', 'lunch', 'fish', 'sushi', 'market', 'waste', 'trash', 'garbage', 'litter', 'pollution', 'environment', 'tray', 'cup', 'packag', 'packing', 'peanut', 'recycl', 'cargo', 'transport', 'tricycle', 'container', 'box', 'construction', 'insulation']),
   P(/ציפורני|מניקור|פדיקור|לק ג'ל/, ['manicure nails', 'nail art design', 'gel nail polish', 'nail salon manicure'], ['nail', 'manicure', 'pedicure', 'polish']),
   P(/גבות|ריסים/, ['eyelash extension', 'eyebrow shaping', 'lashes beauty'], ['eyelash', 'lash', 'eyebrow', 'brow']),
   P(/איפור|מאפר/, ['makeup brushes cosmetics', 'makeup artist', 'cosmetics palette'], ['makeup', 'cosmetic', 'brush', 'lipstick'], true),
