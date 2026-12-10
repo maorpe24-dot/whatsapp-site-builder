@@ -1,4 +1,5 @@
-import { funnelSummary, STATUS_LABEL } from './funnel.js';
+import { funnelSummary, STATUS_LABEL, customerStatus, journeySteps, STAGES } from './funnel.js';
+import { designsFor } from './templates.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -47,7 +48,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
   const pending = users.filter((u) => !u.approved);
   const approved = users.filter((u) => u.approved);
   const userRow = (u) => `<tr>
-    <td dir="ltr">+${esc(u.phone)}${u.delivery ? `<br><small dir="rtl" style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : ''}</td><td>${esc(u.name || '')}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}</td><td>${esc(u.note || '')}</td><td>${esc(u.updated_at)}</td>
+    <td dir="ltr">+${esc(u.phone)}${u.delivery ? `<br><small dir="rtl" style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : ''}</td><td>${esc(u.name || '')}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}</td><td>${esc(u.note || '')}</td><td>${esc(u.updated_at)}<br>${journeyBtn(u.phone)}</td>
     <td><form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}">
       ${u.approved
         ? '<button class="red" name="action" value="block">חסום</button>'
@@ -181,6 +182,80 @@ ${error ? `<div class="msg" style="background:#fde2e1;border-color:#f5b5b1">${es
 </div></body></html>`;
 }
 
+const journeyBtn = (phone) => `<a href="/admin/journey/${esc(phone)}" style="display:inline-block;white-space:nowrap;padding:5px 10px;border-radius:6px;background:#7b3fe4;color:#fff;text-decoration:none;font-size:13px">📍 איפה נעצר</a>`;
+
+/** Visual path of one customer through the bot: done steps, where they stopped, what they already gave us. */
+export function journeyPage({ user, site, now = Date.now(), siteUrl }) {
+  let draft = {};
+  try { draft = typeof user.draft === 'string' ? JSON.parse(user.draft || '{}') : (user.draft || {}); } catch {}
+  const c = customerStatus(user, now);
+  const siteType = site?.business?.siteType || draft.siteType || 'showcase';
+  const steps = journeySteps(siteType);
+  const idx = STAGES.findIndex(([s]) => s === user.state);
+  const built = !!user.site_id;
+  // Position on the path: built sites are at the end; unknown states (editing, domain...) count as done.
+  const cur = built ? steps.length : steps.findIndex(([s]) => s === user.state);
+  const pos = cur >= 0 ? cur : (idx < 0 ? steps.length : 0);
+  const color = { stuck: '#d33', active: '#e0a100', idle: '#888', waiting: '#5b5bd6', done: '#1a7f37' }[c.status];
+  const node = ([state, label], i) => {
+    const done = i < pos;
+    const here = i === pos;
+    const bg = done ? '#1a7f37' : here ? color : '#e5e7eb';
+    const fg = done || here ? '#fff' : '#888';
+    return `<div class="st${here ? ' here' : ''}"${done || here ? ' style="--ln:#1a7f37"' : ''}>
+      <div class="dot" style="background:${bg};color:${fg}${here ? `;box-shadow:0 0 0 6px ${color}33` : ''}">${done ? '✓' : here ? '📍' : i + 1}</div>
+      <div class="lb"${here ? ` style="color:${color};font-weight:800"` : done ? '' : ' style="color:#999"'}>${esc(label)}${here ? `<br><small>${c.status === 'stuck' ? 'נתקע כאן' : c.status === 'active' ? 'נמצא כאן עכשיו' : 'כאן'}</small>` : ''}</div></div>`;
+  };
+  const b = site?.business || {};
+  const design = designsFor(siteType).find((d) => d.id === Number(site?.content?.theme || draft.theme));
+  const facts = [
+    ['שם העסק', b.name || draft.name],
+    ['סוג אתר', (site || draft.siteType) ? (siteType === 'store' ? '🛒 חנות' : '🏢 תדמית') : ''],
+    ['תחום', b.category || draft.category],
+    ['טלפון לאתר', b.phone || draft.phone],
+    ['אזור', b.area ?? draft.area],
+    ['שעות', b.hours ?? draft.hours],
+    ['עיצוב', design ? `${design.id}. ${design.name}` : ''],
+    ['תמונות', site ? `${site.photos.length}` : draft.autoPhotos ? 'בחר: תבחרו בשבילי' : (draft.photos?.length ? `${draft.photos.length} נשלחו` : '')],
+    ['מוצרים', siteType === 'store' ? String((site?.content?.products || draft.products || []).length) : ''],
+  ].filter(([, v]) => v !== undefined && v !== null && v !== '');
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>איפה נעצר | ${esc(user.name || user.phone)}</title>${STYLE}
+<style>
+  .path{display:flex;flex-wrap:nowrap;overflow-x:auto;background:#fff;border-radius:12px;padding:22px 10px}
+  .st{flex:1 1 0;min-width:78px;text-align:center;position:relative;padding:0 4px 10px}
+  .st::before{content:"";position:absolute;top:21px;right:-50%;width:100%;height:4px;background:var(--ln,#e5e7eb);z-index:0}
+  .st:first-child::before{display:none}
+  .dot{position:relative;z-index:1;width:44px;height:44px;border-radius:50%;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+  .lb{font-size:13px;line-height:1.3}
+  .card{background:#fff;border-radius:12px;padding:16px 20px;margin-top:16px}
+  .hero{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  .big{font-size:22px;font-weight:800}
+  dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0} dt{color:#666} dd{margin:0;font-weight:600}
+</style></head>
+<body><div class="wrap">
+${NAV}
+<p><a href="/admin#funnel">→ חזרה למעקב לקוחות</a></p>
+<div class="card hero" style="border-right:8px solid ${color}">
+  <div><div class="big">${esc(b.name || draft.name || user.name || 'לקוח')}</div>
+  <div dir="ltr" style="text-align:right">+${esc(user.phone)}${user.name ? ` · ${esc(user.name)}` : ''}</div></div>
+  <div style="margin-inline-start:auto;text-align:left"><span class="badge" style="background:${color};color:#fff;font-size:15px;padding:6px 14px">${STATUS_LABEL[c.status]}</span><br>
+  <small>פעילות אחרונה: ${esc(c.ago)} (${esc(c.when)})</small></div>
+</div>
+<h2>📍 איפה ${built ? 'הוא עומד' : 'הוא נעצר'}: ${esc(c.label)}</h2>
+${user.approved ? '' : '<p style="color:#5b5bd6;font-weight:700">⏳ הלקוח עוד לא אושר, ולכן לא יכול להתחיל. אחרי תשלום: אשר אותו בניהול.</p>'}
+<div class="path">${steps.map(node).join('')}</div>
+<div class="card"><h3 style="margin-top:0">מה הוא כבר מסר</h3>${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p>עדיין כלום.</p>'}
+${site ? `<p style="margin-bottom:0"><a href="${esc(siteUrl(site))}" target="_blank">🌐 לאתר שלו</a></p>` : ''}</div>
+${user.approved ? `<div class="card"><h3 style="margin-top:0">לעזור לו להתקדם</h3>
+  <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(user.phone)}">
+  <textarea name="text" rows="3" style="width:100%" required>היי${user.name ? ` ${esc(user.name.split(' ')[0])}` : ''}, ראיתי שעצרת באמצע בניית האתר 🙂 נשאר ממש מעט! אפשר להמשיך מאיפה שעצרת, פשוט כתוב לי כאן.</textarea><br>
+  <label style="font-size:12px"><input type="checkbox" name="service" value="1" checked> הודעת שירות</label>
+  <button class="green">✉️ שלח לו הודעה</button></form>
+  <form method="post" action="/admin/users/reset" style="margin-top:8px"><input type="hidden" name="phone" value="${esc(user.phone)}"><button class="grey">🔄 התחל לו מחדש</button></form>
+  <small style="color:#666">אפשר לשלוח הודעה חופשית רק עד 24 שעות אחרי ההודעה האחרונה שלו.</small></div>` : ''}
+</div></body></html>`;
+}
+
 const ORDER = { stuck: 0, active: 1, idle: 2, waiting: 3, done: 4 };
 const COLOR = { stuck: '#fde2e1', active: '#fff3cd', idle: '#eee', waiting: '#e8e8ff', done: '#d1f2dc' };
 
@@ -195,13 +270,14 @@ export function funnelSection(users, now = Date.now()) {
 ${approvedCount ? `<details><summary>כמה לקוחות מאושרים הגיעו לכל שלב (מתוך ${approvedCount})</summary><table>
 ${reached.map((r, i) => `<tr><td style="width:180px">${i + 1}. ${esc(r.label)}</td><td><div style="background:#1f6feb;color:#fff;border-radius:4px;padding:2px 6px;width:${Math.max(4, Math.round((r.count / max) * 100))}%;box-sizing:border-box">${r.count}</div></td></tr>`).join('')}
 </table></details>` : ''}
-<table><tr><th>סטטוס</th><th>לקוח</th><th>עסק</th><th>שלב נוכחי</th><th>פעילות אחרונה</th></tr>
+<table><tr><th>סטטוס</th><th>לקוח</th><th>עסק</th><th>שלב נוכחי</th><th>פעילות אחרונה</th><th></th></tr>
 ${rows.map(({ u, c }) => `<tr style="background:${COLOR[c.status]}">
   <td>${STATUS_LABEL[c.status]}</td>
   <td dir="ltr" style="text-align:right">+${esc(u.phone)}${u.name ? `<br><small dir="rtl">${esc(u.name)}</small>` : ''}</td>
   <td>${esc(c.business) || '—'}${c.category ? `<br><small>${esc(c.category.slice(0, 40))}</small>` : ''}</td>
   <td>${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` <small>(שלב ${c.step}/${c.total})</small>`}</td>
-  <td>${esc(c.ago)}<br><small>${esc(c.when)}</small></td></tr>`).join('')}
+  <td>${esc(c.ago)}<br><small>${esc(c.when)}</small></td>
+  <td>${journeyBtn(u.phone)}</td></tr>`).join('')}
 </table>`;
 }
 

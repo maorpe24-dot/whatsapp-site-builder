@@ -71,3 +71,8 @@ export function funnelSummary(users, now = Date.now()) {
     .map((x) => ({ ...x, count: approved.filter((r) => r.c.step >= x.step).length }));
   return { rows, byStatus, reached, approvedCount: approved.length };
 }
+
+/** Steps this customer actually goes through (products only in a store). */
+export function journeySteps(siteType) {
+  return STAGES.filter(([s]) => s !== 'new' && !(s === 'ask_products' && siteType !== 'store') && s !== 'ask_social_links');
+}

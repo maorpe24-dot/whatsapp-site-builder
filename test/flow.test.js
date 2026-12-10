@@ -932,3 +932,27 @@ test('domains: server IP from sslip, Porkbun DNS points domain+www at us, DNS ch
     config.baseDomain = savedBase; config.server.ip = savedIp; Object.assign(config.porkbun, savedPb);
   }
 });
+
+test('journey page: visual path shows where the customer stopped', async () => {
+  const { journeyPage } = await import('../src/pages.js');
+  const now = Date.parse('2026-12-10T08:00:00Z');
+  const user = { phone: '972501112233', name: 'דני', approved: 1, state: 'ask_photos', site_id: null, updated_at: '2026-12-08 08:00:00', draft: JSON.stringify({ name: 'נגרות דני', siteType: 'showcase', category: 'נגר', theme: 2, photos: [] }) };
+  const html = journeyPage({ user, site: null, now, siteUrl: () => '' });
+  assert.match(html, /איפה הוא נעצר: שליחת תמונות/);
+  assert.match(html, /נתקע כאן/);
+  assert.equal((html.match(/class="dot" style="background:#1a7f37/g) || []).length, 8); // 8 steps done before photos
+  assert.match(html, /2\. אלגנטי/);
+  assert.doesNotMatch(html, /הוספת מוצרים/); // showcase: no products step
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    let r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: config.admin.password || 'pw' }) });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    r = await fetch(`${base}/admin/journey/${PHONE}`, { headers: { cookie } });
+    assert.equal(r.status, 200);
+    assert.match(await r.text(), /class="path"/);
+    r = await fetch(`${base}/admin`, { headers: { cookie } });
+    assert.match(await r.text(), /\/admin\/journey\//);
+  } finally { server.close(); }
+});

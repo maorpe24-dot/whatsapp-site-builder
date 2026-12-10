@@ -15,7 +15,7 @@ import { editorPage, checkToken, sanitizeEdit } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
 import { editSitePhoto, photoEditOn, studioOn, availableStyles } from './photoedit.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
-import { adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
+import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
   const app = express();
@@ -232,6 +232,13 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // Send a free-text WhatsApp message to a customer from the bot number
   // (works inside the 24h window after the customer's last message).
+  app.get('/admin/journey/:phone', adminAuth, (req, res) => {
+    const user = db.listUsers().find((u) => u.phone === String(req.params.phone).replace(/\D/g, ''));
+    if (!user) return res.redirect('/admin?msg=' + encodeURIComponent('הלקוח לא נמצא'));
+    const site = user.site_id ? db.getSite(user.site_id) : null;
+    res.send(journeyPage({ user, site, siteUrl }));
+  });
+
   app.post('/admin/users/message', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
     const phone = String(req.body.phone || '').replace(/\D/g, '');
     const text = String(req.body.text || '').trim();
