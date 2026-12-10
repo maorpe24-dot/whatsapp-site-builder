@@ -979,3 +979,25 @@ test('buy links: LiveDNS for .co.il, Porkbun for the rest', async () => {
   assert.equal(buyUrl('pizza.co.il'), 'https://domains.livedns.co.il/DomainWhois.aspx?Domain=pizza.co.il');
   assert.equal(buyUrl('pizza.com'), 'https://porkbun.com/checkout/search?q=pizza.com');
 });
+
+test('pending customer gets the Bit payment link on first contact and when asking to buy', async () => {
+  const { config } = await import('../src/config.js');
+  const prev = config.brand.bitUrl;
+  config.brand.bitUrl = 'https://www.bitpay.co.il/app/me/TEST';
+  try {
+    const io = fakeIO();
+    const from = '972511112222';
+    const s = (text) => handleIncoming({ from, type: 'text', text }, io, { ackDelayMs: 0 });
+    await s('היי');
+    const toUser = () => io.sent.filter((m) => m.to === from);
+    assert.match(toUser().at(-2).text, /39 ₪/);
+    assert.match(toUser().at(-1).text, /bitpay\.co\.il\/app\/me\/TEST/);
+    await s('מה השעה');
+    assert.doesNotMatch(toUser().at(-1).text, /bitpay/);
+    await s('אני רוצה לרכוש');
+    assert.match(toUser().at(-1).text, /bitpay\.co\.il\/app\/me\/TEST/);
+    config.brand.bitUrl = '0501234567';
+    await s('איך משלמים?');
+    assert.match(toUser().at(-1).text, /בביט למספר 0501234567/);
+  } finally { config.brand.bitUrl = prev; }
+});

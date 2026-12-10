@@ -47,6 +47,8 @@ export const config = {
     taxId: env.BRAND_TAX_ID || '',
     address: env.BRAND_ADDRESS || '',
     email: env.BRAND_EMAIL || '',
+    // Where new customers pay the setup fee: a Bit payment link, or a phone number for Bit.
+    bitUrl: env.BRAND_BIT_URL || '',
   },
   server: { ip: env.SERVER_IP || '' },
   domainMarkupIls: Number(env.DOMAIN_MARKUP_ILS || 40),
@@ -80,6 +82,7 @@ export const EDITABLE = [
   { key: 'brand.taxId', label: 'מספר עוסק / ח.פ. של SiteUp' },
   { key: 'brand.address', label: 'כתובת העסק של SiteUp' },
   { key: 'brand.email', label: 'אימייל לפניות (פרטיות, נגישות, ביטולים)' },
+  { key: 'brand.bitUrl', label: 'תשלום בביט: קישור הביט שלך (https://...) או מספר הטלפון של הביט. לקוח חדש שרוצה לרכוש יקבל אותו' },
   { key: 'ai.apiKey', label: 'Anthropic API key (כתיבת תוכן לאתרים)', secret: true },
   { key: 'gemini.apiKey', label: 'Gemini API key (תמונות AI - Nano Banana, מ-aistudio.google.com/apikey)', secret: true },
   { key: 'gemini.model', label: 'דגם תמונות Gemini (ריק = gemini-nano-banana-2.1)' },

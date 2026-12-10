@@ -30,6 +30,8 @@ const EDIT = /^(ערוך|עריכה|ערוך אתר|לערוך|שינוי|שינ
 const ENHANCE = /^(?:שפר|תשפר|לשפר|שיפור)\s*(?:את\s*)?(?:ה)?תמונה(?:\s*מספר)?\s*(\d+)$/;
 const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
 const MENU = /^(תפריט|menu|עזרה|help)$/i;
+// A not-yet-approved customer who wants to buy / asks how to pay.
+const WANTS_TO_BUY = /(לרכוש|לקנות|רוכש|קונה|מעוניי?ן|מעוניינת|רוצה\s*(להתחיל|אתר|לסגור|להירשם)|איך\s*(משלמים|לשלם|נרשמים|להירשם)|לשלם|תשלום|ביט|סגור|סגורים|יאללה|מתחילים)/;
 
 const T = {
   welcome: (name) => `היי${name ? ` ${name}` : ''}! 👋\nאני בונה לך אתר לעסק תוך כמה דקות, ישר מהוואטסאפ.\n(בכל שלב אפשר לכתוב *התחל מחדש* כדי לחזור להתחלה)\n\nנתחיל: *מה שם העסק?*`,
@@ -72,6 +74,7 @@ const T = {
   menu: 'מה תרצה לעשות?',
   pending: 'היי! 👋 תודה שפנית ל-SiteUp.\nאנחנו בונים לעסק שלך אתר מקצועי, ישר מהוואטסאפ.\n\n💰 *המחירים שלנו:*\n🔥 *מבצע היכרות ל-10 הלקוחות הראשונים:* הקמת אתר ב-*300 ₪* בלבד (במקום 500 ₪), כולל דומיין משלך (למשל .co.il)\n• מנוי חודשי: 39 ₪, כולל אחסון, חידוש הדומיין ועדכונים קטנים\n• בלי התחייבות: אפשר לבטל בכל חודש\n\n✅ מה מקבלים: דף נחיתה מעוצב, המלצות של לקוחות, כפתור חיוג ווואטסאפ, מותאם לנייד ולגוגל.\n\nהשירות פתוח ללקוחות רשומים בלבד. קיבלנו את הפנייה שלך, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום 😊\nאחרי האישור תוכל להתחיל לבנות את האתר ישר מכאן.',
   pendingAgain: 'תודה! 🙏 הפנייה שלך אצלנו. השירות פתוח ללקוחות רשומים בלבד, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום.',
+  payBit: (bit) => `💳 *רוצים להתחיל?* משלמים את דמי ההקמה (300 ₪ במבצע ההיכרות) בביט:\n${/^https?:\/\//i.test(bit) ? bit : `בביט למספר ${bit}`}\n\nאחרי התשלום שלחו כאן צילום מסך, ונאשר אתכם בהקדם ✅`,
   approved: 'החשבון שלך אושר ✅ אפשר להתחיל!',
   error: 'אופס, משהו השתבש אצלי 😅 נסה שוב עוד רגע.',
   needText: 'כרגע אני מחכה לתשובה בטקסט 🙂',
@@ -136,7 +139,13 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
           `🔔 פנייה חדשה מ-+${msg.from}${msg.name ? ` (${msg.name})` : ''}\nאחרי שישלם, אשר אותו בפאנל: ${config.publicUrl}/admin`).catch(() => {});
       }
     }
-    return io.sendText(user.phone, firstContact ? T.pending : T.pendingAgain);
+    const bit = (config.brand.bitUrl || '').trim();
+    if (firstContact) {
+      await io.sendText(user.phone, T.pending);
+      return bit ? io.sendText(user.phone, T.payBit(bit)) : undefined;
+    }
+    if (bit && WANTS_TO_BUY.test(msg.text || '')) return io.sendText(user.phone, T.payBit(bit));
+    return io.sendText(user.phone, T.pendingAgain);
   }
   if (user.state === 'pending') user.state = 'new';
 
