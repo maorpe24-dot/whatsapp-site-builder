@@ -228,7 +228,7 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו'));
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp() })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured() })));
 
   // Send a free-text WhatsApp message to a customer from the bot number
   // (works inside the 24h window after the customer's last message).
@@ -340,8 +340,10 @@ export function createApp({ io = whatsappIO } = {}) {
         msg = q.available === true ? `✅ ${d} פנוי.\n${IL_MANUAL}` : q.available === false ? `❌ ${d} תפוס. נסה שם אחר, או אם הוא של הלקוח לחץ "יש ללקוח דומיין, חבר".` : `⚠️ לא הצלחתי לבדוק את ${d} מול ה-whois של איגוד האינטרנט הישראלי. נסה שוב עוד רגע.`;
       } else if (action === 'register' && isIlDomain(d)) {
         throw new Error(IL_MANUAL);
+      } else if (action === 'quote' && !porkbunConfigured()) {
+        const [q] = await checkDomains([d]);
+        msg = q.available === true ? `✅ ${d} פנוי. לקנייה לחץ "🛒 קנה את הדומיין", ואחרי הקנייה "קניתי / יש דומיין, חבר".` : q.available === false ? `❌ ${d} תפוס. נסה שם אחר, או אם הוא של הלקוח לחץ "קניתי / יש דומיין, חבר".` : `⚠️ לא הצלחתי לבדוק את ${d} כרגע. נסה שוב עוד רגע.`;
       } else if (action === 'quote') {
-        if (!porkbunConfigured()) throw new Error('כדי לבדוק ולקנות דומיינים צריך להכניס בהגדרות Porkbun API key ו-secret.');
         const [q] = await checkDomains([d]);
         if (!q.available) msg = `❌ ${d} תפוס${q.premium ? ' (דומיין פרימיום)' : ''}. נסה שם אחר, או אם הוא של הלקוח לחץ "יש ללקוח דומיין, חבר".`;
         else {

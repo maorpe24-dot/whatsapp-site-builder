@@ -87,7 +87,7 @@ export async function checkDomains(domains) {
 async function checkGlobal(domains) {
   let results;
   if (!porkbunConfigured()) {
-    results = domains.map(mockCheck);
+    results = inTests() ? domains.map(mockCheck) : await Promise.all(domains.map((d) => checkRdap(d)));
   } else if (domains.length === 1) {
     const data = await call(`/domain/checkDomain/${domains[0]}`);
     results = [parseResult(domains[0], data.response)];
@@ -96,6 +96,20 @@ async function checkGlobal(domains) {
     results = domains.map((d) => parseResult(d, data.domains?.[d]));
   }
   return results.map((r) => ({ ...r, priceIls: r.costUsd != null ? priceIls(r.costUsd) : null }));
+}
+
+/**
+ * Availability without a Porkbun account, from the public RDAP registry lookup:
+ * 404 = nobody registered it, 200 = taken, anything else = unknown (available: null).
+ */
+export async function checkRdap(domain, fetchFn = fetch) {
+  try {
+    const res = await fetchFn(`https://rdap.org/domain/${encodeURIComponent(domain)}`, { redirect: 'follow', signal: AbortSignal.timeout(8000) });
+    const available = res.status === 404 ? true : res.ok ? false : null;
+    return { domain, available, premium: false, costUsd: null };
+  } catch {
+    return { domain, available: null, premium: false, costUsd: null };
+  }
 }
 
 /** Given "pizza moshe" or "pizzamoshe.com", returns domains worth checking. */

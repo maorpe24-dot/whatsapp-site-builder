@@ -1001,3 +1001,20 @@ test('pending customer gets the Bit payment link on first contact and when askin
     assert.match(toUser().at(-1).text, /בביט למספר 0501234567/);
   } finally { config.brand.bitUrl = prev; }
 });
+
+test('RDAP fallback: 404 means free, 200 means taken, errors are unknown', async () => {
+  const { checkRdap } = await import('../src/domains.js');
+  assert.equal((await checkRdap('a.com', async () => ({ status: 404, ok: false }))).available, true);
+  assert.equal((await checkRdap('b.com', async () => ({ status: 200, ok: true }))).available, false);
+  assert.equal((await checkRdap('c.com', async () => { throw new Error('net'); })).available, null);
+});
+
+test('admin domain box: buy button opens the registrar, no Porkbun auto-buy without keys', async () => {
+  const { adminPage } = await import('../src/pages.js');
+  const site = { id: 1, slug: 'x', business: { name: 'X', category: '' }, content: {}, owner_phone: '972500000000', domain: 'pizza.co.il', domain_status: 'requested' };
+  const html = adminPage({ sites: [site], users: [], siteUrl: () => 'https://x', serverIp: '1.2.3.4' });
+  assert.match(html, /domains\.livedns\.co\.il/);
+  assert.match(html, /🛒 קנה את הדומיין/);
+  assert.doesNotMatch(html, /value="register"/);
+  assert.match(adminPage({ sites: [site], users: [], siteUrl: () => 'https://x', serverIp: '1.2.3.4', porkbunReady: true }), /value="register"/);
+});

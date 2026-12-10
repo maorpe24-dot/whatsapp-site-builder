@@ -37,7 +37,7 @@ const NAV = `<nav><a href="/admin">ניהול</a><a href="/admin/settings">הג�
 const DOMAIN_STATUS = { active: '✅ פעיל', requested: 'הלקוח ביקש · לקנות ולחבר', dns_pending: '⏳ ממתין ל-DNS' };
 
 // One place to buy a domain for a site, or connect one the customer already owns.
-function domainActions(s, serverIp) {
+function domainActions(s, serverIp, porkbunReady = false) {
   const id = s.id;
   if (s.domain && s.domain_status === 'active') {
     return `<form class="inline" method="post" action="/admin/sites/${id}/domain"><button class="grey" name="action" value="check">🔍 בדוק DNS</button><button class="grey" name="action" value="cancel" onclick="return confirm('לנתק את ${esc(s.domain)} מהאתר? האתר יחזור לכתובת הזמנית.')">נתק דומיין</button></form>`;
@@ -50,13 +50,14 @@ function domainActions(s, serverIp) {
   return `<details${s.domain ? ' open' : ''} style="max-width:340px"><summary>🌐 דומיין לאתר</summary>
     <form method="post" action="/admin/sites/${id}/domain">
       <input name="domain" value="${esc(s.domain || '')}" placeholder="example.com" dir="ltr" style="width:100%" required>
-      <button class="grey" name="action" value="quote">בדוק זמינות ומחיר</button>
-      <button class="green" name="action" value="register" onclick="return confirm('לקנות את הדומיין ב-Porkbun ולחבר לאתר? זה יחייב את היתרה שלך ב-Porkbun (המחיר מופיע ב״בדוק זמינות ומחיר״).')">💳 קנה וחבר</button>
-      <button name="action" value="connect">יש ללקוח דומיין, חבר</button>
+      <button class="grey" name="action" value="quote">🔍 בדוק זמינות</button>
+      <button type="button" class="green" onclick="const d=this.form.domain.value.trim().toLowerCase();if(!d)return;window.open(/\.il$/.test(d)?'https://domains.livedns.co.il/DomainWhois.aspx?Domain='+encodeURIComponent(d):'https://porkbun.com/checkout/search?q='+encodeURIComponent(d),'_blank','noopener')">🛒 קנה את הדומיין</button>
+      ${porkbunReady ? `<button class="grey" name="action" value="register" onclick="return confirm('לקנות את הדומיין אוטומטית ב-Porkbun ולחבר לאתר? זה יחייב את היתרה שלך ב-Porkbun.')">💳 קנה אוטומטית ב-Porkbun</button>` : ''}
+      <button name="action" value="connect">✅ קניתי / יש דומיין, חבר</button>
     </form>${s.domain ? `<form method="post" action="/admin/sites/${id}/domain"><button class="red" name="action" value="cancel">בטל בקשה</button></form>` : ''}</details>`;
 }
 
-export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '' }) {
+export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false }) {
   const pending = users.filter((u) => !u.approved);
   const approved = users.filter((u) => u.approved);
   const userRow = (u) => `<tr>
@@ -111,7 +112,7 @@ ${sites.map((s) => `<tr>
   <td dir="ltr">+${esc(s.owner_phone)}</td>
   <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a>${(s.content.stock || []).length ? `<form class="inline" method="post" action="/admin/sites/${s.id}/swap-photos"><button class="grey" title="מחליף את התמונות שהמערכת בחרה (תמונות של הלקוח נשארות)">🔄 החלף תמונות (${s.content.stock.length})</button></form>` : ''}</td>
   <td>${s.domain ? `<b dir="ltr">${esc(s.domain)}</b><br><span class="badge ${esc(s.domain_status)}">${DOMAIN_STATUS[s.domain_status] || 'ממתין'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}${s.domain_status !== 'active' ? `<br><a href="${esc(buyUrl(s.domain))}" target="_blank" rel="noopener">🛒 קנה את הדומיין</a>` : ''}` : '—'}</td>
-  <td>${domainActions(s, serverIp)}
+  <td>${domainActions(s, serverIp, porkbunReady)}
     <form class="inline" method="post" action="/admin/sites/delete" onsubmit="return confirm('למחוק את האתר ${esc(s.business.name).replace(/'/g, '')}? הוא יירד מהאוויר מיד.')"><input type="hidden" name="ids" value="${s.id}"><button class="grey">🗑 מחק</button></form></td>
 </tr>`).join('') || '<tr><td colspan="6">עדיין אין אתרים</td></tr>'}
 </table>
