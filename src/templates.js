@@ -681,7 +681,7 @@ const S4 = {
   body: (x, sections) => `<div class="nav"><b>${x.esc(x.business.name)}</b><nav>${navLinks(x)}</nav><a class="call" href="tel:+${x.esc(x.phone)}">חייגו עכשיו</a></div>
 <header class="hero"><div class="glow" aria-hidden="true"><i></i><i></i></div><div class="wrap">
   <div>
-    <p class="chip">${x.esc(x.business.category ? x.business.category.slice(0, 60) : x.business.area || 'זמינים עכשיו')}</p>
+    <p class="chip">${x.esc(x.business.category && x.business.category.length <= 40 ? x.business.category : x.business.area || 'זמינים עכשיו')}</p>
     <h1>${x.esc(x.c.headline)}</h1>
     <p>${x.esc(x.c.tagline)}</p>
     ${heroCta(x, '🛒 לחנות')}<a class="btn btn-ghost" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
