@@ -11,20 +11,31 @@
  * food-delivery style menu rows with a sticky cart bar, and dark luxury shops.
  */
 
+// Display order = the order customers see the sketches. `hidden` designs still render for
+// sites that already use them (and in the editor), but are no longer offered as sketches.
 export const SHOWCASE_DESIGNS = [
+  { id: 6, name: 'גרדיאנט', desc: 'מעבר צבעים חי, כרטיסים לבנים צפים, טלפון ושעות בולטים' },
+  { id: 5, name: 'סטודיו', desc: 'בהיר ונועז: אריחים צבעוניים, כותרת ענקית ופס שירותים נע' },
+  { id: 4, name: 'טק', desc: 'רקע כהה עם הילות אור, כרטיסי זכוכית וכותרת בגרדיאנט' },
   { id: 1, name: 'מודרני', desc: 'תמונה גדולה במסך מלא, פרטי קשר בולטים וכפתורי חיוג קבועים' },
-  { id: 2, name: 'אלגנטי', desc: 'גופן קלאסי, רקע שמנת, תמונה בקשת ורשימת שירותים מעוצבת' },
   { id: 3, name: 'נועז', desc: 'רקע כהה, כותרת ענקית בצבעים, גלריית פסיפס ופס נע' },
+  { id: 2, name: 'אלגנטי', desc: 'גופן קלאסי, רקע שמנת, תמונה בקשת ורשימת שירותים מעוצבת', hidden: true },
 ];
 
 export const STORE_DESIGNS = [
+  { id: 6, name: 'גרדיאנט', desc: 'מעבר צבעים חי, כרטיסי מוצר צפים וסל קבוע' },
+  { id: 5, name: 'סטודיו', desc: 'בהיר ונועז: אריחים צבעוניים, כרטיסי מוצר עם מסגרת ופס נע' },
+  { id: 4, name: 'טק', desc: 'רקע כהה עם הילות אור וכרטיסי מוצר מזכוכית' },
   { id: 1, name: 'בוטיק', desc: 'חנות נקייה כמו מותגי אופנה: באנר, רשת מוצרים וסל בראש העמוד' },
   { id: 2, name: 'תפריט', desc: 'כמו אפליקציית משלוחים: שורות מוצרים עם תמונה וסל קבוע למטה' },
-  { id: 3, name: 'יוקרה', desc: 'רקע כהה, גופן מעוצב, מוצר מוביל גדול ותמונות גבוהות' },
+  { id: 3, name: 'יוקרה', desc: 'רקע כהה, גופן מעוצב, מוצר מוביל גדול ותמונות גבוהות', hidden: true },
 ];
 
+/** Every design of the site's type (old ones included). */
 export const designsFor = (siteOrType) =>
   ((typeof siteOrType === 'string' ? siteOrType : siteOrType?.business?.siteType) === 'store' ? STORE_DESIGNS : SHOWCASE_DESIGNS);
+/** The designs offered to customers now (sketches, design picker). */
+export const offeredDesigns = (siteOrType) => designsFor(siteOrType).filter((d) => !d.hidden);
 
 const font = (q) => `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${q}&display=swap">`;

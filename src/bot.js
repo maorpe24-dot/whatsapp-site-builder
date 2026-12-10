@@ -6,7 +6,7 @@ import * as db from './db.js';
 import { generateContent, findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn } from './stock.js';
 import { makeSocialImages, socialTexts, guideSteps, GUIDE_BUTTONS, PLATFORM_NAME } from './social.js';
-import { savePhotos, writeSite, designsFor, parseProduct, formatPrice } from './generator.js';
+import { savePhotos, writeSite, designsFor, offeredDesigns, parseProduct, formatPrice } from './generator.js';
 import { candidates, checkDomains, isIlDomain, buyUrl } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
@@ -53,8 +53,8 @@ const T = {
   built: (url) => `🎉 האתר שלך מוכן!\n${url}\n\nרוצה כתובת משלך, כמו www.העסק-שלך.com? לחץ על "דומיין משלי".\nשליחת תמונות נוספות תעדכן את האתר אוטומטית.`,
   chooseDesign: (links) => `✨ הכנתי לך 3 עיצובים. כנס לכל קישור ותבחר את מה שהכי מתאים לך:\n\n${links}\n\nכל עיצוב בנוי אחרת. את הצבעים אפשר לשנות אחר כך בעורך. התמונות שלך שופרו אוטומטית (תאורה, צבעים וחדות).`,
   pickDesign: 'איזה עיצוב לבחור?',
-  sketchIntro: (type) => `🎨 לפני שנבנה, בחר איך האתר ${type === 'store' ? 'של החנות ' : ''}שלך ייראה. הנה ${designsFor(type).length} סקיצות (התמונות והטקסטים שלך יחליפו את הדוגמה):`,
-  sketchCaption: (d, url) => `*${d.id}. ${d.name}*\n${d.desc}\nלצפייה מלאה: ${url}`,
+  sketchIntro: (type) => `🎨 לפני שנבנה, בחר איך האתר ${type === 'store' ? 'של החנות ' : ''}שלך ייראה. הנה ${offeredDesigns(type).length} סקיצות (התמונות והטקסטים שלך יחליפו את הדוגמה):`,
+  sketchCaption: (d, url) => `*${d.n || d.id}. ${d.name}*\n${d.desc}\nלצפייה מלאה: ${url}`,
   pickSketch: 'איזו סקיצה בחרת? לחץ על הכפתור שמתחת לסקיצה, או כתוב את המספר.',
   askPhotoSource: (name) => `מעולה, בחרת *${name}* 👌\n\nועכשיו התמונות. מה מתאים לך?\n📸 *אשלח תמונות*: תמונות שלך מהעסק (הכי מומלץ, אמיתי ואישי)\n✨ *תבחרו בשבילי*: אבחר תמונות מקצועיות שמתאימות לתחום שלך`,
   askSocial: '📣 יש לעסק דף *פייסבוק* או *אינסטגרם*? אחבר אותם לאתר עם כפתורים, כדי שלקוחות יוכלו לעקוב אחריך.',
@@ -321,9 +321,12 @@ ${site.business.name}
 
     // The customer picks a design from sketches before we build anything.
     case 'choose_sketch': {
-      const designs = designsFor(user.draft.siteType || 'showcase');
-      const m = /^sketch_(\d)$/.exec(btn || '') || /^\s*(\d)\s*$/.exec(text);
-      const d = m && designs.find((x) => x.id === Number(m[1]));
+      const designs = offeredDesigns(user.draft.siteType || 'showcase');
+      // Button/list id carries the design id; a typed number is its position in the sketches; a typed name works too.
+      const mb = /^sketch_(\d)$/.exec(btn || '');
+      const mt = /^\s*(\d)\s*$/.exec(text);
+      const d = (mb && designsFor(user.draft.siteType || 'showcase').find((x) => x.id === Number(mb[1])))
+        || (mt && designs[Number(mt[1]) - 1]) || designs.find((x) => text && text.includes(x.name));
       if (!d) return sendSketches(user, io, true);
       if (!stockOn()) { go('ask_photos', { ...user.draft, theme: d.id }); return ask(`בחרת *${d.name}* 👌\n\n${T.askPhotos}`, [{ id: 'build', title: 'בנה את האתר' }, RESTART_BTN]); }
       go('ask_photo_source', { ...user.draft, theme: d.id });
@@ -434,7 +437,7 @@ ${site.business.name}
 
     case 'choose_design':
       if (msg.type === 'image' && site) return addPhotoToSite(site, msg, io, ackDelayMs);
-      if (/^[123]$/.test(text) && site) return applyDesign(user, site, Number(text), io);
+      if (/^\d$/.test(text) && site && offeredDesigns(site)[Number(text) - 1]) return applyDesign(user, site, offeredDesigns(site)[Number(text) - 1].id, io);
       return sendDesigns(site, io);
 
     case 'social_guide':
@@ -551,24 +554,28 @@ const sketchUrl = (type, id, ext) => `${config.publicUrl}/sketches/${type}-${id}
 
 async function sendSketches(user, io, again = false) {
   const type = user.draft.siteType === 'store' ? 'store' : 'showcase';
-  const designs = designsFor(type);
-  if (again) return ask3(io, user.phone, T.pickSketch, designs.map((d) => ({ id: `sketch_${d.id}`, title: `${d.id}. ${d.name}` })));
+  const designs = offeredDesigns(type);
+  if (again) return pickFrom(io, user.phone, T.pickSketch, designs.map((d, i) => ({ id: `sketch_${d.id}`, title: `${i + 1}. ${d.name}`, description: d.desc })));
   await io.sendText(user.phone, T.sketchIntro(type));
-  for (const d of designs) {
-    const caption = T.sketchCaption(d, sketchUrl(type, d.id, 'html'));
+  for (const [i, d] of designs.entries()) {
+    const caption = T.sketchCaption({ ...d, n: i + 1 }, sketchUrl(type, d.id, 'html'));
     const btns = [{ id: `sketch_${d.id}`, title: `✅ בחר ${d.name}` }];
     if (io.sendImageButtons) await io.sendImageButtons(user.phone, sketchUrl(type, d.id, 'jpg'), caption, btns);
     else await io.sendButtons(user.phone, caption, btns);
   }
 }
 const ask3 = (io, to, text, buttons) => io.sendButtons(to, text, buttons.slice(0, 3));
+// More than 3 choices: a WhatsApp list when the transport has one, else the text lists them all.
+const pickFrom = (io, to, text, options) => (options.length > 3 && io.sendList
+  ? io.sendList(to, text, 'בחירה', options)
+  : io.sendButtons(to, options.length > 3 ? `${text}\n\n${options.map((o) => o.title).join('\n')}` : text, options.slice(0, 3)));
 
 const designUrl = (site, id) => `${siteUrl(site).replace(/\/?$/, '/')}design-${id}.html`;
 
 async function sendDesigns(site, io) {
-  const DESIGNS = designsFor(site);
-  await io.sendText(site.owner_phone, T.chooseDesign(DESIGNS.map((d) => `*${d.id}. ${d.name}* (${d.desc})\n${designUrl(site, d.id)}`).join('\n\n')));
-  return io.sendButtons(site.owner_phone, T.pickDesign, DESIGNS.map((d) => ({ id: `design_${d.id}`, title: `${d.id}. ${d.name}` })));
+  const DESIGNS = offeredDesigns(site);
+  await io.sendText(site.owner_phone, T.chooseDesign(DESIGNS.map((d, i) => `*${i + 1}. ${d.name}* (${d.desc})\n${designUrl(site, d.id)}`).join('\n\n')));
+  return pickFrom(io, site.owner_phone, T.pickDesign, DESIGNS.map((d, i) => ({ id: `design_${d.id}`, title: `${i + 1}. ${d.name}`, description: d.desc })));
 }
 
 async function applyDesign(user, site, id, io) {

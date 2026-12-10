@@ -63,11 +63,11 @@ test('full flow after approval: details, photos, site built', async () => {
   await say(io, { text: 'חיפה' });
   await say(io, { buttonId: 'skip' });
   // sketches of the 3 showcase designs come before any photos
-  const sketches = io.sent.slice(-3);
-  assert.deepEqual(sketches.map((m) => m.buttons[0].id), ['sketch_1', 'sketch_2', 'sketch_3']);
-  assert.match(sketches[0].text, /מודרני/);
-  assert.match(sketches[2].text, /\/sketches\/showcase-3\.html/);
-  assert.match(io.sent.at(-4).text, /סקיצות/);
+  const sketches = io.sent.slice(-5);
+  assert.deepEqual(sketches.map((m) => m.buttons[0].id), ['sketch_6', 'sketch_5', 'sketch_4', 'sketch_1', 'sketch_3']);
+  assert.match(sketches[0].text, /1\. גרדיאנט/);
+  assert.match(sketches[4].text, /\/sketches\/showcase-3\.html/);
+  assert.match(io.sent.at(-6).text, /5 סקיצות/);
   await say(io, { text: 'משהו' });
   assert.match(last(io).text, /איזו סקיצה/);
   await say(io, { buttonId: 'sketch_2' });
@@ -439,7 +439,7 @@ test('online store: products from WhatsApp (photo + caption), catalog with cart 
   await S({ buttonId: 'same_phone' });
   await S({ buttonId: 'skip' });
   await S({ buttonId: 'skip' });
-  assert.match(io.sent.at(-2).text, /תפריט/); // store sketches
+  assert.match(io.sent.at(-1).text, /5\. תפריט/); // store sketches
   await S({ buttonId: 'sketch_2' });
   await S({ type: 'image', image: true, mediaId: 'm1' });
   await S({ buttonId: 'build' });
@@ -815,7 +815,7 @@ test('sketch flow: "choose for me" builds with stock photos and the picked desig
     assert.deepEqual(last(io).buttons.map((b) => b.id), ['photos_mine', 'photos_auto', 'restart']);
     await S({ buttonId: 'photos_auto' });
     const site = db.listSites().find((x) => x.owner_phone === p);
-    assert.equal(site.content.theme, 3);
+    assert.equal(site.content.theme, 4); // typed 3 = third sketch (טק)
     assert.ok(site.photos.length >= 3, `stock photos: ${site.photos.length}`);
     assert.ok(io.sent.some((m) => /האתר שלך מוכן/.test(m.text)));
   } finally {

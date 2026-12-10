@@ -26,6 +26,16 @@ export const whatsappIO = {
       action: { buttons: buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title.slice(0, 20) } })) },
     },
   }),
+  // A list picker: one button opens up to 10 rows (title max 24 chars).
+  sendList: (to, text, button, rows) => post({
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'list',
+      body: { text },
+      action: { button: button.slice(0, 20), sections: [{ title: 'אפשרויות', rows: rows.slice(0, 10).map((r) => ({ id: r.id, title: r.title.slice(0, 24), ...(r.description && { description: r.description.slice(0, 72) }) })) }] },
+    },
+  }),
   // Buttons message with an image on top (image must be a public https URL).
   sendImageButtons: (to, link, text, buttons) => post({
     to,

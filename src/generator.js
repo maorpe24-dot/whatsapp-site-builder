@@ -51,7 +51,7 @@ export function intlPhone(phone) {
   return d;
 }
 
-export { SHOWCASE_DESIGNS, STORE_DESIGNS, designsFor } from './templates.js';
+export { SHOWCASE_DESIGNS, STORE_DESIGNS, designsFor, offeredDesigns } from './templates.js';
 /** Showcase designs; kept for older imports. Use designsFor(site) for the right set. */
 export const DESIGNS = SHOWCASE_DESIGNS;
 
@@ -253,7 +253,7 @@ ${tpl.css}
 </style>
 </head>
 <body>
-${preview ? `<div class="preview-bar">תצוגה מקדימה: עיצוב ${Number(theme)} (${esc(designs[Number(theme) - 1]?.name || designs[0].name)})</div>` : ''}
+${preview ? `<div class="preview-bar">תצוגה מקדימה: עיצוב ${Number(theme)} (${esc(designs.find((d) => d.id === Number(theme))?.name || designs[0].name)})</div>` : ''}
 <a class="skip" href="#main">דלג לתוכן</a>
 ${tpl.body(x, `<main id="main" tabindex="-1">\n${sectionsHtml}\n</main>`)}
 ${isStore && products.length ? cartHtml(products, business, phone) : ''}

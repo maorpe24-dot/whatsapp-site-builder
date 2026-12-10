@@ -63,7 +63,7 @@ export function sanitizeEdit(site, data) {
       cta: str(c.cta, 40) || site.content.cta,
       primaryColor: HEX.test(c.primaryColor) ? c.primaryColor : site.content.primaryColor,
       accentColor: HEX.test(c.accentColor) ? c.accentColor : site.content.accentColor,
-      theme: DESIGNS.some((d) => d.id === theme) ? theme : site.content.theme || 1,
+      theme: [...SHOWCASE_DESIGNS, ...STORE_DESIGNS].some((d) => d.id === theme) ? theme : site.content.theme || 1,
       sections: sectionOrder({ sections: Array.isArray(c.sections) ? c.sections : [] }),
       titles: Object.fromEntries(SECTION_KEYS.map((k) => [k, str(c.titles?.[k], 60)]).filter(([, v]) => v)),
       sectionPhotos: Object.fromEntries(SECTION_KEYS.filter((k) => k !== 'gallery').map((k) => [k,
