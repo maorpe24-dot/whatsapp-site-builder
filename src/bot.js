@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { config, siteUrl } from './config.js';
 import * as db from './db.js';
-import { generateContent } from './ai.js';
+import { generateContent, findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn } from './stock.js';
 import { makeSocialImages, socialTexts, guideSteps, GUIDE_BUTTONS, PLATFORM_NAME } from './social.js';
 import { savePhotos, writeSite, designsFor, parseProduct, formatPrice } from './generator.js';
@@ -171,7 +171,32 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   if (MENU.test(text)) return ask(T.menu, menuButtons(!!site));
   if (btn === 'view' && site) return say(siteUrl(site));
   if (site && user.state !== 'social_link' && /(facebook\.com|fb\.com|fb\.me|instagram\.com)/i.test(text)) return saveSocial(user, site, text, io);
-  if (site && btn === 'social_have') { go('ask_social_links'); return ask(T.whichSocial, SOCIAL_WHICH_BTNS); }
+  if (site && btn === 'social_have') {
+    // Try to find the pages ourselves first; the owner only confirms.
+    if (config.ai.apiKey && !user.draft.socialSearched) {
+      await say('🔎 רגע, אני מחפש בעצמי את הדפים של העסק שלך...');
+      const found = await findSocialPages(site.business);
+      const queue = [found?.facebook && { p: 'fb', url: found.facebook }, found?.instagram && { p: 'ig', url: found.instagram }].filter(Boolean);
+      if (queue.length) { go('social_confirm', { ...user.draft, socialSearched: true, found: queue }); return askFound(user, queue[0], io); }
+      go('ask_social_links', { ...user.draft, socialSearched: true });
+      return ask('לא מצאתי אותם לבד 🙂 ' + T.whichSocial, SOCIAL_WHICH_BTNS);
+    }
+    go('ask_social_links'); return ask(T.whichSocial, SOCIAL_WHICH_BTNS);
+  }
+  if (site && user.state === 'social_confirm' && /^found_(yes|no)$/.test(btn || '')) {
+    const [cur, ...rest] = user.draft.found || [];
+    if (cur && btn === 'found_yes') {
+      const updated = db.updateSite(site.id, { business: { ...site.business, [cur.p === 'ig' ? 'instagram' : 'facebook']: cur.url } });
+      writeSite(updated);
+      await say(T.socialSaved(PLATFORM_NAME[cur.p], siteUrl(updated)));
+    }
+    const missing = cur && btn === 'found_no' ? [cur.p] : [];
+    if (rest.length) { go('social_confirm', { ...user.draft, found: rest, missingSocial: [...(user.draft.missingSocial || []), ...missing] }); return askFound(user, rest[0], io); }
+    const todo = [...(user.draft.missingSocial || []), ...missing];
+    if (todo.length) { go('social_link', { ...user.draft, found: undefined, missingSocial: undefined, linkQueue: todo }); return ask(LINK_HELP[todo[0]], LINK_BTNS); }
+    go('site_ready', { ...user.draft, found: undefined, missingSocial: undefined });
+    return ask('סיימנו 🎉 עוד משהו? (אם יש לך עוד דף, פשוט שלח לי את הקישור)', menuButtons(true));
+  }
   if (site && /^have_(fb|ig|both)$/.test(btn || '')) {
     const queue = btn === 'have_both' ? ['fb', 'ig'] : [btn.slice(5)];
     go('social_link', { ...user.draft, linkQueue: queue });
@@ -610,6 +635,10 @@ export function pickSocial(platform, text) {
   const name = /^@?([a-z0-9._]{3,50})$/i.exec(t);
   if (name && !/^\d+$/.test(name[1])) return socialUrl(platform === 'ig' ? 'instagram' : 'facebook', platform === 'ig' ? `@${name[1]}` : `https://www.facebook.com/${name[1]}`);
   return '';
+}
+
+function askFound(user, f, io) {
+  return io.sendButtons(user.phone, `מצאתי את ${f.p === 'ig' ? 'האינסטגרם' : 'דף הפייסבוק'} הזה, זה שלך?\n${f.url}`, [{ id: 'found_yes', title: '✅ כן, זה שלי' }, { id: 'found_no', title: '❌ לא' }]);
 }
 
 async function nextSocialLink(user, site, io, url) {

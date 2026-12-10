@@ -164,3 +164,33 @@ Reply with JSON only: {"queries": [3 short English queries, 2-4 words each, most
     return queries.length ? { queries, tags: clean(j.tags, 10), people: !!j.people } : null;
   } catch { return null; }
 }
+
+/**
+ * Looks for the business's own Facebook page / Instagram profile on the web (Claude + web search),
+ * so the owner only has to confirm. Returns { facebook, instagram } (URLs or '') or null when AI is off.
+ */
+export async function findSocialPages(business, { model = 'claude-haiku-5-5' } = {}) {
+  if (!config.ai.apiKey) return null;
+  try {
+    const messages = [{ role: 'user', content: `Find the official Facebook page and Instagram profile of this Israeli small business.
+Name: ${String(business.name || '').slice(0, 80)}
+Trade: ${String(business.category || '').slice(0, 120)}
+Area: ${String(business.area || '').slice(0, 80)}
+Phone: ${String(business.phone || '').slice(0, 20)}
+Only return a page if you are fairly sure it is THIS business (same name, and trade or area or phone match). Never guess.
+Reply at the end with JSON only: {"facebook": "https://www.facebook.com/... or empty", "instagram": "https://www.instagram.com/... or empty"}` }];
+    let res;
+    for (let i = 0; i < 3; i++) {
+      res = await getClient().messages.create({ model, max_tokens: 1500, tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 4 }], messages });
+      if (res.stop_reason !== 'pause_turn') break;
+      messages.push({ role: 'assistant', content: res.content });
+    }
+    const raw = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+    const j = JSON.parse(raw.slice(raw.lastIndexOf('{'), raw.lastIndexOf('}') + 1));
+    const ok = (u, host) => (typeof u === 'string' && new RegExp(`^https?://(www\\.|m\\.)?${host}/[^\\s"'<>]+$`, 'i').test(u) ? u.replace(/[?#].*$/, '') : '');
+    return { facebook: ok(j.facebook, 'facebook\\.com'), instagram: ok(j.instagram, 'instagram\\.com') };
+  } catch (e) {
+    console.error('findSocialPages', e.message);
+    return { facebook: '', instagram: '' };
+  }
+}

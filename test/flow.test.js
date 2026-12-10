@@ -1061,3 +1061,41 @@ test('social links: "I have both" -> simple copy-the-link steps, user name or pa
   assert.match(site.business.facebook, /facebook\.com\/share\/XyZ123/);
   assert.equal(db.getUser(p).state, 'site_ready');
 });
+
+test('social: with AI the bot finds the pages itself and the owner just confirms', async () => {
+  const savedKey = config.ai.apiKey;
+  config.ai.apiKey = 'test-anthropic-key';
+  const realFetch = globalThis.fetch;
+  let asked = null;
+  globalThis.fetch = async (url, opt) => {
+    if (String(url).includes('api.anthropic.com')) {
+      asked = JSON.parse(opt.body);
+      return new Response(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 },
+        content: [{ type: 'text', text: 'Found them.\n{"facebook": "https://www.facebook.com/ngrotyosi", "instagram": "https://www.instagram.com/yossi_wood/?hl=he"}' }] }), { headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(url, opt);
+  };
+  try {
+    const p = '972507771111';
+    const site0 = db.listSites().find((x) => x.owner_phone === p);
+    db.updateSite(site0.id, { business: { ...site0.business, facebook: '', instagram: '' } });
+    const u = db.getUser(p); u.draft = {}; u.state = 'ask_social'; db.saveUser(u);
+    const io = fakeIO();
+    const S = (m) => handleIncoming({ from: p, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
+    await S({ buttonId: 'social_have' });
+    assert.equal(asked.tools[0].type, 'web_search_20260318');
+    assert.match(last(io).text, /facebook\.com\/ngrotyosi/);
+    assert.deepEqual(last(io).buttons.map((b) => b.id), ['found_yes', 'found_no']);
+    await S({ buttonId: 'found_yes' });
+    assert.match(last(io).text, /instagram\.com\/yossi_wood/);
+    await S({ buttonId: 'found_no' });
+    assert.match(last(io).text, /שם המשתמש/); // not theirs -> simple instructions for Instagram
+    await S({ text: 'yossi.real' });
+    const site = db.getSite(site0.id);
+    assert.equal(site.business.facebook, 'https://www.facebook.com/ngrotyosi');
+    assert.equal(site.business.instagram, 'https://www.instagram.com/yossi.real');
+  } finally {
+    globalThis.fetch = realFetch;
+    config.ai.apiKey = savedKey;
+  }
+});
