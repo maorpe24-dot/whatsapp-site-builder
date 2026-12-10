@@ -169,7 +169,7 @@ Reply with JSON only: {"queries": [3 short English queries, 2-4 words each, most
  * Looks for the business's own Facebook page / Instagram profile on the web (Claude + web search),
  * so the owner only has to confirm. Returns { facebook, instagram } (URLs or '') or null when AI is off.
  */
-export async function findSocialPages(business, { model = 'claude-haiku-5-5' } = {}) {
+export async function findSocialPages(business, { model = 'claude-haiku-5-5', rethrow = false } = {}) {
   if (!config.ai.apiKey) return null;
   try {
     const messages = [{ role: 'user', content: `Find the official Facebook page and Instagram profile of this Israeli small business.
@@ -190,6 +190,7 @@ Reply at the end with JSON only: {"facebook": "https://www.facebook.com/... or e
     const ok = (u, host) => (typeof u === 'string' && new RegExp(`^https?://(www\\.|m\\.)?${host}/[^\\s"'<>]+$`, 'i').test(u) ? u.replace(/[?#].*$/, '') : '');
     return { facebook: ok(j.facebook, 'facebook\\.com'), instagram: ok(j.instagram, 'instagram\\.com') };
   } catch (e) {
+    if (rethrow) throw e;
     console.error('findSocialPages', e.message);
     return { facebook: '', instagram: '' };
   }

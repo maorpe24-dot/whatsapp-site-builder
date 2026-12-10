@@ -14,6 +14,7 @@ import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
 import { editSitePhoto, photoEditOn, studioOn, availableStyles } from './photoedit.js';
+import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
@@ -229,6 +230,21 @@ export function createApp({ io = whatsappIO } = {}) {
 <img src="data:${mime};base64,${buffer.toString('base64')}" style="width:100%;border-radius:10px"><p><a href="/admin/settings">חזרה להגדרות</a></p></body></html>`);
     } catch (e) {
       res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ יצירת תמונה נכשלה: ${e.message}`));
+    }
+  });
+  // Test the Anthropic key: search the web for a well-known business's Facebook/Instagram.
+  app.get('/admin/settings/check-claude', adminAuth, async (req, res) => {
+    if (!config.ai.apiKey) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא הוגדר Anthropic API key.'));
+    const esc = (v) => String(v || '').replace(/[<>&"]/g, '');
+    try {
+      const t0 = Date.now();
+      const found = await findSocialPages({ name: 'מקס ברנר', category: 'בית קפה ושוקולד', area: 'ישראל' }, { rethrow: true });
+      const link = (u) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : 'לא נמצא');
+      res.send(`<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;max-width:760px;margin:20px auto;padding:0 12px">
+<h2>✅ Claude (Anthropic) מחובר</h2><p>בדיקה: חיפוש אוטומטי של עמודי פייסבוק ואינסטגרם לעסק לדוגמה "מקס ברנר" (${((Date.now() - t0) / 1000).toFixed(1)} שניות).</p>
+<p>פייסבוק: ${link(found.facebook)}<br>אינסטגרם: ${link(found.instagram)}</p><p><a href="/admin/settings">חזרה להגדרות</a></p></body></html>`);
+    } catch (e) {
+      res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ החיבור ל-Claude נכשל: ${e.status || ''} ${e.message}`.slice(0, 300)));
     }
   });
   app.post('/admin/settings', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
