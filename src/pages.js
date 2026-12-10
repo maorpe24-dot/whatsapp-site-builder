@@ -17,6 +17,17 @@ const STYLE = `<style>
   .requested{background:#fff3cd} .active{background:#d1f2dc} .pending{background:#fde2e1}
   form.inline{display:inline} input{padding:7px;border:1px solid #ccc;border-radius:6px}
   nav a{margin-left:14px}
+  *{box-sizing:border-box} input,textarea,select{max-width:100%} code{word-break:break-all}
+  .tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px}
+  table.form td:first-child{width:42%} table.form input:not([type=checkbox]){width:100%}
+  @media (max-width:700px){
+    .wrap{padding:14px}
+    h1{font-size:1.6rem}
+    table.form tr, table.form td{display:block;width:100% !important} table.form td{border:0;padding:6px 10px} table.form tr{border-bottom:1px solid #eee;padding:6px 0}
+    table.cards, table.cards tbody, table.cards tr, table.cards td{display:block;width:100%} table.cards tr:first-child{display:none}
+    table.cards tr{border-bottom:2px solid #e5e7eb;padding:8px 0} table.cards td{border:0;padding:4px 12px}
+    table.cards td:empty{display:none}
+  }
 </style>`;
 
 const NAV = `<nav><a href="/admin">ניהול</a><a href="/admin/settings">הגדרות</a><a href="/sim">סימולטור צ'אט</a>
@@ -75,7 +86,7 @@ ${whatsappReady ? '' : `<div class="msg" style="background:#fff3cd;border-color:
 
 <h2>לקוחות שממתינים לאישור (${pending.length})</h2>
 ${requireApproval ? '' : '<p>⚠️ אישור לקוחות כבוי (REQUIRE_APPROVAL=false): כל מספר יכול להשתמש בבוט.</p>'}
-<table><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
+<table class="cards"><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
 ${pending.map(userRow).join('') || '<tr><td colspan="5">אין ממתינים</td></tr>'}</table>
 
 <h2>הוספת לקוח ששילם</h2>
@@ -86,13 +97,13 @@ ${pending.map(userRow).join('') || '<tr><td colspan="5">אין ממתינים</t
 </form>
 
 <h2>לקוחות מאושרים (${approved.length})</h2>
-<table><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
+<table class="cards"><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
 ${approved.map(userRow).join('') || '<tr><td colspan="5">עדיין אין</td></tr>'}</table>
 
 <h2>אתרים (${sites.length})</h2>
 <form id="bulkDel" method="post" action="/admin/sites/delete" onsubmit="const n=this.ownerDocument.querySelectorAll('input[form=bulkDel]:checked').length; if(!n){alert('סמן קודם אתרים למחיקה');return false} return confirm('למחוק ' + n + ' אתרים? הם יירדו מהאוויר מיד.')">
   <button class="red">🗑 מחק את האתרים המסומנים</button> <small>אתרים עם דומיין פעיל לא נמחקים.</small></form>
-<table><tr><th></th><th>עסק</th><th>בעלים</th><th>כתובת</th><th>דומיין</th><th>פעולות</th></tr>
+<table class="cards"><tr><th></th><th>עסק</th><th>בעלים</th><th>כתובת</th><th>דומיין</th><th>פעולות</th></tr>
 ${sites.map((s) => `<tr>
   <td><input type="checkbox" form="bulkDel" name="ids" value="${s.id}" aria-label="סמן למחיקה"></td>
   <td><b>${esc(s.business.name)}</b><br><small>${esc(s.business.category)}</small><br><small style="color:#888">עודכן: ${esc(String(s.updated_at || '').slice(0, 10))}</small></td>
@@ -270,7 +281,7 @@ export function funnelSection(users, now = Date.now()) {
 ${approvedCount ? `<details><summary>כמה לקוחות מאושרים הגיעו לכל שלב (מתוך ${approvedCount})</summary><table>
 ${reached.map((r, i) => `<tr><td style="width:180px">${i + 1}. ${esc(r.label)}</td><td><div style="background:#1f6feb;color:#fff;border-radius:4px;padding:2px 6px;width:${Math.max(4, Math.round((r.count / max) * 100))}%;box-sizing:border-box">${r.count}</div></td></tr>`).join('')}
 </table></details>` : ''}
-<table><tr><th>סטטוס</th><th>לקוח</th><th>עסק</th><th>שלב נוכחי</th><th>פעילות אחרונה</th><th></th></tr>
+<div class="tscroll"><table class="cards"><tr><th>סטטוס</th><th>לקוח</th><th>עסק</th><th>שלב נוכחי</th><th>פעילות אחרונה</th><th></th></tr>
 ${rows.map(({ u, c }) => `<tr style="background:${COLOR[c.status]}">
   <td>${STATUS_LABEL[c.status]}</td>
   <td dir="ltr" style="text-align:right">+${esc(u.phone)}${u.name ? `<br><small dir="rtl">${esc(u.name)}</small>` : ''}</td>
@@ -278,7 +289,7 @@ ${rows.map(({ u, c }) => `<tr style="background:${COLOR[c.status]}">
   <td>${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` <small>(שלב ${c.step}/${c.total})</small>`}</td>
   <td>${esc(c.ago)}<br><small>${esc(c.when)}</small></td>
   <td>${journeyBtn(u.phone)}</td></tr>`).join('')}
-</table>`;
+</table></div>`;
 }
 
 export function settingsPage({ fields, msg, webhookUrl, verifyToken, users = [] }) {
@@ -289,7 +300,7 @@ export function settingsPage({ fields, msg, webhookUrl, verifyToken, users = [] 
       : `<input id="${esc(f.key)}" name="${esc(f.key)}" value="${esc(f.value)}" dir="ltr" style="width:100%">`}
   </td></tr>`;
   return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הגדרות</title>${STYLE}</head>
-<body><div class="wrap" style="max-width:800px">
+<body><div class="wrap" style="max-width:1000px">
 ${NAV}
 <h1>הגדרות</h1>
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
@@ -301,7 +312,7 @@ ${funnelSection(users)}
   Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>
   Verify token: <code dir="ltr">${esc(verifyToken)}</code></div>
 <form method="post" action="/admin/settings">
-<table>${fields.map(row).join('')}</table>
+<table class="form">${fields.map(row).join('')}</table>
 <p><button class="green">שמור</button></p>
 </form>
 <p><small>מפתחות סודיים לא מוצגים אחרי השמירה. אפשר רק להחליף או למחוק אותם.</small></p>
