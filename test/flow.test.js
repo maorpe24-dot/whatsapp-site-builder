@@ -181,6 +181,28 @@ test('first-run setup sets a hashed admin password', async () => {
   } finally { server.closeAllConnections(); server.close(); config.admin.password = saved; }
 });
 
+test('security: password guessing is locked out (also via Basic auth) and private pages get safe headers', async () => {
+  const server = createApp({ io: fakeIO() }).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const basic = (p) => ({ authorization: 'Basic ' + Buffer.from(`admin:${p}`).toString('base64') });
+  try {
+    let r = await fetch(`${base}/login`);
+    assert.equal(r.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(r.headers.get('x-powered-by'), null);
+    for (let i = 0; i < 5; i++) {
+      r = await fetch(`${base}/admin`, { redirect: 'manual', headers: basic(`wrong${i}`) });
+      assert.equal(r.status, 302);
+    }
+    // even the right password is refused while locked out
+    r = await fetch(`${base}/admin`, { redirect: 'manual', headers: basic('pw') });
+    assert.equal(r.status, 429);
+    r = await fetch(`${base}/login`, { method: 'POST', body: new URLSearchParams({ password: 'pw' }) });
+    assert.equal(r.status, 429);
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
 test('helpers', () => {
   assert.equal(slugify('Pizza Moshe!'), 'pizza-moshe');
   assert.equal(slugify('מספרת יוסי'), 'msprt-yosi');
@@ -390,6 +412,12 @@ test('professional photo editing via Photoroom (mocked): bot command and editor'
       assert.ok(fs.existsSync(path.join(tmp, 'sites', 'pitza-msha', 'img', name)));
       r = await realFetch(`${base}/edit/pitza-msha/enhance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, photo: '../x', style: 'white' }) });
       assert.equal(r.status, 400);
+      // uploads that aren't real photos (an HTML page, an SVG with a script) are refused
+      for (const image of ['data:image/jpeg;base64,' + Buffer.from('<html><script>alert(1)</script>').toString('base64'),
+        'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>').toString('base64')]) {
+        r = await realFetch(`${base}/edit/pitza-msha/photo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, image }) });
+        assert.equal(r.status, 400);
+      }
     } finally { server.closeAllConnections(); server.close(); }
   } finally {
     globalThis.fetch = realFetch;

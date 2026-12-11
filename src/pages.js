@@ -57,7 +57,7 @@ function domainActions(s, serverIp, porkbunReady = false) {
     </form>${s.domain ? `<form method="post" action="/admin/sites/${id}/domain"><button class="red" name="action" value="cancel">בטל בקשה</button></form>` : ''}</details>`;
 }
 
-export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [] }) {
+export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], securityWarning = '' }) {
   const pending = users.filter((u) => !u.approved);
   const approved = users.filter((u) => u.approved);
   const userRow = (u) => `<tr>
@@ -77,6 +77,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
 ${NAV}
 <h1>פאנל ניהול</h1>
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
+${securityWarning ? `<div class="msg" style="background:#fde8e8;border-color:#d33;color:#900">⚠️ ${esc(securityWarning)}</div>` : ''}
 ${funnelSection(users)}
 
 ${whatsappReady ? '' : `<div class="msg" style="background:#fff3cd;border-color:#f0d58c">
