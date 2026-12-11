@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 import { privacyPage, termsPage, dataDeletionPage, accessibilityPage } from './legal.js';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ import { normalizeDomain } from './slug.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit, editToken } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
-import { editSitePhoto, photoEditOn, studioOn, availableStyles, saveProductPhoto } from './photoedit.js';
+import { editSitePhoto, photoEditOn, studioOn, availableStyles, saveProductPhoto, studioProductShot } from './photoedit.js';
 import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
@@ -232,6 +233,23 @@ export function createApp({ io = whatsappIO } = {}) {
       res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ יצירת תמונה נכשלה: ${e.message}`));
     }
   });
+  // Test the product studio shot (rembg on our server): a sample "product" on a messy background.
+  app.get('/admin/settings/check-studio', adminAuth, async (req, res) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700"><rect width="900" height="700" fill="#9c8a5a"/>
+      <rect x="40" y="420" width="820" height="280" fill="#6d5a3a"/><rect x="60" y="60" width="200" height="300" fill="#b8a77a"/>
+      <rect x="330" y="200" width="240" height="380" rx="30" fill="#1f6feb"/><rect x="380" y="150" width="140" height="70" rx="14" fill="#e5e7eb"/>
+      <text x="450" y="420" font-size="54" font-family="Arial" font-weight="700" fill="#fff" text-anchor="middle">SHOP</text></svg>`;
+    const t0 = Date.now();
+    const before = await sharp(Buffer.from(svg)).jpeg().toBuffer();
+    const after = await studioProductShot(before).catch(() => null);
+    const b64 = (x) => `data:image/jpeg;base64,${x.toString('base64')}`;
+    res.send(`<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;max-width:900px;margin:20px auto;padding:0 12px">
+<h2>${after ? '✅ תמונות סטודיו למוצרים עובדות' : '❌ תמונות סטודיו לא זמינות כרגע (שרת הסרת הרקע לא עונה). מוצרים יקבלו את השיפור הרגיל.'}</h2>
+<p>${((Date.now() - t0) / 1000).toFixed(1)} שניות</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><figure><img src="${b64(before)}" style="width:100%"><figcaption>לפני</figcaption></figure>${after ? `<figure><img src="${b64(after)}" style="width:100%"><figcaption>אחרי</figcaption></figure>` : ''}</div>
+<p><a href="/admin/settings">חזרה להגדרות</a></p></body></html>`);
+  });
+
   // Test the Anthropic key: search the web for a well-known business's Facebook/Instagram.
   app.get('/admin/settings/check-claude', adminAuth, async (req, res) => {
     if (!config.ai.apiKey) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא הוגדר Anthropic API key.'));

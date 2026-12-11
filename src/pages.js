@@ -314,7 +314,8 @@ ${NAV}
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <p><a href="/admin/settings/check" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f6feb;color:#fff;text-decoration:none;font-weight:700">🔍 בדוק חיבור לוואטסאפ</a>
 <a href="/admin/settings/check-ai" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#7b3fe4;color:#fff;text-decoration:none;font-weight:700">🎨 בדוק תמונות AI</a>
-<a href="/admin/settings/check-claude" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#c2410c;color:#fff;text-decoration:none;font-weight:700">🤖 בדוק Claude</a></p>
+<a href="/admin/settings/check-claude" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#c2410c;color:#fff;text-decoration:none;font-weight:700">🤖 בדוק Claude</a>
+<a href="/admin/settings/check-studio" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0f766e;color:#fff;text-decoration:none;font-weight:700">📦 בדוק תמונות סטודיו</a></p>
 ${funnelSection(users)}
 <div class="msg" style="background:#eef4ff;border-color:#c5d7fb">
   <b>להגדרת ה-Webhook ב-Meta:</b><br>
