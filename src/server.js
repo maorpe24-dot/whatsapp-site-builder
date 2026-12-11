@@ -13,7 +13,7 @@ import { normalizeDomain } from './slug.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit, editToken } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
-import { editSitePhoto, photoEditOn, studioOn, availableStyles } from './photoedit.js';
+import { editSitePhoto, photoEditOn, studioOn, availableStyles, saveProductPhoto } from './photoedit.js';
 import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
@@ -490,7 +490,11 @@ export function createApp({ io = whatsappIO } = {}) {
     if (!site) return;
     const [, mime, b64] = /^data:(image\/[\w+.-]+);base64,(.*)$/s.exec(String(req.body.image || '')) || [];
     if (!b64) return res.status(400).json({ error: 'bad image' });
-    const [name] = await savePhotos(site.slug, [{ buffer: Buffer.from(b64, 'base64'), mime }], 1000 + crypto.randomInt(1e6));
+    const media = { buffer: Buffer.from(b64, 'base64'), mime };
+    // Product photos become studio shots (cut out + clean background + shadow); others get the regular enhancement.
+    const name = req.body.kind === 'product'
+      ? await saveProductPhoto(site.slug, media, `photo-${1001 + crypto.randomInt(1e6)}.jpg`)
+      : (await savePhotos(site.slug, [media], 1000 + crypto.randomInt(1e6)))[0];
     res.json({ name });
   });
   // Adds 3 matching stock photos to the site's folder; the editor puts them in the gallery (saved on publish).

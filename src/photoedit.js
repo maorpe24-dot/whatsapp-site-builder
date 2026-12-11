@@ -83,6 +83,80 @@ async function localWhite(buffer) {
     .toBuffer();
 }
 
+async function removeBg(buffer) {
+  const form = new FormData();
+  form.append('file', new Blob([buffer]), 'photo.jpg');
+  form.append('model', 'isnet-general-use');
+  const res = await fetch(`${config.rembgUrl}/api/remove`, { method: 'POST', body: form, signal: AbortSignal.timeout(90_000) });
+  if (!res.ok) throw new Error(`rembg ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+export const STUDIO_PRODUCT_PROMPT = 'Professional e-commerce studio photo of this exact product: place it on a clean, light, seamless studio background '
+  + 'with soft even lighting and a natural soft shadow under it. Keep the product itself EXACTLY as it is: same shape, colors, text, '
+  + 'details and proportions; do not redraw, add or remove anything on it. No text, no logos, no props, no frames.';
+
+/**
+ * Turns a product photo into a studio shot: the product is cut out (our own rembg server) and placed on a soft
+ * light studio background with a natural shadow. The product pixels are the customer's own (only color/light fixed),
+ * nothing is redrawn. Without rembg, Gemini (if connected) does it with a "keep the product exactly" prompt.
+ * Returns null when it can't be done well (then the regular enhanced photo is used).
+ */
+export async function studioProductShot(buffer) {
+  const enhanced = (await enhancePhoto(buffer))?.buffer || buffer;
+  if (!config.rembgUrl) {
+    if (!geminiOn()) return null;
+    try {
+      const { buffer: out } = await generateImage(STUDIO_PRODUCT_PROMPT, { aspectRatio: '1:1', images: [{ buffer: enhanced, mime: 'image/jpeg' }] });
+      return sharp(out, { failOn: 'none' }).resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+    } catch (e) { console.error('studio (gemini) failed', e.message); return null; }
+  }
+  try {
+    const cut = await sharp(await removeBg(enhanced)).ensureAlpha().png().toBuffer();
+    // Sanity check on the mask: an object must be found, and it must not be the whole photo (a room, a wall...).
+    // (stats() reads the input, so extract the alpha channel into its own image first.)
+    const alpha = await sharp(await sharp(cut).extractChannel(3).toColourspace('b-w').png().toBuffer()).stats();
+    const cover = alpha.channels[0].mean / 255;
+    if (cover < 0.04 || cover > 0.85) return null;
+    const { data: obj, info } = await sharp(cut).trim({ threshold: 10 }).png().toBuffer({ resolveWithObject: true });
+    // Canvas sized to the product so small photos are not blown up (blurry).
+    const W = Math.round(Math.min(1400, Math.max(800, Math.max(info.width / 0.74, info.height / 0.68)))), H = W;
+    const scale = Math.min((W * 0.74) / info.width, (H * 0.68) / info.height, 1.6);
+    const w = Math.max(1, Math.round(info.width * scale)), h = Math.max(1, Math.round(info.height * scale));
+    const product = await sharp(obj).resize(w, h).png().toBuffer();
+    const left = Math.round((W - w) / 2), top = Math.round(H * 0.84 - h);
+    const bg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>
+      <radialGradient id="g" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".65" stop-color="#f3f4f6"/><stop offset="1" stop-color="#e2e5ea"/></radialGradient>
+      <linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".05"/></linearGradient></defs>
+      <rect width="${W}" height="${H}" fill="url(#g)"/><rect y="${Math.round(H * 0.8)}" width="${W}" height="${Math.round(H * 0.2)}" fill="url(#f)"/></svg>`);
+    // Soft floor shadow + a darker contact shadow right under the product.
+    const shadowW = Math.round(w * 0.9), shadowH = Math.max(12, Math.round(Math.min(h * 0.09, 90)));
+    const ellipse = (rx, ry, op, blur) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${rx * 2 + blur * 6}" height="${ry * 2 + blur * 6}"><ellipse cx="${rx + blur * 3}" cy="${ry + blur * 3}" rx="${rx}" ry="${ry}" fill="#000" fill-opacity="${op}"/></svg>`)).blur(blur).png().toBuffer();
+    const soft = await ellipse(Math.round(shadowW / 2), Math.round(shadowH / 2), 0.28, 22);
+    const contact = await ellipse(Math.round(shadowW * 0.36), Math.max(4, Math.round(shadowH * 0.18)), 0.35, 7);
+    const sm = await sharp(soft).metadata(), cm = await sharp(contact).metadata();
+    return sharp(bg).composite([
+      { input: soft, left: Math.round(W / 2 - sm.width / 2), top: Math.round(top + h - sm.height / 2) },
+      { input: contact, left: Math.round(W / 2 - cm.width / 2), top: Math.round(top + h - cm.height / 2) },
+      { input: product, left, top },
+    ]).jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+  } catch (e) {
+    console.error('studio (rembg) failed', e.message);
+    return null;
+  }
+}
+export const studioProductOn = () => !!(config.rembgUrl || geminiOn());
+
+/** Saves a product photo as a studio shot when possible, else the regular enhanced photo. Returns the file name. */
+export async function saveProductPhoto(slug, media, name) {
+  const dir = path.join(sitesDir(), slug, 'img');
+  fs.mkdirSync(dir, { recursive: true });
+  const studio = studioProductOn() ? await studioProductShot(media.buffer) : null;
+  const out = studio || (await enhancePhoto(media.buffer))?.buffer || media.buffer;
+  fs.writeFileSync(path.join(dir, name), out);
+  return name;
+}
+
 /** Edits one photo of a site and saves it as a new file. Returns the new file name. */
 export async function editSitePhoto(site, photoName, style) {
   const key = `photo_edits:${site.id}`;

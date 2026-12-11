@@ -242,7 +242,7 @@ $('#products').addEventListener('click', (e) => {
 });
 $('#products').addEventListener('change', async (e) => {
   const i = e.target.dataset.pphoto; if (i == null || !e.target.files[0]) return;
-  const name = await uploadPhoto(e.target.files[0]);
+  const name = await uploadPhoto(e.target.files[0], 'product');
   if (name) { data.content.products[i].photo = name; renderProducts(); changed(); status(''); }
 });
 $('#addProduct').onclick = () => { data.content.products.push({ name: '', price: '', desc: '' }); renderProducts(); changed(); };
@@ -330,10 +330,10 @@ $('#sections').addEventListener('change', async (e) => {
   }
   renderSections(); changed(); status('');
 });
-async function uploadPhoto(f) {
-  status('מעלה תמונה...');
+async function uploadPhoto(f, kind = '') {
+  status(kind === 'product' ? 'מעלה ומעצב כתמונת סטודיו...' : 'מעלה תמונה...');
   const image = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
-  const res = await fetch(\`/edit/\${SLUG}/photo\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, image }) });
+  const res = await fetch(\`/edit/\${SLUG}/photo\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, image, kind }) });
   if (!res.ok) { status('העלאת התמונה נכשלה'); return null; }
   return (await res.json()).name;
 }

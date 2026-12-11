@@ -11,7 +11,7 @@ import { candidates, checkDomains, isIlDomain, buyUrl } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
 import { editorUrl } from './editor.js';
-import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles } from './photoedit.js';
+import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProductPhoto } from './photoedit.js';
 import { socialUrl } from './generator.js';
 import { missingLegal } from './sitelegal.js';
 
@@ -479,7 +479,7 @@ async function buildSite(user, io) {
   const photoNames = await savePhotos(slug, photos);
   const products = [];
   for (const p of user.draft.products || []) {
-    const [photo] = p.photo && fs.existsSync(p.photo.file) ? await savePhotos(slug, [{ buffer: fs.readFileSync(p.photo.file), mime: p.photo.mime }], 500 + products.length) : [];
+    const photo = p.photo && fs.existsSync(p.photo.file) ? await saveProductPhoto(slug, { buffer: fs.readFileSync(p.photo.file), mime: p.photo.mime }, `photo-${501 + products.length}.jpg`) : null;
     products.push({ name: p.name, price: p.price, desc: p.desc, ...(photo && { photo }) });
   }
   if (products.length) {
@@ -698,7 +698,7 @@ async function addPhotoToSite(site, msg, io, ackDelayMs) {
     // A photo with "name - price" becomes a product.
     const product = parseProduct(caption);
     const media = await readPhoto(msg, io);
-    const [photo] = await savePhotos(site.slug, [media], 500 + crypto.randomInt(1e6));
+    const photo = await saveProductPhoto(site.slug, media, `photo-${501 + crypto.randomInt(1e6)}.jpg`);
     const updated = db.updateSite(site.id, { content: { ...site.content, products: [...(site.content.products || []), { ...product, photo }] } });
     writeSite(updated);
     return scheduleAck(site.owner_phone, io, `✅ המוצר *${product.name}*${product.price != null ? ` – ${formatPrice(product.price)}` : ''} נוסף לאתר:\n${siteUrl(updated)}`, menuButtons(true), ackDelayMs);

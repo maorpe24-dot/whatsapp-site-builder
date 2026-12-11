@@ -790,6 +790,37 @@ test('photo enhancement: removes a yellow-bulb cast and brightens a dark photo, 
   assert.ok((r + g + b) / 3 > (r0 + b0) / 2, 'brighter');
 });
 
+test('product photos become studio shots: cut out (rembg) on a clean background with a shadow; bad masks fall back', async () => {
+  const http = await import('node:http');
+  const sharp = (await import('sharp')).default;
+  const { studioProductShot, saveProductPhoto } = await import('../src/photoedit.js');
+  let mode = 'object';
+  const srv = http.createServer(async (req, res) => {
+    for await (const _ of req) { /* drain */ }
+    const w = 400, h = 300;
+    const shape = mode === 'object' ? `<circle cx="200" cy="150" r="80" fill="#c02626"/>` : `<rect width="${w}" height="${h}" fill="#c02626"/>`;
+    const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${shape}</svg>`)).png().toBuffer();
+    res.writeHead(200, { 'content-type': 'image/png' }); res.end(png);
+  }).listen(0);
+  await new Promise((r) => srv.on('listening', r));
+  const old = config.rembgUrl; config.rembgUrl = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const photo = await sharp({ create: { width: 400, height: 300, channels: 3, background: '#7a6a40' } }).jpeg().toBuffer();
+    const out = await studioProductShot(photo);
+    assert.ok(out, 'studio shot made');
+    const m = await sharp(out).metadata();
+    assert.equal(m.width, m.height);
+    const corner = await sharp(await sharp(out).extract({ left: 0, top: 0, width: 20, height: 20 }).toBuffer()).stats();
+    assert.ok(corner.channels.every((c) => c.mean > 200), 'light studio background');
+    const mid = await sharp(await sharp(out).extract({ left: Math.round(m.width / 2) - 5, top: Math.round(m.height * 0.68) - 5, width: 10, height: 10 }).toBuffer()).stats();
+    assert.ok(mid.channels[0].mean > 150 && mid.channels[1].mean < 90, `the red product is there: ${mid.channels.map((c) => Math.round(c.mean))}`);
+    mode = 'all'; // mask = whole photo (a room, not a product) -> no studio shot
+    assert.equal(await studioProductShot(photo), null);
+    const name = await saveProductPhoto('studio-test', { buffer: photo, mime: 'image/jpeg' }, 'photo-501.jpg');
+    assert.equal(name, 'photo-501.jpg'); // falls back to the regular enhanced photo
+  } finally { config.rembgUrl = old; srv.close(); }
+});
+
 test('funnel: stage + stuck/active/done status per customer', async () => {
   const { customerStatus, funnelSummary } = await import('../src/funnel.js');
   const now = Date.parse('2026-12-09T12:00:00Z');
