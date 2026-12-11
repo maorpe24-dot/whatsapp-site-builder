@@ -13,17 +13,39 @@ const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'im
  * Makes a phone photo look more professional: fixes rotation, crops to a max size,
  * stretches contrast a little, warms up colors and sharpens. Falls back to the original.
  */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/**
+ * Makes a customer's phone photo look like a professional shot, without changing what is in it:
+ * fixes color casts (yellow bulbs, blue shade) from the highlights, brings exposure up to a bright
+ * clean level, adds local contrast only to flat/dark photos, a touch of color and crisp sharpening.
+ * No text, no overlays, no AI re-drawing: it stays the customer's own photo.
+ */
 export async function enhancePhoto(buffer) {
   try {
-    const out = await sharp(buffer, { failOn: 'none' })
-      .rotate()
+    const raw = await sharp(buffer, { failOn: 'none' }).rotate()
+      .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true })
+      .removeAlpha().toColourspace('srgb').jpeg({ quality: 95 }).toBuffer();
+    // Measure on a small copy: brightness, contrast, and the color of the brightest 4% (should be neutral).
+    const { data } = await sharp(raw).resize(96, 96, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+    const px = [];
+    for (let i = 0; i + 2 < data.length; i += 3) px.push([data[i], data[i + 1], data[i + 2], data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722]);
+    const lum = px.reduce((s, p) => s + p[3], 0) / px.length;
+    const sd = Math.sqrt(px.reduce((s, p) => s + (p[3] - lum) ** 2, 0) / px.length);
+    px.sort((a, b) => b[3] - a[3]);
+    const top = px.slice(0, Math.max(10, Math.round(px.length * 0.04)));
+    const hi = [0, 1, 2].map((c) => top.reduce((s, p) => s + p[c], 0) / top.length);
+    const hiMean = (hi[0] + hi[1] + hi[2]) / 3;
+    const tint = Math.max(...hi) - Math.min(...hi);
+    const wb = tint > 14 && hiMean > 60 ? hi.map((v) => clamp(1 + (hiMean / v - 1) * 0.85, 0.75, 1.45)) : [1, 1, 1];
+    const bright = clamp(112 / Math.max(lum, 1), 0.95, 1.22);
+    let p = sharp(raw)
+      .recomb([[wb[0], 0, 0], [0, wb[1], 0], [0, 0, wb[2]]])
+      .normalise({ lower: 0.5, upper: 99.6 })
+      .modulate({ brightness: bright, saturation: 1.14 });
+    if (sd < 36 || lum < 70) p = p.clahe({ width: 240, height: 240, maxSlope: 2 });
+    const out = await p.linear(1.08, -9).sharpen({ sigma: 0.8, m1: 0.5, m2: 1.6 })
       .resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
-      .normalise({ lower: 1, upper: 99 })
-      .modulate({ brightness: 1.04, saturation: 1.15 })
-      .linear(1.06, -6)
-      .sharpen({ sigma: 0.9 })
-      .jpeg({ quality: 84, mozjpeg: true })
-      .toBuffer();
+      .jpeg({ quality: 86, mozjpeg: true, progressive: true }).toBuffer();
     return { buffer: out, mime: 'image/jpeg' };
   } catch {
     return null;

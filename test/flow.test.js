@@ -775,6 +775,21 @@ test('admin can edit any site: opens the customer editor, banner, optional custo
   } finally { server.close(); }
 });
 
+test('photo enhancement: removes a yellow-bulb cast and brightens a dark photo, same size and content', async () => {
+  const { enhancePhoto } = await import('../src/generator.js');
+  const sharp = (await import('sharp')).default;
+  // dark, yellow "white wall" with a darker object in the middle
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#8a7a3c"/><rect x="150" y="80" width="100" height="140" fill="#3a3218"/></svg>';
+  const input = await sharp(Buffer.from(svg)).jpeg().toBuffer();
+  const out = await enhancePhoto(input);
+  const meta = await sharp(out.buffer).metadata();
+  assert.equal(meta.width, 400); assert.equal(meta.height, 300);
+  const [r, g, b] = (await sharp(out.buffer).stats()).channels.map((c) => c.mean);
+  const [r0, , b0] = (await sharp(input).stats()).channels.map((c) => c.mean);
+  assert.ok(r - b < (r0 - b0) / 2, `cast reduced: before ${Math.round(r0 - b0)}, after ${Math.round(r - b)}`);
+  assert.ok((r + g + b) / 3 > (r0 + b0) / 2, 'brighter');
+});
+
 test('funnel: stage + stuck/active/done status per customer', async () => {
   const { customerStatus, funnelSummary } = await import('../src/funnel.js');
   const now = Date.parse('2026-12-09T12:00:00Z');
