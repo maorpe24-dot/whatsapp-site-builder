@@ -1005,6 +1005,7 @@ test('domains: server IP from sslip, Porkbun DNS points domain+www at us, DNS ch
     // admin: connect a domain the customer owns that doesn't point to us yet -> waiting for DNS + instructions
     const site = db.listSites()[0];
     const app = createApp({ io: fakeIO() });
+    config.baseDomain = '162-55-51-97.sslip.io'; // createApp re-applies settings
     const server = app.listen(0);
     const base = `http://127.0.0.1:${server.address().port}`;
     try {
@@ -1186,5 +1187,60 @@ test('social: with AI the bot finds the pages itself and the owner just confirms
   } finally {
     globalThis.fetch = realFetch;
     config.ai.apiKey = savedKey;
+  }
+});
+
+test('main brand domain: saved only when DNS points here; sites move to it, old domain keeps working', async () => {
+  const { setResolve4 } = await import('../src/domains.js');
+  const { siteUrl } = await import('../src/config.js');
+  const io = fakeIO();
+  const server = createApp({ io }).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { authorization: 'Basic ' + Buffer.from(`admin:${config.admin.password || 'pw'}`).toString('base64') };
+  const savedIp = db.getSetting('cfg:server.ip');
+  let dns = {};
+  setResolve4(async (h) => dns[h.startsWith('dns-check-') ? '*' : h] || []);
+  const site = db.createSite({ owner_phone: '972501110000', slug: 'brand-test', business: { name: 'בדיקה', category: 'שירותים' }, content: {}, photos: [] });
+  writeSite(db.getSiteBySlug('brand-test'));
+  const viaHost = (host, p) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: server.address().port, path: p, headers: { host } }, (res) => {
+      let b = ''; res.setEncoding('utf8'); res.on('data', (c) => { b += c; }); res.on('end', () => resolve([res.statusCode, b]));
+    }).on('error', reject);
+  });
+  const post = (body) => fetch(`${base}/admin/settings`, { method: 'POST', redirect: 'manual', headers: auth, body: new URLSearchParams({ 'server.ip': '1.2.3.4', ...body }) });
+  try {
+    // DNS not ready yet: refused, nothing changes
+    let r = await post({ 'server.domain': 'https://www.SiteUp.co.il/' });
+    assert.match(decodeURIComponent(r.headers.get('location')), /לא נשמר.*@ \(siteup\.co\.il\)/);
+    assert.equal(config.baseDomain, 'example.co.il');
+    dns = { 'siteup.co.il': ['1.2.3.4'] };
+    r = await post({ 'server.domain': 'siteup.co.il' });
+    assert.match(decodeURIComponent(r.headers.get('location')), /\* \(תת-דומיינים\)/);
+    // both records OK -> live
+    dns = { 'siteup.co.il': ['1.2.3.4'], '*': ['1.2.3.4'] };
+    r = await post({ 'server.domain': 'siteup.co.il' });
+    assert.match(decodeURIComponent(r.headers.get('location')), /עברו ל-siteup\.co\.il/);
+    assert.equal(config.baseDomain, 'siteup.co.il');
+    assert.equal(config.publicUrl, 'https://siteup.co.il');
+    assert.equal(siteUrl(db.getSiteBySlug('brand-test')), 'https://brand-test.siteup.co.il');
+    // served on the new and the legacy host; Caddy may issue certs for both
+    for (const host of ['brand-test.siteup.co.il', 'brand-test.example.co.il']) {
+      const [status, body] = await viaHost(host, '/');
+      assert.equal(status, 200, host);
+      assert.match(body, /בדיקה/);
+    }
+    for (const d of ['siteup.co.il', 'www.siteup.co.il', 'brand-test.siteup.co.il', 'example.co.il', 'brand-test.example.co.il']) {
+      assert.equal((await fetch(`${base}/caddy/ask?domain=${d}`)).status, 200, d);
+    }
+    assert.equal((await fetch(`${base}/caddy/ask?domain=nope.siteup.co.il`)).status, 404);
+    // the bare legacy host still reaches the app (Meta webhook URL)
+    assert.match((await viaHost('example.co.il', '/privacy'))[1], /פרטיות/);
+    // clearing it goes back to the .env domain
+    r = await post({ 'server.domain': '' });
+    assert.equal(config.baseDomain, 'example.co.il');
+    assert.deepEqual(config.legacyDomains, []);
+  } finally {
+    db.setSetting('cfg:server.ip', savedIp || ''); db.setSetting('cfg:server.domain', '');
+    server.closeAllConnections(); server.close();
   }
 });

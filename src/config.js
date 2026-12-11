@@ -50,7 +50,10 @@ export const config = {
     // Where new customers pay the setup fee: a Bit payment link, or a phone number for Bit.
     bitUrl: env.BRAND_BIT_URL || '',
   },
-  server: { ip: env.SERVER_IP || '' },
+  // domain: our own brand domain (e.g. siteup.co.il). When set, every site lives at <slug>.<domain>
+  // and the admin/editor links use it; the old BASE_DOMAIN keeps working as a legacy alias.
+  server: { ip: env.SERVER_IP || '', domain: env.MAIN_DOMAIN || '' },
+  legacyDomains: [],
   domainMarkupIls: Number(env.DOMAIN_MARKUP_ILS || 40),
   usdToIls: Number(env.USD_TO_ILS || 3.7),
   // Only numbers the admin approved (after payment) can use the bot.
@@ -90,6 +93,7 @@ export const EDITABLE = [
   { key: 'pexels.apiKey', label: 'Pexels API key (תמונות מקצועיות לפי תחום העסק, חינם)', secret: true },
   { key: 'photoroom.apiKey', label: 'Photoroom API key (עריכת תמונות מקצועית)', secret: true },
   { key: 'photoroom.studio', label: 'רקע סטודיו AI (true/false, דורש Plus plan)' },
+  { key: 'server.domain', label: 'הדומיין הראשי של SiteUp (למשל siteup.co.il). כל אתר יקבל כתובת <שם>.הדומיין. לפני השמירה צריך רשומות A ל-@ ול-* שמצביעות על השרת' },
   { key: 'server.ip', label: 'כתובת IP של השרת (לחיבור דומיינים; ריק = אוטומטי)' },
   { key: 'porkbun.apiKey', label: 'Porkbun API key', secret: true },
   { key: 'porkbun.secretKey', label: 'Porkbun secret key', secret: true },
@@ -108,6 +112,31 @@ export function applySettings(saved) {
     const [a, b] = key.split('.');
     config[a][b] = saved[key] || envDefaults[key];
   }
+  const domain = cleanDomain(config.server.domain);
+  config.baseDomain = domain || envBase.baseDomain;
+  config.publicUrl = domain ? `https://${domain}` : envBase.publicUrl;
+  config.legacyDomains = [envBase.baseDomain].filter((d) => d && d !== 'localhost' && d !== config.baseDomain);
+}
+
+const envBase = { baseDomain: config.baseDomain, publicUrl: config.publicUrl };
+
+/** "https://www.SiteUp.co.il/" -> "siteup.co.il" ('' if it doesn't look like a domain). */
+export function cleanDomain(v) {
+  const d = String(v || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : '';
+}
+
+/**
+ * Which of our own hostnames is this? '' = the main (bare) host, a slug = <slug>.<our domain>,
+ * null = not ours (a customer's own domain, or unknown). Also accepts the legacy domain(s).
+ */
+export function ourHost(host) {
+  const h = String(host || '').toLowerCase().replace(/^www\./, '');
+  for (const d of [config.baseDomain, ...config.legacyDomains]) {
+    if (h === d) return '';
+    if (h.endsWith(`.${d}`)) return h.slice(0, -d.length - 1);
+  }
+  return null;
 }
 
 export const getConfigValue = getPath;

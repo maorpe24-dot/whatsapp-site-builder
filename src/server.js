@@ -5,11 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
-import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue } from './config.js';
+import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved, swapSiteStock } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber } from './whatsapp.js';
-import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL } from './domains.js';
+import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit, editToken } from './editor.js';
@@ -33,10 +33,10 @@ export function createApp({ io = whatsappIO } = {}) {
   // ---------- serve customer sites by Host header ----------
   app.use((req, res, next) => {
     const host = req.hostname?.toLowerCase().replace(/^www\./, '');
-    if (!host || host === config.baseDomain || host === 'localhost') return next();
-    let slug = null;
-    if (host.endsWith(`.${config.baseDomain}`)) slug = host.slice(0, -config.baseDomain.length - 1);
-    else slug = db.getSiteByDomain(host)?.slug;
+    if (!host || host === 'localhost') return next();
+    let slug = ourHost(host);
+    if (slug === '') return next();
+    if (slug === null) slug = db.getSiteByDomain(host)?.slug;
     if (!slug || !db.getSiteBySlug(slug)) return next(); // internal host (e.g. Caddy calling /caddy/ask)
     return express.static(path.join(sitesDir(), slug), SITE_STATIC)(req, res, () => res.status(404).send('Not found'));
   });
@@ -90,8 +90,9 @@ export function createApp({ io = whatsappIO } = {}) {
   app.get('/caddy/ask', (req, res) => {
     const d = String(req.query.domain || '').toLowerCase();
     const bare = d.replace(/^www\./, '');
-    if (bare === config.baseDomain) return res.sendStatus(200);
-    if (bare.endsWith(`.${config.baseDomain}`) && db.getSiteBySlug(bare.slice(0, -config.baseDomain.length - 1))) return res.sendStatus(200);
+    const ours = ourHost(bare);
+    if (ours === '') return res.sendStatus(200);
+    if (ours && db.getSiteBySlug(ours)) return res.sendStatus(200);
     const site = db.getSiteByDomain(bare);
     if (site && site.domain_status === 'active') return res.sendStatus(200);
     return res.sendStatus(404);
@@ -265,7 +266,19 @@ export function createApp({ io = whatsappIO } = {}) {
       res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ החיבור ל-Claude נכשל: ${e.status || ''} ${e.message}`.slice(0, 300)));
     }
   });
-  app.post('/admin/settings', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+  app.post('/admin/settings', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    let note = '';
+    // A new main domain only goes live once its DNS (bare + wildcard) points at this server,
+    // otherwise every customer link would break.
+    const newDomain = cleanDomain(req.body['server.domain']);
+    if (req.body['server.domain'] !== undefined && String(req.body['server.domain']).trim() && !newDomain) {
+      note = ' | ❌ הדומיין הראשי לא נראה תקין, לא נשמר';
+      req.body['server.domain'] = db.getSetting('cfg:server.domain') || '';
+    } else if (newDomain && newDomain !== cleanDomain(db.getSetting('cfg:server.domain'))) {
+      const bad = await checkDomainDns(newDomain, String(req.body['server.ip'] ?? '').trim() || serverIp());
+      if (bad) { note = ` | ❌ הדומיין ${newDomain} לא נשמר: ${bad}`; req.body['server.domain'] = db.getSetting('cfg:server.domain') || ''; }
+      else { req.body['server.domain'] = newDomain; note = ` | ✅ כל האתרים עברו ל-${newDomain}`; }
+    }
     for (const { key, secret } of EDITABLE) {
       const value = String(req.body[key] ?? '').trim();
       if (req.body[`clear:${key}`]) db.setSetting(`cfg:${key}`, '');
@@ -273,7 +286,7 @@ export function createApp({ io = whatsappIO } = {}) {
     }
     applySettings(db.settingsWithPrefix('cfg:'));
     rewriteAllSites();
-    res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו'));
+    res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו' + note));
   });
 
   app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));

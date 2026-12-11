@@ -123,8 +123,11 @@ export function candidates(nameOrDomain, baseSlug) {
 /** Our server's public IPv4: SERVER_IP, or read from an sslip.io base domain (162-55-51-97.sslip.io). */
 export function serverIp() {
   if (config.server?.ip) return config.server.ip;
-  const m = /^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.sslip\.io$/.exec(config.baseDomain || '');
-  return m ? m.slice(1).join('.') : '';
+  for (const d of [config.baseDomain, ...(config.legacyDomains || [])]) {
+    const m = /^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.sslip\.io$/.exec(d || '');
+    if (m) return m.slice(1).join('.');
+  }
+  return '';
 }
 
 export const IL_MANUAL = 'דומיין ישראלי (.co.il) לא נקנה דרך Porkbun. רושמים אותו ידנית אצל רשם ישראלי (למשל Domain The Net או LiveDNS), מפנים אותו לשרת לפי ההוראות, ואז לוחצים "יש ללקוח דומיין, חבר".';
@@ -172,4 +175,27 @@ export async function registerDomain(domain, costUsd, { dryRun = false } = {}) {
     try { await pointDns(domain); } catch (e) { res.dnsError = e.message; }
   }
   return res;
+}
+
+// ---------- our own main domain (e.g. siteup.co.il) ----------
+let resolve4 = async (host) => {
+  const r = new dnsPromises.Resolver({ timeout: 4000, tries: 2 });
+  r.setServers(['1.1.1.1', '8.8.8.8']);
+  return r.resolve4(host);
+};
+/** For tests: replace the DNS lookup. */
+export const setResolve4 = (fn) => { resolve4 = fn; };
+
+/**
+ * Checks that the bare domain and the wildcard (*.domain) both point at our server.
+ * Returns '' when OK, otherwise a short Hebrew reason.
+ */
+export async function checkDomainDns(domain, ip = serverIp()) {
+  if (!ip) return 'לא ידועה כתובת ה-IP של השרת (הגדרה "כתובת IP של השרת")';
+  const probe = `dns-check-${Math.random().toString(36).slice(2, 8)}.${domain}`;
+  for (const [host, label] of [[domain, `@ (${domain})`], [probe, `* (תת-דומיינים)`]]) {
+    const ips = await resolve4(host).catch(() => []);
+    if (!ips.includes(ip)) return `רשומת A של ${label} עדיין לא מצביעה על ${ip}${ips.length ? ` (כרגע: ${ips.join(', ')})` : ''}. אם הוספת אותה עכשיו, חכה כמה דקות ונסה שוב.`;
+  }
+  return '';
 }
