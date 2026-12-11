@@ -742,6 +742,39 @@ test('stock: trade named first wins (styrofoam "cake-like" is not a bakery), avo
   assert.match((await planFor('מאפייה ועוגות')).queries[0], /bakery/);
 });
 
+test('admin can edit any site: opens the customer editor, banner, optional customer notice', async () => {
+  const io = fakeIO();
+  const app = createApp({ io });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const site = db.listSites()[0];
+    let r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: config.admin.password || 'pw' }) });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    r = await fetch(`${base}/admin/sites/${site.id}/edit`, { redirect: 'manual' });
+    assert.equal(r.status, 302); assert.match(r.headers.get('location'), /^\/login/); // not for strangers
+    r = await fetch(`${base}/admin/sites/${site.id}/edit`, { redirect: 'manual', headers: { cookie } });
+    const loc = r.headers.get('location');
+    assert.match(loc, new RegExp(`^/edit/${site.slug}\\?t=`));
+    r = await fetch(base + loc, { headers: { cookie } });
+    assert.match(await r.text(), /עריכה מהניהול/);
+    r = await fetch(base + loc);
+    assert.doesNotMatch(await r.text(), /עריכה מהניהול/); // the customer's own view has no admin banner
+    const t = new URL(base + loc).searchParams.get('t');
+    const data = { business: site.business, content: { ...site.content, headline: 'כותרת שהמנהל תיקן' }, photos: site.photos };
+    const before = io.sent.length;
+    r = await fetch(`${base}/edit/${site.slug}/save`, { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ t, data, notify: false }) });
+    assert.equal(r.status, 200);
+    assert.equal(db.getSite(site.id).content.headline, 'כותרת שהמנהל תיקן');
+    assert.equal(io.sent.length, before); // admin chose not to notify
+    await fetch(`${base}/edit/${site.slug}/save`, { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ t, data, notify: true }) });
+    await new Promise((ok) => setTimeout(ok, 20));
+    assert.match(io.sent.at(-1).text, /עדכנו עבורך את האתר/);
+    r = await fetch(`${base}/admin`, { headers: { cookie } });
+    assert.match(await r.text(), new RegExp(`/admin/sites/${site.id}/edit`));
+  } finally { server.close(); }
+});
+
 test('funnel: stage + stuck/active/done status per customer', async () => {
   const { customerStatus, funnelSummary } = await import('../src/funnel.js');
   const now = Date.parse('2026-12-09T12:00:00Z');

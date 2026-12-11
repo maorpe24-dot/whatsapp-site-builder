@@ -116,7 +116,7 @@ ${sites.map((s) => `<tr>
   <td><input type="checkbox" form="bulkDel" name="ids" value="${s.id}" aria-label="סמן למחיקה"></td>
   <td><b>${esc(s.business.name)}</b><br><small>${esc(s.business.category)}</small><br><small style="color:#888">עודכן: ${esc(String(s.updated_at || '').slice(0, 10))}</small></td>
   <td dir="ltr">+${esc(s.owner_phone)}</td>
-  <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a>${(s.content.stock || []).length ? `<form class="inline" method="post" action="/admin/sites/${s.id}/swap-photos"><button class="grey" title="מחליף את התמונות שהמערכת בחרה (תמונות של הלקוח נשארות)">🔄 החלף תמונות (${s.content.stock.length})</button></form>` : ''}</td>
+  <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a> · <a href="/admin/sites/${s.id}/edit" target="_blank"><small><b>✏️ ערוך אתר</b></small></a>${(s.content.stock || []).length ? `<form class="inline" method="post" action="/admin/sites/${s.id}/swap-photos"><button class="grey" title="מחליף את התמונות שהמערכת בחרה (תמונות של הלקוח נשארות)">🔄 החלף תמונות (${s.content.stock.length})</button></form>` : ''}</td>
   <td>${s.domain ? `<b dir="ltr">${esc(s.domain)}</b><br><span class="badge ${esc(s.domain_status)}">${DOMAIN_STATUS[s.domain_status] || 'ממתין'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}${s.domain_status !== 'active' ? `<br><a href="${esc(buyUrl(s.domain))}" target="_blank" rel="noopener">🛒 קנה את הדומיין</a>` : ''}` : '—'}</td>
   <td>${domainActions(s, serverIp, porkbunReady)}
     <form class="inline" method="post" action="/admin/sites/delete" onsubmit="return confirm('למחוק את האתר ${esc(s.business.name).replace(/'/g, '')}? הוא יירד מהאוויר מיד.')"><input type="hidden" name="ids" value="${s.id}"><button class="grey">🗑 מחק</button></form></td>
@@ -264,7 +264,7 @@ ${NAV}
 ${user.approved ? '' : '<p style="color:#5b5bd6;font-weight:700">⏳ הלקוח עוד לא אושר, ולכן לא יכול להתחיל. אחרי תשלום: אשר אותו בניהול.</p>'}
 <div class="path">${steps.map(node).join('')}</div>
 <div class="card"><h3 style="margin-top:0">מה הוא כבר מסר</h3>${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p>עדיין כלום.</p>'}
-${site ? `<p style="margin-bottom:0"><a href="${esc(siteUrl(site))}" target="_blank">🌐 לאתר שלו</a></p>` : ''}</div>
+${site ? `<p style="margin-bottom:0"><a href="${esc(siteUrl(site))}" target="_blank">🌐 לאתר שלו</a> · <a href="/admin/sites/${site.id}/edit" target="_blank">✏️ ערוך את האתר בשבילו</a></p>` : ''}</div>
 ${user.approved ? `<div class="card"><h3 style="margin-top:0">לעזור לו להתקדם</h3>
   <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(user.phone)}">
   <textarea name="text" rows="3" style="width:100%" required>היי${user.name ? ` ${esc(user.name.split(' ')[0])}` : ''}, ראיתי שעצרת באמצע בניית האתר 🙂 נשאר ממש מעט! אפשר להמשיך מאיפה שעצרת, פשוט כתוב לי כאן.</textarea><br>

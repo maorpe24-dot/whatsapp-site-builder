@@ -11,7 +11,7 @@ import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, c
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
-import { editorPage, checkToken, sanitizeEdit } from './editor.js';
+import { editorPage, checkToken, sanitizeEdit, editToken } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
 import { editSitePhoto, photoEditOn, studioOn, availableStyles } from './photoedit.js';
 import { findSocialPages } from './ai.js';
@@ -334,6 +334,13 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin?msg=' + encodeURIComponent(msg));
   });
 
+  // Admin opens the customer's editor for any site (when the customer gets stuck).
+  app.get('/admin/sites/:id/edit', adminAuth, (req, res) => {
+    const site = db.getSite(Number(req.params.id));
+    if (!site) return res.redirect('/admin?msg=' + encodeURIComponent('האתר לא נמצא'));
+    res.redirect(`/edit/${encodeURIComponent(site.slug)}?t=${encodeURIComponent(editToken(site))}`);
+  });
+
   // Any site in any design (including designs not offered to customers yet), for the admin to compare.
   app.get('/admin/sites/:id/design/:n', adminAuth, (req, res) => {
     const site = db.getSite(Number(req.params.id));
@@ -470,7 +477,7 @@ export function createApp({ io = whatsappIO } = {}) {
   };
   app.get('/edit/:slug', (req, res) => {
     const site = editSite(req, res);
-    if (site) res.send(editorPage(site, req.query.t, { enhance: photoEditOn(), studio: studioOn(), stock: stockOn(), styles: availableStyles() }));
+    if (site) res.send(editorPage(site, req.query.t, { enhance: photoEditOn(), studio: studioOn(), stock: stockOn(), styles: availableStyles(), admin: validSession(req) }));
   });
   app.post('/edit/:slug/preview', express.json({ limit: '1mb' }), (req, res) => {
     const site = editSite(req, res);
@@ -522,7 +529,9 @@ export function createApp({ io = whatsappIO } = {}) {
     const updated = db.updateSite(site.id, sanitizeEdit(site, req.body.data));
     writeSite(updated);
     res.json({ ok: true, url: siteUrl(updated) });
-    io.sendText(site.owner_phone, `✅ השינויים שעשית בעורך פורסמו באתר:\n${siteUrl(updated)}`).catch(() => {});
+    const byAdmin = validSession(req);
+    if (byAdmin && req.body.notify === false) return;
+    io.sendText(site.owner_phone, byAdmin ? `✏️ עדכנו עבורך את האתר. אפשר לראות כאן:\n${siteUrl(updated)}` : `✅ השינויים שעשית בעורך פורסמו באתר:\n${siteUrl(updated)}`).catch(() => {});
   });
 
   // Re-render every site with the current code/settings (new footer, design fixes, etc.).

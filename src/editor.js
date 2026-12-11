@@ -81,7 +81,7 @@ export function sanitizeEdit(site, data) {
   };
 }
 
-export function editorPage(site, token, { enhance = false, studio = false, stock = false, styles = [] } = {}) {
+export function editorPage(site, token, { enhance = false, studio = false, stock = false, styles = [], admin = false } = {}) {
   const data = {
     business: site.business,
     content: { ...site.content, products: site.content.products || [], theme: site.content.theme || 1, sections: sectionOrder(site.content), titles: site.content.titles || {}, sectionPhotos: site.content.sectionPhotos || {} },
@@ -125,6 +125,7 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
 </style></head>
 <body><div class="layout" id="layout">
 <div class="panel">
+  ${admin ? `<div style="background:#fff4d6;border:1px solid #f0c36d;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:.92rem">🛠 <b>עריכה מהניהול</b>: אתה עורך את האתר של ${esc(site.business.name)}. <label style="display:block;margin-top:6px"><input type="checkbox" id="notifyOwner" checked> לשלוח ללקוח הודעה שעדכנו לו את האתר</label> <a href="/admin">חזרה לניהול</a></div>` : ''}
   <h1>✏️ עריכת האתר</h1>
   <p style="margin:0;color:#666;font-size:.9rem">שנה מה שתרצה. התצוגה מתעדכנת מיד, והאתר עצמו משתנה רק אחרי "אישור ופרסום".</p>
 
@@ -346,7 +347,7 @@ async function refresh() {
 }
 $('#save').onclick = async () => {
   status('מפרסם...');
-  const res = await fetch(\`/edit/\${SLUG}/save\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, data }) });
+  const res = await fetch(\`/edit/\${SLUG}/save\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, data, notify: document.getElementById('notifyOwner') ? document.getElementById('notifyOwner').checked : true }) });
   if (res.ok) { dirty = false; const r = await res.json(); status('✅ פורסם! '); const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.textContent = 'לצפייה באתר'; $('#status').append(a); }
   else status('השמירה נכשלה, נסה שוב');
 };
