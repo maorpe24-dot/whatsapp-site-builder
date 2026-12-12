@@ -35,6 +35,16 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS leads (
+      id INTEGER PRIMARY KEY,
+      region TEXT, name TEXT NOT NULL, trade TEXT, city TEXT, address TEXT,
+      phone TEXT NOT NULL, phone_key TEXT, source TEXT, verified TEXT, confidence TEXT, note TEXT,
+      status TEXT NOT NULL DEFAULT '', call_note TEXT, follow_up TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0, last_call TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS leads_phone ON leads (phone_key);
     CREATE TABLE IF NOT EXISTS processed_messages (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -139,6 +149,53 @@ export function markProcessed(id) {
   const r = db.prepare('INSERT OR IGNORE INTO processed_messages (id) VALUES (?)').run(id);
   return r.changes > 0;
 }
+
+// ---------- leads (potential customers, imported from CSV) ----------
+export const listLeads = () => db.prepare('SELECT * FROM leads ORDER BY id').all();
+export const getLead = (id) => db.prepare('SELECT * FROM leads WHERE id = ?').get(id) || null;
+
+/**
+ * Adds or refreshes leads. A row keeps its number (#) so call progress survives a re-import;
+ * the import only updates the business details, never status/notes. A phone already listed
+ * under another number is skipped (older exports repeat rows with other numbering).
+ */
+export function importLeads(rows, phoneKey) {
+  let added = 0, updated = 0, skipped = 0;
+  const byPhone = db.prepare('SELECT id FROM leads WHERE phone_key = ?');
+  const nextId = () => (db.prepare('SELECT MAX(id) AS m FROM leads').get().m || 0) + 1;
+  db.exec('BEGIN');
+  try {
+    for (const r of rows) {
+      const key = phoneKey(r.phone);
+      const same = byPhone.get(key);
+      const id = r.id || same?.id || nextId();
+      if (same && same.id !== id) { skipped++; continue; }
+      const f = [r.region || null, r.name, r.trade || null, r.city || null, r.address || null, r.phone, key, r.source || null, r.verified || null, r.confidence || null, r.note || null];
+      if (getLead(id)) {
+        db.prepare(`UPDATE leads SET region = ?, name = ?, trade = ?, city = ?, address = ?, phone = ?, phone_key = ?, source = ?, verified = ?, confidence = ?, note = ? WHERE id = ?`).run(...f, id);
+        updated++;
+      } else {
+        db.prepare(`INSERT INTO leads (region, name, trade, city, address, phone, phone_key, source, verified, confidence, note, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...f, id);
+        added++;
+      }
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return { added, updated, skipped };
+}
+
+/** Call progress from the admin: status, note, follow-up date. A new status counts as a call attempt. */
+export function updateLead(id, { status, call_note, follow_up }) {
+  const l = getLead(id);
+  if (!l) return null;
+  const newStatus = status ?? l.status;
+  const isCall = status !== undefined && status !== '' && status !== l.status;
+  db.prepare(`UPDATE leads SET status = ?, call_note = ?, follow_up = ?, attempts = attempts + ?, last_call = CASE WHEN ? THEN datetime('now') ELSE last_call END, updated_at = datetime('now') WHERE id = ?`)
+    .run(newStatus, call_note ?? l.call_note, follow_up ?? l.follow_up, isCall ? 1 : 0, isCall ? 1 : 0, id);
+  return getLead(id);
+}
+
+export const deleteAllLeads = () => db.prepare('DELETE FROM leads').run().changes;
 
 // ---------- settings ----------
 export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
