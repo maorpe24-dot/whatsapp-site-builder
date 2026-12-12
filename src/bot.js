@@ -7,6 +7,7 @@ import { generateContent, findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn } from './stock.js';
 import { makeSocialImages, socialTexts, guideSteps, GUIDE_BUTTONS, PLATFORM_NAME } from './social.js';
 import { savePhotos, writeSite, designsFor, offeredDesigns, parseProduct, formatPrice } from './generator.js';
+import { isPremium } from './templates.js';
 import { candidates, checkDomains, isIlDomain, buyUrl } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
@@ -581,6 +582,10 @@ async function sendDesigns(site, io) {
 async function applyDesign(user, site, id, io) {
   const updated = db.updateSite(site.id, { content: { ...site.content, theme: id } });
   writeSite(updated);
+  // Premium package costs extra: let the admin know so they can charge for it.
+  if (isPremium(updated, id) && !isPremium(site, site.content.theme) && config.admin.whatsapp) {
+    await io.sendText(config.admin.whatsapp, `💎 לקוח בחר את חבילת הפרימיום (סרטון + עיצוב פרימיום)\n${updated.business.name}\nלקוח: +${user.phone}\n${siteUrl(updated)}\n${config.publicUrl}/admin`).catch(() => {});
+  }
   user.state = 'site_ready';
   const firstTime = !user.draft.socialAsked && !site.business.facebook && !site.business.instagram;
   user.draft = { ...user.draft, socialAsked: true };

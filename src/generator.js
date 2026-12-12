@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { config, sitesDir } from './config.js';
-import { SHOWCASE_DESIGNS, designsFor, templateFor } from './templates.js';
+import { SHOWCASE_DESIGNS, designsFor, templateFor, isPremium } from './templates.js';
+import { PROMO, promoReady, schedulePromo } from './video.js';
 import { A11Y_CSS, a11yWidget, legalLinks, accessibilityPage, privacyPage, termsPage, LEGAL_FILES, readableColor } from './sitelegal.js';
 export { readableColor };
 
@@ -227,7 +228,7 @@ const BASE_CSS = `
   .credit { opacity: 1; }
 ${A11Y_CSS}`;
 
-export function renderSite({ business, content, photos }, { theme = content.theme || 1, preview = false, baseHref = '' } = {}) {
+export function renderSite({ business, content, photos }, { theme = content.theme || 1, preview = false, baseHref = '', promo = null } = {}) {
   const c = content;
   const phone = intlPhone(business.phone);
   const isStore = business.siteType === 'store';
@@ -238,6 +239,7 @@ export function renderSite({ business, content, photos }, { theme = content.them
     esc, formatPrice, business, c, phone, isStore, products,
     wa: `https://wa.me/${phone}?text=${encodeURIComponent(`היי, הגעתי מהאתר של ${business.name}`)}`,
     hero: photos[0] || null,
+    promo, // premium: { file, poster } of the promo clip made from the photos, when it is ready
     gallery: photos.slice(1),
     mapUrl: business.area ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${business.name} ${business.area}`)}` : null,
     social: socialLinks(business),
@@ -286,15 +288,29 @@ ${a11yWidget()}
 `;
 }
 
+const lastWrite = new Map();
 export function writeSite(site) {
   const dir = path.join(sitesDir(), site.slug);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), renderSite(site));
+  // Premium package: the hero is a promo clip made from the site's photos. Built in the background with
+  // ffmpeg; until it is ready the hero photo shows, and the page is rewritten once the clip exists.
+  const premium = isPremium(site, site.content.theme);
+  const imgDir = path.join(dir, 'img');
+  const promo = premium && promoReady(imgDir, site.photos || []) ? PROMO : null;
+  fs.writeFileSync(path.join(dir, 'index.html'), renderSite(site, { promo }));
+  const stamp = Symbol(site.slug);
+  lastWrite.set(site.slug, stamp);
+  if (premium && !promo && (site.photos || []).length >= 2 && !process.env.NO_PROMO_VIDEO) {
+    schedulePromo(site.slug, imgDir, site.photos, () => {
+      if (lastWrite.get(site.slug) !== stamp) return; // a newer write of this site will get its own callback
+      try { fs.writeFileSync(path.join(dir, 'index.html'), renderSite(site, { promo: PROMO })); } catch (e) { console.error('promo rewrite failed', site.slug, e.message); }
+    });
+  }
   // Legal pages required in Israel: accessibility statement, privacy policy, terms (with cancellations for stores).
   fs.writeFileSync(path.join(dir, LEGAL_FILES.accessibility), accessibilityPage(site));
   fs.writeFileSync(path.join(dir, LEGAL_FILES.privacy), privacyPage(site));
   fs.writeFileSync(path.join(dir, LEGAL_FILES.terms), termsPage(site));
   // Previews of all designs, so the owner can compare and switch at any time.
-  for (const d of designsFor(site)) fs.writeFileSync(path.join(dir, `design-${d.id}.html`), renderSite(site, { theme: d.id, preview: true }));
+  for (const d of designsFor(site)) fs.writeFileSync(path.join(dir, `design-${d.id}.html`), renderSite(site, { theme: d.id, preview: true, promo: d.premium && promoReady(imgDir, site.photos || []) ? PROMO : null }));
   return dir;
 }
