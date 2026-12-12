@@ -20,6 +20,7 @@ export const SHOWCASE_DESIGNS = [
   { id: 1, name: 'מודרני', desc: 'תמונה גדולה במסך מלא, פרטי קשר בולטים וכפתורי חיוג קבועים' },
   { id: 3, name: 'נועז', desc: 'רקע כהה, כותרת ענקית בצבעים, גלריית פסיפס ופס נע' },
   { id: 2, name: 'אלגנטי', desc: 'גופן קלאסי, רקע שמנת, תמונה בקשת ורשימת שירותים מעוצבת', hidden: true },
+  { id: 7, name: 'פרימיום', desc: 'חבילת פרימיום: סרטון מהתמונות שלך בראש האתר, כותרות ענק ותנועה בגלילה', premium: true },
 ];
 
 export const STORE_DESIGNS = [
@@ -29,12 +30,15 @@ export const STORE_DESIGNS = [
   { id: 1, name: 'בוטיק', desc: 'חנות נקייה כמו מותגי אופנה: באנר, רשת מוצרים וסל בראש העמוד' },
   { id: 2, name: 'תפריט', desc: 'כמו אפליקציית משלוחים: שורות מוצרים עם תמונה וסל קבוע למטה' },
   { id: 3, name: 'יוקרה', desc: 'רקע כהה, גופן מעוצב, מוצר מוביל גדול ותמונות גבוהות', hidden: true },
+  { id: 7, name: 'פרימיום', desc: 'חבילת פרימיום: סרטון מהמוצרים בראש החנות, כותרות ענק ותנועה בגלילה', premium: true },
 ];
 
 /** Every design of the site's type (old ones included). */
 export const designsFor = (siteOrType) =>
   ((typeof siteOrType === 'string' ? siteOrType : siteOrType?.business?.siteType) === 'store' ? STORE_DESIGNS : SHOWCASE_DESIGNS);
 /** The designs offered to customers now (sketches, design picker). */
+/** Premium designs (the premium package; free for now, may become paid later). */
+export const isPremium = (siteOrType, theme) => !!designsFor(siteOrType).find((d) => d.id === Number(theme))?.premium;
 export const offeredDesigns = (siteOrType) => designsFor(siteOrType).filter((d) => !d.hidden);
 
 const font = (q) => `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -906,7 +910,152 @@ ${sections}
 <footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`,
 };
 
-export const TEMPLATES = { showcase: { 1: S1, 2: S2, 3: S3, 4: S4, 5: S5, 6: S6 }, store: { 1: T1, 2: T2, 3: T3, 4: S4, 5: S5, 6: S6 } };
+/* ───────────── Premium (Dec 2026): Apple-inspired ─────────────
+ * Original design in the spirit of big product launch pages: white and soft-gray bands, a sticky frosted
+ * bar, huge tight headlines, the promo clip (or hero photo) in a wide rounded stage that grows as you
+ * scroll, a statement paragraph that lights up word by word, a black band of service tiles and a
+ * swipeable photo rail. Motion is CSS scroll-driven where supported, an IntersectionObserver reveal
+ * everywhere else, and switched off with reduced motion. The premium package (free for now). */
+const S7 = {
+  fonts: font('family=Heebo:wght@300;400;500;600;700;800;900'),
+  css: `
+  body { font-family: "Heebo", -apple-system, system-ui, Arial, sans-serif; background: #fff; color: #1d1d1f; letter-spacing: -.005em; overflow-x: hidden; }
+  html { overflow-x: hidden; scroll-behavior: smooth; }
+  .bar { position: sticky; top: 0; z-index: 9; background: rgba(251,251,253,.78); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid rgba(0,0,0,.08); }
+  .bar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 52px; }
+  .bar b { font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar nav { display: none; gap: 26px; } .bar nav a { color: #424245; text-decoration: none; font-size: .88rem; }
+  @media (min-width: 820px) { .bar nav { display: flex; } }
+  .bar .go { background: var(--p); color: #fff; text-decoration: none; font-size: .85rem; font-weight: 600; border-radius: 999px; padding: 5px 14px; white-space: nowrap; }
+  .hero { text-align: center; padding: clamp(48px, 9vw, 110px) 0 0; background: #fff; }
+  .eyebrow { margin: 0 0 6px; font-size: clamp(1.05rem, 2.4vw, 1.4rem); font-weight: 600; color: var(--p); }
+  .hero h1 { font-size: clamp(2.7rem, 9vw, 6rem); line-height: 1.03; font-weight: 800; letter-spacing: -.03em; margin: 0 auto .22em; max-width: 12em; }
+  .hero .sub { font-size: clamp(1.15rem, 2.8vw, 1.75rem); line-height: 1.35; color: #6e6e73; font-weight: 500; margin: 0 auto 1.1em; max-width: 26em; }
+  .ctas { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px 26px; margin-bottom: clamp(36px, 6vw, 64px); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: .78em 1.5em; border-radius: 999px; font-weight: 600; font-size: 1.05rem; text-decoration: none; }
+  .btn-main { background: var(--p); color: #fff; }
+  .more { color: var(--p); text-decoration: none; font-size: 1.1rem; font-weight: 500; } .more::after { content: " ‹"; }
+  .more:hover, .btn:hover { opacity: .88; }
+  .stage { position: relative; width: min(1180px, calc(100% - 24px)); margin: 0 auto; border-radius: clamp(22px, 3vw, 34px); overflow: hidden; background: #000; aspect-ratio: 4/5; transform-origin: 50% 0; }
+  @media (min-width: 700px) { .stage { aspect-ratio: 16/9; } }
+  .stage video, .stage > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .stage .shade { position: absolute; inset: auto 0 0 0; height: 40%; background: linear-gradient(transparent, rgba(0,0,0,.55)); pointer-events: none; }
+  .stage .cap { position: absolute; bottom: clamp(16px, 3vw, 30px); right: clamp(18px, 3vw, 34px); color: #fff; text-align: right; font-weight: 600; font-size: clamp(1rem, 2.2vw, 1.35rem); text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+  .stage .cap small { display: block; font-weight: 400; opacity: .85; font-size: .8em; }
+  .pp { position: absolute; bottom: clamp(14px, 3vw, 26px); left: clamp(14px, 3vw, 26px); width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.22); backdrop-filter: blur(10px); color: #fff; font-size: 14px; cursor: pointer; display: grid; place-items: center; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); width: min(1180px, calc(100% - 24px)); margin: 0 auto; padding: 30px 0 10px; text-align: center; }
+  .facts div { padding: 14px 6px; } .facts small { display: block; color: #6e6e73; font-size: .9rem; } .facts b, .facts a { font-size: clamp(1rem, 3.6vw, 1.2rem); font-weight: 700; color: #1d1d1f; text-decoration: none; }
+  section { padding: clamp(70px, 11vw, 130px) 0; background: #fff; } section.alt { background: #f5f5f7; }
+  section.dark { background: #000; color: #f5f5f7; }
+  h2 { font-size: clamp(2.2rem, 6.5vw, 4rem); line-height: 1.06; font-weight: 800; letter-spacing: -.03em; margin: 0 0 .55em; }
+  .center { text-align: center; } .center h2 { margin-inline: auto; max-width: 14em; }
+  .kick { color: #6e6e73; font-weight: 600; font-size: clamp(1rem, 2vw, 1.2rem); margin: 0 0 8px; } .dark .kick { color: #86868b; }
+  .statement { font-size: clamp(1.6rem, 4.4vw, 3rem); line-height: 1.28; font-weight: 700; letter-spacing: -.02em; margin: 0; max-width: 24em; }
+  .tiles { display: grid; grid-template-columns: 1fr; gap: 18px; text-align: right; }
+  @media (min-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } .tiles.c3 { grid-template-columns: repeat(3, 1fr); } }
+  .tile { background: #161617; border-radius: 28px; padding: clamp(26px, 4vw, 40px); min-height: 220px; display: flex; flex-direction: column; }
+  .tile .num { font-size: clamp(2.6rem, 6vw, 3.6rem); font-weight: 800; line-height: 1; letter-spacing: -.04em; margin-bottom: auto; padding-bottom: 26px;
+    background: linear-gradient(120deg, var(--p), var(--a)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tile h3 { margin: 0 0 .3em; font-size: 1.45rem; letter-spacing: -.01em; color: #f5f5f7; } .tile p { margin: 0; color: #a1a1a6; font-size: 1.05rem; line-height: 1.55; }
+  .rail-wrap { position: relative; }
+  .rail { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px max(20px, calc((100% - 1080px) / 2 + 20px)) 18px; scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail img { flex: none; width: min(78vw, 760px); aspect-ratio: 4/3; object-fit: cover; border-radius: 28px; scroll-snap-align: center; display: block; }
+  .rail-nav { display: flex; justify-content: center; gap: 12px; margin-top: 18px; }
+  .rail-nav button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: #e8e8ed; color: #1d1d1f; font-size: 20px; cursor: pointer; }
+  .alt .rail-nav button { background: #fff; }
+  .contact { text-align: center; }
+  .contact .big { display: inline-block; direction: ltr; font-size: clamp(2.4rem, 8vw, 5rem); font-weight: 800; letter-spacing: -.03em; color: #1d1d1f; text-decoration: none; margin: 0 0 12px; }
+  .contact .meta { color: #6e6e73; font-size: 1.1rem; margin: 0 0 26px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; } .contact .meta a { color: var(--p); }
+  .contact .social { margin: 0 0 22px; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; text-align: right; }
+  .product { background: #fff; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; }
+  section:not(.alt) .product { background: #f5f5f7; }
+  .product img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+  .product .pb { padding: 18px 20px 20px; display: flex; flex-direction: column; flex: 1; }
+  .product h3 { margin: 0 0 4px; font-size: 1.2rem; } .product p { margin: 0 0 12px; color: #6e6e73; font-size: .95rem; }
+  .product .row { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; } .product b { font-size: 1.15rem; font-weight: 700; }
+  .product .add { border: 0; border-radius: 999px; padding: 8px 16px; background: var(--p); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  footer { background: #f5f5f7; color: #6e6e73; text-align: center; padding: 26px 0; font-size: .85rem; border-top: 1px solid #e8e8ed; } footer a { color: #424245; }
+  /* Motion: reveal (works everywhere, only when JS is on) + scroll-driven extras where supported. */
+  @media (prefers-reduced-motion: no-preference) {
+    .js .rv { opacity: 0; transform: translateY(40px); transition: opacity 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1); }
+    .js .rv.in { opacity: 1; transform: none; }
+    .js .tiles .tile.rv:nth-child(2) { transition-delay: .12s; } .js .tiles .tile.rv:nth-child(3) { transition-delay: .24s; } .js .tiles .tile.rv:nth-child(4) { transition-delay: .36s; }
+    @supports (animation-timeline: view()) {
+      .stage { animation: grow linear both; animation-timeline: view(); animation-range: entry 10% cover 45%; }
+      @keyframes grow { from { transform: scale(.9); border-radius: 44px; } to { transform: scale(1); } }
+      .statement .w { animation: lit linear both; animation-timeline: view(); animation-range: cover 18% cover 42%; }
+      @keyframes lit { from { color: #c7c7cc; } to { color: #1d1d1f; } }
+      .rail img { animation: pz linear both; animation-timeline: view(inline); }
+      @keyframes pz { 0% { transform: scale(.92); opacity: .6; } 50% { transform: scale(1); opacity: 1; } 100% { transform: scale(.92); opacity: .6; } }
+    }
+  }`,
+  sections: {
+    products: (x) => (x.products.length ? sec('shop', '', `<div class="wrap">
+  <div class="center rv"><p class="kick">החנות</p><h2>${x.esc(x.title('products'))}</h2></div>${x.secPhotos('products')}
+  <div class="products rv">${x.products.map((p, i) => `<div class="product">${img(x, p.photo, p.name)}<div class="pb"><h3>${x.esc(p.name)}</h3>${p.desc ? `<p>${x.esc(p.desc)}</p>` : ''}<div class="row"><b>${price(x, p)}</b>${addBtn(x, i, 'הוספה')}</div></div></div>`).join('\n  ')}</div>
+</div>`) : ''),
+    about: (x) => sec('about', '', `<div class="wrap">
+  <p class="kick rv">${x.esc(x.title('about'))}</p>${x.secPhotos('about')}
+  <p class="statement rv">${String(x.c.about || '').split(/\s+/).filter(Boolean).map((w) => `<span class="w">${x.esc(w)}</span>`).join(' ')}</p>
+</div>`),
+    services: (x) => (x.c.services?.length ? sec('services', 'dark', `<div class="wrap">
+  <div class="center rv"><p class="kick">מה אנחנו עושים</p><h2>${x.esc(x.title('services'))}</h2></div>${x.secPhotos('services')}
+  <div class="tiles${x.c.services.length % 3 === 0 ? ' c3' : ''}">${x.c.services.map((s, i) => `<div class="tile rv"><div class="num" aria-hidden="true">${String(i + 1).padStart(2, '0')}</div><h3>${x.esc(s.title)}</h3><p>${x.esc(s.text)}</p></div>`).join('')}</div>
+</div>`) : ''),
+    gallery: (x) => (x.gallery.length ? sec('gallery', '', `<div class="wrap center rv"><p class="kick">מקרוב</p><h2>${x.esc(x.title('gallery'))}</h2>${x.secPhotos('gallery')}</div>
+  <div class="rail-wrap"><div class="rail" id="rail" tabindex="0" aria-label="גלריית תמונות">${x.gallery.map((p) => img(x, p, x.business.name)).join('')}</div>
+  ${x.gallery.length > 1 ? '<div class="rail-nav"><button type="button" data-rail="1" aria-label="התמונה הקודמת">›</button><button type="button" data-rail="-1" aria-label="התמונה הבאה">‹</button></div>' : ''}</div>`) : ''),
+    contact: (x) => sec('contact', 'contact', `<div class="wrap rv">
+  <p class="kick">${x.esc(x.title('contact'))}</p>${x.secPhotos('contact')}
+  <h2>${x.esc(x.c.cta)}</h2>
+  <a class="big" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
+  <div class="meta">${x.business.area ? `<span>📍 ${areaLink(x)}</span>` : ''}${x.business.hours ? `<span>🕐 ${x.esc(x.business.hours)}</span>` : ''}</div>
+  ${socialHtml(x)}
+  <a class="btn btn-main" href="${x.esc(x.wa)}">שלחו הודעה בוואטסאפ</a>
+</div>`),
+  },
+  body: (x, sections) => `<div class="bar"><div class="wrap"><b>${x.esc(x.business.name)}</b><nav>${navLinks(x)}</nav><a class="go" href="${x.isStore && x.products.length ? '#shop' : x.esc(x.wa)}">${x.isStore && x.products.length ? 'לקנייה' : 'דברו איתנו'}</a></div></div>
+<header class="hero">
+  <div class="wrap">
+    ${x.business.category && x.business.category.length <= 40 ? `<p class="eyebrow">${x.esc(x.business.category)}</p>` : ''}
+    <h1>${x.esc(x.c.headline)}</h1>
+    <p class="sub">${x.esc(x.c.tagline)}</p>
+    <div class="ctas">${heroCta(x, 'לקנייה')}<a class="more" href="tel:+${x.esc(x.phone)}">או התקשרו ${x.esc(x.business.phone)}</a></div>
+  </div>
+  ${x.promo ? `<div class="stage"><video id="promo" src="img/${x.esc(x.promo.file)}" poster="img/${x.esc(x.promo.poster)}" data-tall="img/${x.esc(x.promo.tall)}" data-tall-poster="img/${x.esc(x.promo.tallPoster)}" muted loop playsinline preload="metadata" aria-label="סרטון תמונות של ${x.esc(x.business.name)}"></video><div class="shade"></div><div class="cap">${x.esc(x.business.name)}${x.business.area ? `<small>${x.esc(x.business.area)}</small>` : ''}</div><button class="pp" id="pp" type="button" aria-label="עצירת הסרטון">❚❚</button></div>`
+    : x.hero ? `<div class="stage">${imgEager(x, x.hero, x.business.name)}<div class="shade"></div><div class="cap">${x.esc(x.business.name)}${x.business.area ? `<small>${x.esc(x.business.area)}</small>` : ''}</div></div>` : ''}
+  <div class="facts">
+    <div><small>טלפון</small><a href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a></div>
+    ${x.business.area ? `<div><small>איפה</small><b>${areaLink(x)}</b></div>` : ''}
+    ${x.business.hours ? `<div><small>שעות</small><b>${x.esc(x.business.hours)}</b></div>` : ''}
+  </div>
+</header>
+${sections}
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>
+<script>
+(() => {
+  document.documentElement.classList.add('js');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const els = document.querySelectorAll('.rv');
+  if (still || !('IntersectionObserver' in window)) els.forEach((e) => e.classList.add('in'));
+  else { const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' }); els.forEach((e) => io.observe(e)); }
+  const v = document.getElementById('promo'), pp = document.getElementById('pp');
+  if (v) {
+    // Phones get the tall 4:5 clip, computers the wide one.
+    if (matchMedia('(max-width: 699px)').matches && v.dataset.tall) { v.poster = v.dataset.tallPoster; v.src = v.dataset.tall; }
+    const set = (on) => { pp.textContent = on ? '❚❚' : '▶'; pp.setAttribute('aria-label', on ? 'עצירת הסרטון' : 'הפעלת הסרטון'); };
+    if (still) set(false); else v.play().then(() => set(true)).catch(() => set(false));
+    pp.onclick = () => { if (v.paused) { v.play(); set(true); } else { v.pause(); set(false); } };
+  }
+  const rail = document.getElementById('rail');
+  document.querySelectorAll('[data-rail]').forEach((b) => b.onclick = () => rail.scrollBy({ left: Number(b.dataset.rail) * rail.clientWidth * 0.7, behavior: 'smooth' }));
+})();
+</script>`,
+};
+
+export const TEMPLATES = { showcase: { 1: S1, 2: S2, 3: S3, 4: S4, 5: S5, 6: S6, 7: S7 }, store: { 1: T1, 2: T2, 3: T3, 4: S4, 5: S5, 6: S6, 7: S7 } };
 
 export function templateFor(siteType, theme) {
   const set = TEMPLATES[siteType === 'store' ? 'store' : 'showcase'];
