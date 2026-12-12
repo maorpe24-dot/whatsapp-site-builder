@@ -57,72 +57,222 @@ function domainActions(s, serverIp, porkbunReady = false) {
     </form>${s.domain ? `<form method="post" action="/admin/sites/${id}/domain"><button class="red" name="action" value="cancel">בטל בקשה</button></form>` : ''}</details>`;
 }
 
-export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [] }) {
-  const pending = users.filter((u) => !u.approved);
-  const approved = users.filter((u) => u.approved);
-  const userRow = (u) => `<tr>
-    <td dir="ltr">+${esc(u.phone)}${u.delivery ? `<br><small dir="rtl" style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : ''}</td><td>${esc(u.name || '')}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}</td><td>${esc(u.note || '')}</td><td>${esc(u.updated_at)}<br>${journeyBtn(u.phone)}</td>
-    <td><form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}">
-      ${u.approved
-        ? '<button class="red" name="action" value="block">חסום</button>'
-        : '<button class="green" name="action" value="approve">✅ שילם, אשר</button>'}
-    </form>
-    ${u.approved ? `<form class="inline" method="post" action="/admin/users/reset"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" title="ההודעה הבאה שלו תתחיל מההתחלה">🔄 התחל מחדש</button></form>
-    <details style="display:inline-block"><summary>✉️ שלח הודעה</summary>
-      <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
-      <textarea name="text" rows="4" style="width:100%;min-width:260px" required></textarea><br><label style="font-size:12px"><input type="checkbox" name="service" value="1"> הודעת שירות (לא פרסומת)</label><br><small style="color:#666">פרסומת: רק למי שהסכים מראש, לכתוב בהתחלה "פרסומת" ובסוף "להסרה השב הסר".</small><br><button class="green">שלח</button></form></details>` : ''}</td></tr>`;
+const ADMIN_STYLE = `<style>
+  .top{position:sticky;top:0;z-index:20;background:#fff;box-shadow:0 1px 0 #e5e7eb}
+  .top .bar{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:10px 16px}
+  .top .brand{font-weight:800;font-size:18px;margin-inline-end:auto}
+  .top .bar a.lnk{color:#555;text-decoration:none;font-size:14px;padding:6px 8px;border-radius:8px}
+  .top .bar a.lnk:hover{background:#f1f2f4}
+  .tabs{max-width:1100px;margin:0 auto;display:flex;gap:4px;padding:0 10px;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{background:none;color:#555;border-radius:0;margin:0;padding:10px 12px;font-size:15px;white-space:nowrap;border-bottom:3px solid transparent}
+  .tabs button.on{color:#1f6feb;border-bottom-color:#1f6feb;font-weight:700}
+  .cnt{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:#e5e7eb;color:#333;font-size:12px;line-height:20px;text-align:center}
+  .cnt.hot{background:#d33;color:#fff}
+  .pane{display:none} .pane.on{display:block}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0 18px}
+  .tile{background:#fff;border-radius:12px;padding:14px;text-decoration:none;color:inherit;border:1px solid #eceef1;display:block}
+  .tile b{display:block;font-size:28px;line-height:1.1} .tile span{color:#666;font-size:13px}
+  .tile.hot{border-color:#f3b4b0;background:#fff6f5}
+  .card{background:#fff;border:1px solid #eceef1;border-radius:12px;padding:12px 14px;margin-bottom:8px}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .row .main{flex:1 1 220px;min-width:0}
+  .row .main .t{font-weight:700;font-size:15px}
+  .row .main small{color:#666}
+  .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .btn{display:inline-block;padding:6px 10px;border-radius:8px;background:#f1f2f4;color:#222;text-decoration:none;font-size:13px;white-space:nowrap;border:0}
+  .btn.blue{background:#1f6feb;color:#fff} .btn.purple{background:#7b3fe4;color:#fff}
+  details.more{flex:0 0 auto} details.more[open]{flex-basis:100%}
+  details.more>summary{list-style:none;cursor:pointer;display:inline-block;padding:6px 10px;border-radius:8px;background:#f1f2f4;font-size:13px}
+  details.more>summary::-webkit-details-marker{display:none}
+  details.more[open]>summary{background:#e3ebfd;color:#1f6feb}
+  details.more .box{margin-top:10px;padding-top:10px;border-top:1px dashed #e5e7eb;display:grid;gap:10px}
+  .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 12px}
+  .tools input[type=search]{flex:1 1 220px;padding:10px 12px;border-radius:10px;font-size:15px}
+  .chip{background:#fff;color:#333;border:1px solid #d9dce1;border-radius:99px;padding:6px 12px;margin:0;font-size:13px}
+  .chip.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  .sec{display:flex;align-items:baseline;gap:8px;margin:22px 0 10px} .sec h2{margin:0;font-size:18px}
+  .empty{color:#888;padding:14px;text-align:center;background:#fff;border-radius:12px;border:1px dashed #d9dce1}
+  .muted{color:#888;font-size:12px}
+  .bulk{position:sticky;bottom:0;background:#fff;border-top:1px solid #e5e7eb;padding:10px;display:none;justify-content:space-between;align-items:center;margin:0 -14px}
+  .bulk.on{display:flex}
+  .pick{width:20px;height:20px}
+  @media (max-width:700px){ .top .bar a.lnk span{display:none} .tile b{font-size:24px} }
+</style>`;
 
-  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול</title>${STYLE}</head>
-<body><div class="wrap">
-${NAV}
-<h1>פאנל ניהול</h1>
+// 972501234567 -> 050-1234567 (Israeli numbers), anything else as +number.
+const phoneIL = (p) => { const d = String(p || ''); return /^972\d{8,9}$/.test(d) ? `0${d.slice(3, 5)}-${d.slice(5)}` : `+${d}`; };
+const EDGE = { stuck: '#d33', active: '#e0a100', idle: '#bbb', waiting: '#5b5bd6', done: '#1a7f37' };
+const DOMAIN_NEEDS = (s) => s.domain && s.domain_status !== 'active';
+
+function siteCard(s, { siteUrl, serverIp, porkbunReady }) {
+  const url = siteUrl(s);
+  const kind = s.business.siteType === 'store' || (s.content?.products || []).length ? 'store' : 'showcase';
+  const domainState = !s.domain ? 'none' : s.domain_status === 'active' ? 'active' : 'pending';
+  const search = [s.business.name, s.business.category, s.owner_phone, phoneIL(s.owner_phone), phoneIL(s.owner_phone).replace('-', ''), s.domain, s.slug].join(' ').toLowerCase();
+  const stock = (s.content.stock || []).length;
+  return `<div class="card site" data-q="${esc(search)}" data-domain="${domainState}" data-kind="${esc(kind)}"><div class="row">
+  <input type="checkbox" class="pick" form="bulkDel" name="ids" value="${s.id}" aria-label="סמן למחיקה">
+  <div class="main"><div class="t">${esc(s.business.name)} ${s.domain ? `<span class="badge ${esc(s.domain_status)}" dir="ltr">${esc(s.domain)}</span>` : ''}</div>
+    <small>${esc(s.business.category)}${s.business.category ? ' · ' : ''}<span dir="ltr">${esc(phoneIL(s.owner_phone))}</span> · עודכן ${esc(String(s.updated_at || '').slice(0, 10))}</small></div>
+  <div class="acts">
+    <a class="btn blue" href="/admin/sites/${s.id}/edit" target="_blank">✏️ ערוך</a>
+    <a class="btn" href="${esc(url)}" target="_blank">🌐 פתח</a>
+  </div>
+  <details class="more"><summary>⋯ עוד פעולות${DOMAIN_NEEDS(s) ? ' <span class="cnt hot">!</span>' : ''}</summary><div class="box">
+    <div><small>כתובת: <a href="${esc(url)}" target="_blank" dir="ltr">${esc(url)}</a> · <a href="/s/${esc(s.slug)}/" target="_blank">תצוגה מקדימה</a></small></div>
+    ${stock ? `<form method="post" action="/admin/sites/${s.id}/swap-photos"><button class="grey" title="מחליף את התמונות שהמערכת בחרה (תמונות של הלקוח נשארות)">🔄 החלף תמונות (${stock})</button></form>` : ''}
+    <div>${s.domain ? `<b>דומיין:</b> <span dir="ltr">${esc(s.domain)}</span> <span class="badge ${esc(s.domain_status)}">${DOMAIN_STATUS[s.domain_status] || 'ממתין'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}${s.domain_status !== 'active' ? ` · <a href="${esc(buyUrl(s.domain))}" target="_blank" rel="noopener">🛒 קנה את הדומיין</a>` : ''}` : ''}
+    ${domainActions(s, serverIp, porkbunReady)}</div>
+    <form method="post" action="/admin/sites/delete" onsubmit="return confirm('למחוק את האתר ${esc(s.business.name).replace(/'/g, '')}? הוא יירד מהאוויר מיד.')"><input type="hidden" name="ids" value="${s.id}"><button class="red">🗑 מחק אתר</button></form>
+  </div></details>
+</div></div>`;
+}
+
+function customerCard({ u, c }) {
+  const deliv = u.delivery ? `<br><small style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : '';
+  const search = [u.phone, phoneIL(u.phone), phoneIL(u.phone).replace('-', ''), u.name, u.note, c.business, c.category].join(' ').toLowerCase();
+  return `<div class="card cust" data-q="${esc(search)}" data-status="${c.status}" style="border-inline-start:5px solid ${EDGE[c.status]}"><div class="row">
+  <div class="main"><div class="t">${esc(c.business || u.name || '')} <small dir="ltr">${esc(phoneIL(u.phone))}</small></div>
+    <small>${STATUS_LABEL[c.status]} · ${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` (שלב ${c.step}/${c.total})`} · ${esc(c.ago)}</small>
+    ${u.name && c.business ? `<br><small>בוואטסאפ: ${esc(u.name)}</small>` : ''}${u.note ? `<br><small>📝 ${esc(u.note)}</small>` : ''}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}${deliv}</div>
+  <div class="acts">
+    ${u.approved ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ שילם, אשר</button></form>`}
+    ${journeyBtn(u.phone)}
+  </div>
+  ${u.approved ? `<details class="more"><summary>⋯ עוד פעולות</summary><div class="box">
+    <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
+      <b>✉️ שלח הודעה</b><textarea name="text" rows="3" style="width:100%" required></textarea><br><label style="font-size:12px"><input type="checkbox" name="service" value="1"> הודעת שירות (לא פרסומת)</label><br><small style="color:#666">פרסומת: רק למי שהסכים מראש, לכתוב בהתחלה "פרסומת" ובסוף "להסרה השב הסר".</small><br><button class="green">שלח</button></form>
+    <div><form class="inline" method="post" action="/admin/users/reset"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" title="ההודעה הבאה שלו תתחיל מההתחלה">🔄 התחל מחדש</button></form>
+    <form class="inline" method="post" action="/admin/users" onsubmit="return confirm('לחסום את +${esc(u.phone)}? הוא לא יוכל להשתמש בבוט.')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="red" name="action" value="block">חסום</button></form></div>
+  </div></details>` : ''}
+</div></div>`;
+}
+
+export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], now = Date.now() }) {
+  const { rows, byStatus, reached, approvedCount } = funnelSummary(users, now);
+  rows.sort((a, b) => ORDER[a.c.status] - ORDER[b.c.status] || a.c.hours - b.c.hours);
+  const pending = rows.filter((r) => !r.u.approved);
+  const stuck = rows.filter((r) => r.c.status === 'stuck');
+  const domainTodo = sites.filter(DOMAIN_NEEDS);
+  const failedIn = incoming.filter((e) => e.error).length;
+  const tile = (n, label, tab, filter, hot) => `<a class="tile${hot && n ? ' hot' : ''}" href="#${tab}" data-go="${tab}" data-filter="${filter || ''}"><b>${n}</b><span>${label}</span></a>`;
+  const max = Math.max(1, approvedCount);
+  const chip = (group, val, label, on) => `<button type="button" class="chip${on ? ' on' : ''}" data-group="${group}" data-val="${val}">${label}</button>`;
+
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול SiteUp</title>${STYLE}${ADMIN_STYLE}</head>
+<body>
+<div class="top"><div class="bar"><span class="brand">SiteUp · ניהול</span>
+  <a class="lnk" href="/admin/settings">⚙️ <span>הגדרות</span></a><a class="lnk" href="/sim">💬 <span>סימולטור</span></a>
+  <form class="inline" method="post" action="/logout"><button class="grey">התנתק</button></form></div>
+  <div class="tabs" role="tablist">
+    <button data-tab="home">🏠 סקירה</button>
+    <button data-tab="sites">🌐 אתרים <span class="cnt">${sites.length}</span></button>
+    <button data-tab="customers">👥 לקוחות ${pending.length ? `<span class="cnt hot">${pending.length}</span>` : `<span class="cnt">${users.length}</span>`}</button>
+    <button data-tab="incoming">📥 הודעות${failedIn ? ` <span class="cnt hot">${failedIn}</span>` : ''}</button>
+  </div></div>
+<div class="wrap">
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
-${funnelSection(users)}
 
+<section class="pane" id="p-home">
 ${whatsappReady ? '' : `<div class="msg" style="background:#fff3cd;border-color:#f0d58c">
   <b>וואטסאפ עוד לא מחובר.</b> בהגדרות ה-Webhook של Meta:<br>
   Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>
   Verify token: <code dir="ltr">${esc(verifyToken)}</code><br>
   ואת המפתחות מדביקים ב<a href="/admin/settings">הגדרות</a>.
   בינתיים אפשר לבדוק הכול ב<a href="/sim">סימולטור</a>.</div>`}
-
-<h2>לקוחות שממתינים לאישור (${pending.length})</h2>
 ${requireApproval ? '' : '<p>⚠️ אישור לקוחות כבוי (REQUIRE_APPROVAL=false): כל מספר יכול להשתמש בבוט.</p>'}
-<table class="cards"><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
-${pending.map(userRow).join('') || '<tr><td colspan="5">אין ממתינים</td></tr>'}</table>
+<div class="tiles">
+  ${tile(sites.length, 'אתרים באוויר', 'sites', 'all')}
+  ${tile(pending.length, 'ממתינים לאישור', 'customers', 'waiting', true)}
+  ${tile(stuck.length, 'לקוחות שנתקעו', 'customers', 'stuck', true)}
+  ${tile(byStatus.active, 'באמצע בנייה היום', 'customers', 'active')}
+  ${tile(domainTodo.length, 'דומיינים לטפל', 'sites', 'pending', true)}
+  ${tile(approvedCount, 'לקוחות מאושרים', 'customers', 'all')}
+</div>
+<div class="sec"><h2>⏳ ממתינים לאישור</h2><span class="cnt">${pending.length}</span></div>
+${pending.map(customerCard).join('') || '<div class="empty">אין ממתינים 🎉</div>'}
+${stuck.length ? `<div class="sec"><h2>🔴 נתקעו באמצע</h2><span class="cnt">${stuck.length}</span></div>${stuck.slice(0, 5).map(customerCard).join('')}${stuck.length > 5 ? `<p><a href="#customers" data-go="customers" data-filter="stuck">לכל ${stuck.length} הלקוחות שנתקעו ←</a></p>` : ''}` : ''}
+${domainTodo.length ? `<div class="sec"><h2>🌐 דומיינים שמחכים לטיפול</h2><span class="cnt">${domainTodo.length}</span></div>${domainTodo.map((s) => siteCard(s, { siteUrl, serverIp, porkbunReady })).join('')}` : ''}
+</section>
 
-<details${pending.length ? '' : ' open'}><summary><b>📥 הודעות אחרונות שהגיעו לבוט (${incoming.length})</b> <small>אם לקוח כתב ולא מופיע כאן, ההודעה לא הגיעה לשרת בכלל</small></summary>
-<div class="tscroll"><table class="cards"><tr><th>מתי</th><th>ממי</th><th>סוג</th><th>למספר</th></tr>
-${incoming.map((e) => `<tr${e.error ? ' style="background:#fde2e1"' : ''}><td>${esc(new Date(e.at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td>
-  <td dir="ltr" style="text-align:right">${e.from ? `+${esc(e.from)}` : ''}${e.name ? ` <small dir="rtl">${esc(e.name)}</small>` : ''}</td><td>${esc(e.error || e.type || '')}</td><td dir="ltr" style="text-align:right">${esc(e.to || '')}</td></tr>`).join('') || '<tr><td colspan="4">עדיין לא התקבלו הודעות (מאז העדכון)</td></tr>'}
-</table></div></details>
+<section class="pane" id="p-sites">
+<div class="tools"><input type="search" data-search="site" placeholder="🔍 חיפוש לפי שם עסק, תחום, טלפון או דומיין"></div>
+<div class="tools">${chip('site', 'all', 'הכל', true)}${chip('site', 'active', '✅ עם דומיין')}${chip('site', 'pending', '⏳ דומיין בטיפול')}${chip('site', 'none', 'בלי דומיין')}${chip('site', 'store', '🛒 חנויות')}</div>
+<div id="sitesList">${sites.map((s) => siteCard(s, { siteUrl, serverIp, porkbunReady })).join('') || '<div class="empty">עדיין אין אתרים</div>'}</div>
+<div class="empty nores" style="display:none">לא נמצאו אתרים</div>
+<form id="bulkDel" class="bulk" method="post" action="/admin/sites/delete" onsubmit="const n=document.querySelectorAll('input[form=bulkDel]:checked').length; if(!n){alert('סמן קודם אתרים למחיקה');return false} return confirm('למחוק ' + n + ' אתרים? הם יירדו מהאוויר מיד.')">
+  <span><b class="nsel">0</b> מסומנים <small class="muted">(אתרים עם דומיין פעיל לא נמחקים)</small></span><button class="red">🗑 מחק את המסומנים</button></form>
+</section>
 
-<h2>הוספת לקוח ששילם</h2>
-<form method="post" action="/admin/users">
+<section class="pane" id="p-customers">
+<div class="tools"><input type="search" data-search="cust" placeholder="🔍 חיפוש לפי טלפון, שם או עסק"></div>
+<div class="tools">${chip('cust', 'all', `הכל (${users.length})`, true)}${Object.entries(STATUS_LABEL).map(([k, l]) => chip('cust', k, `${l} (${byStatus[k]})`)).join('')}</div>
+<details class="card"><summary><b>➕ הוספת לקוח ששילם</b></summary>
+<form method="post" action="/admin/users" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
   <input name="phone" placeholder="מספר טלפון, למשל 050-1234567" required dir="ltr">
   <input name="note" placeholder="הערה (למשל: שילם 199 ₪ בביט)">
   <button class="green" name="action" value="approve">אשר</button>
-</form>
+</form></details>
+${approvedCount ? `<details class="card"><summary><b>📊 כמה לקוחות הגיעו לכל שלב</b> <small>(מתוך ${approvedCount} מאושרים)</small></summary><table style="margin-top:8px">
+${reached.map((r, i) => `<tr><td style="width:180px">${i + 1}. ${esc(r.label)}</td><td><div style="background:#1f6feb;color:#fff;border-radius:4px;padding:2px 6px;width:${Math.max(4, Math.round((r.count / max) * 100))}%;box-sizing:border-box">${r.count}</div></td></tr>`).join('')}
+</table></details>` : ''}
+<div id="custList">${rows.map(customerCard).join('') || '<div class="empty">עדיין אין לקוחות</div>'}</div>
+<div class="empty nores" style="display:none">לא נמצאו לקוחות</div>
+</section>
 
-<h2>לקוחות מאושרים (${approved.length})</h2>
-<table class="cards"><tr><th>מספר</th><th>שם בוואטסאפ</th><th>הערה</th><th>עודכן</th><th></th></tr>
-${approved.map(userRow).join('') || '<tr><td colspan="5">עדיין אין</td></tr>'}</table>
-
-<h2>אתרים (${sites.length})</h2>
-<form id="bulkDel" method="post" action="/admin/sites/delete" onsubmit="const n=this.ownerDocument.querySelectorAll('input[form=bulkDel]:checked').length; if(!n){alert('סמן קודם אתרים למחיקה');return false} return confirm('למחוק ' + n + ' אתרים? הם יירדו מהאוויר מיד.')">
-  <button class="red">🗑 מחק את האתרים המסומנים</button> <small>אתרים עם דומיין פעיל לא נמחקים.</small></form>
-<table class="cards"><tr><th></th><th>עסק</th><th>בעלים</th><th>כתובת</th><th>דומיין</th><th>פעולות</th></tr>
-${sites.map((s) => `<tr>
-  <td><input type="checkbox" form="bulkDel" name="ids" value="${s.id}" aria-label="סמן למחיקה"></td>
-  <td><b>${esc(s.business.name)}</b><br><small>${esc(s.business.category)}</small><br><small style="color:#888">עודכן: ${esc(String(s.updated_at || '').slice(0, 10))}</small></td>
-  <td dir="ltr">+${esc(s.owner_phone)}</td>
-  <td><a href="${esc(siteUrl(s))}" target="_blank">${esc(siteUrl(s))}</a><br><a href="/s/${esc(s.slug)}/" target="_blank"><small>תצוגה מקדימה</small></a> · <a href="/admin/sites/${s.id}/edit" target="_blank"><small><b>✏️ ערוך אתר</b></small></a>${(s.content.stock || []).length ? `<form class="inline" method="post" action="/admin/sites/${s.id}/swap-photos"><button class="grey" title="מחליף את התמונות שהמערכת בחרה (תמונות של הלקוח נשארות)">🔄 החלף תמונות (${s.content.stock.length})</button></form>` : ''}</td>
-  <td>${s.domain ? `<b dir="ltr">${esc(s.domain)}</b><br><span class="badge ${esc(s.domain_status)}">${DOMAIN_STATUS[s.domain_status] || 'ממתין'}</span> ${s.domain_price_ils ? `${s.domain_price_ils} ₪` : ''}${s.domain_status !== 'active' ? `<br><a href="${esc(buyUrl(s.domain))}" target="_blank" rel="noopener">🛒 קנה את הדומיין</a>` : ''}` : '—'}</td>
-  <td>${domainActions(s, serverIp, porkbunReady)}
-    <form class="inline" method="post" action="/admin/sites/delete" onsubmit="return confirm('למחוק את האתר ${esc(s.business.name).replace(/'/g, '')}? הוא יירד מהאוויר מיד.')"><input type="hidden" name="ids" value="${s.id}"><button class="grey">🗑 מחק</button></form></td>
-</tr>`).join('') || '<tr><td colspan="6">עדיין אין אתרים</td></tr>'}
-</table>
-</div></body></html>`;
+<section class="pane" id="p-incoming">
+<p class="muted">📥 הודעות אחרונות שהגיעו לבוט (${incoming.length}). אם לקוח כתב ולא מופיע כאן, ההודעה לא הגיעה לשרת בכלל.</p>
+<div class="tscroll"><table class="cards"><tr><th>מתי</th><th>ממי</th><th>סוג</th><th>למספר</th></tr>
+${incoming.map((e) => `<tr${e.error ? ' style="background:#fde2e1"' : ''}><td>${esc(new Date(e.at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td>
+  <td dir="ltr" style="text-align:right">${e.from ? `+${esc(e.from)}` : ''}${e.name ? ` <small dir="rtl">${esc(e.name)}</small>` : ''}</td><td>${esc(e.error || e.type || '')}</td><td dir="ltr" style="text-align:right">${esc(e.to || '')}</td></tr>`).join('') || '<tr><td colspan="4">עדיין לא התקבלו הודעות (מאז העדכון)</td></tr>'}
+</table></div>
+</section>
+</div>
+<script>
+(function(){
+  const tabs = ['home','sites','customers','incoming'];
+  const filt = { site: 'all', cust: 'all' }, q = { site: '', cust: '' };
+  function show(t){
+    if (t === 'funnel') t = 'customers';
+    if (!tabs.includes(t)) t = 'home';
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
+    try { localStorage.setItem('adminTab', t); } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search + '#' + t);
+    window.scrollTo(0, 0);
+  }
+  function apply(group){
+    const sel = group === 'site' ? '#sitesList .site' : '#custList .cust';
+    let n = 0;
+    document.querySelectorAll(sel).forEach(el => {
+      const f = filt[group];
+      const okF = f === 'all' || (group === 'site' ? (f === 'store' ? el.dataset.kind === 'store' : el.dataset.domain === f) : el.dataset.status === f);
+      const ok = okF && (!q[group] || el.dataset.q.includes(q[group]));
+      el.style.display = ok ? '' : 'none'; if (ok) n++;
+    });
+    const pane = document.getElementById(group === 'site' ? 'p-sites' : 'p-customers');
+    const has = document.querySelectorAll(sel).length;
+    pane.querySelector('.nores').style.display = has && !n ? '' : 'none';
+  }
+  function setFilter(group, val){
+    filt[group] = val;
+    document.querySelectorAll('.chip[data-group="' + group + '"]').forEach(c => c.classList.toggle('on', c.dataset.val === val));
+    apply(group);
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => setFilter(c.dataset.group, c.dataset.val));
+  document.querySelectorAll('[data-search]').forEach(i => i.oninput = () => { q[i.dataset.search] = i.value.trim().toLowerCase(); apply(i.dataset.search); });
+  document.querySelectorAll('[data-go]').forEach(a => a.onclick = (e) => { e.preventDefault(); show(a.dataset.go); if (a.dataset.filter) setFilter(a.dataset.go === 'sites' ? 'site' : 'cust', a.dataset.filter); });
+  const bulk = document.getElementById('bulkDel');
+  document.addEventListener('change', (e) => { if (e.target.matches('input[form=bulkDel]')) { const n = document.querySelectorAll('input[form=bulkDel]:checked').length; bulk.querySelector('.nsel').textContent = n; bulk.classList.toggle('on', n > 0); } });
+  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+  let start = location.hash.slice(1);
+  if (!start) { try { start = localStorage.getItem('adminTab') || ''; } catch (e) {} }
+  show(start || 'home');
+})();
+</script>
+</body></html>`;
 }
 
 export function simulatorPage() {
@@ -316,7 +466,7 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <a href="/admin/settings/check-ai" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#7b3fe4;color:#fff;text-decoration:none;font-weight:700">🎨 בדוק תמונות AI</a>
 <a href="/admin/settings/check-claude" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#c2410c;color:#fff;text-decoration:none;font-weight:700">🤖 בדוק Claude</a>
 <a href="/admin/settings/check-studio" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0f766e;color:#fff;text-decoration:none;font-weight:700">📦 בדוק תמונות סטודיו</a></p>
-${funnelSection(users)}
+<p><a href="/admin#customers">👥 מעקב לקוחות עבר ללשונית "לקוחות" בניהול</a></p>
 <div class="msg" style="background:#eef4ff;border-color:#c5d7fb">
   <b>להגדרת ה-Webhook ב-Meta:</b><br>
   Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>
@@ -326,7 +476,7 @@ ${funnelSection(users)}
 <p><button class="green">שמור</button></p>
 </form>
 <p><small>מפתחות סודיים לא מוצגים אחרי השמירה. אפשר רק להחליף או למחוק אותם.</small></p>
-<h2>חיבור מספר וואטסאפ חדש</h2>
+<details class="card" style="background:#fff;border-radius:12px;padding:12px 14px"><summary><b>📱 חיבור מספר וואטסאפ חדש</b></summary>
 <p><small>אחרי שהמספר אומת ב-Meta: מחבר את האפליקציה לחשבון, רושם את המספר (קוד PIN נשמר בשרת) ומעביר את הבוט אליו.</small></p>
 <form method="post" action="/admin/settings/connect">
 <table>
@@ -334,6 +484,6 @@ ${funnelSection(users)}
 <tr><td><label for="c_waba">WhatsApp Business Account ID</label></td><td><input id="c_waba" name="wabaId" dir="ltr" style="width:100%"></td></tr>
 </table>
 <p><button class="green">חבר מספר</button></p>
-</form>
+</form></details>
 </div></body></html>`;
 }
