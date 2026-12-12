@@ -53,6 +53,7 @@ export const config = {
   // domain: our own brand domain (e.g. siteup.co.il). When set, every site lives at <slug>.<domain>
   // and the admin/editor links use it; the old BASE_DOMAIN keeps working as a legacy alias.
   server: { ip: env.SERVER_IP || '', domain: env.MAIN_DOMAIN || '' },
+  home: { sites: env.HOME_SITES || '' },
   legacyDomains: [],
   domainMarkupIls: Number(env.DOMAIN_MARKUP_ILS || 40),
   usdToIls: Number(env.USD_TO_ILS || 3.7),
@@ -94,6 +95,7 @@ export const EDITABLE = [
   { key: 'photoroom.apiKey', label: 'Photoroom API key (עריכת תמונות מקצועית)', secret: true },
   { key: 'photoroom.studio', label: 'רקע סטודיו AI (true/false, דורש Plus plan)' },
   { key: 'server.domain', label: 'הדומיין הראשי של SiteUp (למשל siteup.co.il). כל אתר יקבל כתובת <שם>.הדומיין. לפני השמירה צריך רשומות A ל-@ ול-* שמצביעות על השרת' },
+  { key: 'home.sites', label: 'אתרי לקוחות שיוצגו באתר של SiteUp ב"אתרים שבנינו" (שמות האתרים מהכתובת, מופרדים בפסיק, למשל amil-klkrim). אתרי הדוגמה מוצגים תמיד' },
   { key: 'server.ip', label: 'כתובת IP של השרת (לחיבור דומיינים; ריק = אוטומטי)' },
   { key: 'porkbun.apiKey', label: 'Porkbun API key', secret: true },
   { key: 'porkbun.secretKey', label: 'Porkbun secret key', secret: true },
