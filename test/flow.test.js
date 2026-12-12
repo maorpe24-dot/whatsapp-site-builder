@@ -67,7 +67,8 @@ test('full flow after approval: details, photos, site built', async () => {
   assert.deepEqual(sketches.map((m) => m.buttons[0].id), ['sketch_6', 'sketch_5', 'sketch_4', 'sketch_1', 'sketch_3', 'sketch_7']);
   assert.match(sketches[0].text, /1\. גרדיאנט/);
   assert.match(sketches[4].text, /\/sketches\/showcase-3\.html/);
-  assert.match(sketches[5].text, /פרימיום[\s\S]*בתוספת תשלום/);
+  assert.match(sketches[5].text, /פרימיום/);
+  assert.doesNotMatch(sketches[5].text, /תשלום/); // free for now
   assert.match(io.sent.at(-7).text, /6 סקיצות/);
   await say(io, { text: 'משהו' });
   assert.match(last(io).text, /איזו סקיצה/);

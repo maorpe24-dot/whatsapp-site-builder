@@ -20,7 +20,7 @@ export const SHOWCASE_DESIGNS = [
   { id: 1, name: 'מודרני', desc: 'תמונה גדולה במסך מלא, פרטי קשר בולטים וכפתורי חיוג קבועים' },
   { id: 3, name: 'נועז', desc: 'רקע כהה, כותרת ענקית בצבעים, גלריית פסיפס ופס נע' },
   { id: 2, name: 'אלגנטי', desc: 'גופן קלאסי, רקע שמנת, תמונה בקשת ורשימת שירותים מעוצבת', hidden: true },
-  { id: 7, name: 'פרימיום', desc: 'חבילת פרימיום: סרטון מהתמונות שלך בראש האתר, כותרות ענק ותנועה בגלילה (בתוספת תשלום)', premium: true },
+  { id: 7, name: 'פרימיום', desc: 'חבילת פרימיום: סרטון מהתמונות שלך בראש האתר, כותרות ענק ותנועה בגלילה', premium: true },
 ];
 
 export const STORE_DESIGNS = [
@@ -30,14 +30,14 @@ export const STORE_DESIGNS = [
   { id: 1, name: 'בוטיק', desc: 'חנות נקייה כמו מותגי אופנה: באנר, רשת מוצרים וסל בראש העמוד' },
   { id: 2, name: 'תפריט', desc: 'כמו אפליקציית משלוחים: שורות מוצרים עם תמונה וסל קבוע למטה' },
   { id: 3, name: 'יוקרה', desc: 'רקע כהה, גופן מעוצב, מוצר מוביל גדול ותמונות גבוהות', hidden: true },
-  { id: 7, name: 'פרימיום', desc: 'חבילת פרימיום: סרטון מהמוצרים בראש החנות, כותרות ענק ותנועה בגלילה (בתוספת תשלום)', premium: true },
+  { id: 7, name: 'פרימיום', desc: 'חבילת פרימיום: סרטון מהמוצרים בראש החנות, כותרות ענק ותנועה בגלילה', premium: true },
 ];
 
 /** Every design of the site's type (old ones included). */
 export const designsFor = (siteOrType) =>
   ((typeof siteOrType === 'string' ? siteOrType : siteOrType?.business?.siteType) === 'store' ? STORE_DESIGNS : SHOWCASE_DESIGNS);
 /** The designs offered to customers now (sketches, design picker). */
-/** Premium designs cost extra (the paid premium package). */
+/** Premium designs (the premium package; free for now, may become paid later). */
 export const isPremium = (siteOrType, theme) => !!designsFor(siteOrType).find((d) => d.id === Number(theme))?.premium;
 export const offeredDesigns = (siteOrType) => designsFor(siteOrType).filter((d) => !d.hidden);
 
@@ -915,7 +915,7 @@ ${sections}
  * bar, huge tight headlines, the promo clip (or hero photo) in a wide rounded stage that grows as you
  * scroll, a statement paragraph that lights up word by word, a black band of service tiles and a
  * swipeable photo rail. Motion is CSS scroll-driven where supported, an IntersectionObserver reveal
- * everywhere else, and switched off with reduced motion. Sold as the paid premium package. */
+ * everywhere else, and switched off with reduced motion. The premium package (free for now). */
 const S7 = {
   fonts: font('family=Heebo:wght@300;400;500;600;700;800;900'),
   css: `

@@ -16,11 +16,11 @@ const site = (theme) => ({
   photos: ['a.jpg', 'b.jpg', 'c.jpg'],
 });
 
-test('premium design is offered last, marked as paid, for both site types', () => {
+test('premium design is offered last (free for now), for both site types', () => {
   for (const type of ['showcase', 'store']) {
     const d = offeredDesigns(type).at(-1);
     assert.equal(d.id, 7);
-    assert.match(d.desc, /בתוספת תשלום/);
+    assert.doesNotMatch(d.desc, /תשלום/);
     assert.ok(isPremium(type, 7));
     assert.ok(!isPremium(type, 6));
   }

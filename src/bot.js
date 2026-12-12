@@ -582,9 +582,9 @@ async function sendDesigns(site, io) {
 async function applyDesign(user, site, id, io) {
   const updated = db.updateSite(site.id, { content: { ...site.content, theme: id } });
   writeSite(updated);
-  // Premium package costs extra: let the admin know so they can charge for it.
+  // Premium package (free for now): let the admin know who picked it.
   if (isPremium(updated, id) && !isPremium(site, site.content.theme) && config.admin.whatsapp) {
-    await io.sendText(config.admin.whatsapp, `💎 לקוח בחר את חבילת הפרימיום (סרטון + עיצוב פרימיום)\n${updated.business.name}\nלקוח: +${user.phone}\n${siteUrl(updated)}\n${config.publicUrl}/admin`).catch(() => {});
+    await io.sendText(config.admin.whatsapp, `💎 לקוח בחר בעיצוב הפרימיום (סרטון + עיצוב פרימיום)\n${updated.business.name}\nלקוח: +${user.phone}\n${siteUrl(updated)}\n${config.publicUrl}/admin`).catch(() => {});
   }
   user.state = 'site_ready';
   const firstTime = !user.draft.socialAsked && !site.business.facebook && !site.business.instagram;
