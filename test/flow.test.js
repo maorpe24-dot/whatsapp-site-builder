@@ -1253,3 +1253,54 @@ test('main brand domain: saved only when DNS points here; sites move to it, old 
     server.closeAllConnections(); server.close();
   }
 });
+
+test('homepage: demo sites per trade are built with stock photos and listed with links next to chosen customer sites', async () => {
+  process.env.NO_PROMO_VIDEO = '1';
+  const sharp = (await import('sharp')).default;
+  const jpg = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#7a9' } }).jpeg().toBuffer();
+  const { ensureDemoSites, homeSites, DEMOS } = await import('../src/demos.js');
+  const realFetch = globalThis.fetch;
+  let id = 5000;
+  globalThis.fetch = async (url) => {
+    url = String(url);
+    if (url.startsWith('https://pixabay.com/api/')) {
+      const q = new URL(url).searchParams.get('q');
+      return { ok: true, json: async () => ({ hits: Array.from({ length: 6 }, () => ({ id: id++, tags: `${q}, nail, manicure, barber, haircut, plumb, pipe, wood, furniture, bread, bakery, spa, facial, skincare`, pageURL: 'https://pixabay.com/photos/x/', user: 'pixuser', largeImageURL: 'https://cdn.pixabay.com/x.jpg' })) }) };
+    }
+    return { ok: true, arrayBuffer: async () => jpg.buffer.slice(jpg.byteOffset, jpg.byteOffset + jpg.length) };
+  };
+  config.pixabay.apiKey = 'pixa-key';
+  try {
+    assert.equal(await ensureDemoSites(), DEMOS.length);
+    assert.equal(await ensureDemoSites(), 0, 'built only once');
+  } finally {
+    globalThis.fetch = realFetch;
+    config.pixabay.apiKey = '';
+  }
+  const bakery = db.getSiteBySlug('demo-bakery');
+  assert.equal(bakery.business.siteType, 'store');
+  assert.equal(bakery.content.products.length, 4);
+  assert.ok(fs.existsSync(path.join(tmp, 'sites', 'demo-cosmetics', 'index.html')));
+  assert.equal(new Set(DEMOS.map((d) => d.theme)).size, DEMOS.length, 'every demo in a different design');
+
+  // A customer site chosen in the settings is shown first; the rest stay private.
+  const real = db.listSites().find((s) => !s.business.demo && s.photos.length);
+  config.home.sites = real.slug;
+  db.setSetting('cfg:home.sites', real.slug); // createApp re-applies the saved settings
+  try {
+    const list = homeSites();
+    assert.equal(list[0].slug, real.slug);
+    assert.equal(list.length, DEMOS.length + 1);
+    const app = createApp({ io: fakeIO() });
+    const server = app.listen(0);
+    try {
+      const html = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
+      assert.match(html, /אתרים שבנינו/);
+      assert.match(html, /href="https:\/\/demo-barber\.example\.co\.il"/);
+      assert.match(html, /אתר לדוגמה · עיצוב טק/);
+      assert.match(html, /לקוח שלנו · עיצוב/);
+      assert.match(html, /src="\/s\/demo-nails\/img\/stock-px\d+\.jpg"/);
+      assert.doesNotMatch(html, /class="rail"/, 'the static gallery is replaced');
+    } finally { server.close(); }
+  } finally { config.home.sites = ''; db.setSetting('cfg:home.sites', ''); }
+});

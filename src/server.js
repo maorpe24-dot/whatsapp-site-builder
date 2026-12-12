@@ -17,6 +17,7 @@ import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL }
 import { editSitePhoto, photoEditOn, studioOn, availableStyles, saveProductPhoto, studioProductShot } from './photoedit.js';
 import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
+import { homeWithPortfolio, ensureDemoSites } from './demos.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -581,7 +582,7 @@ export function createApp({ io = whatsappIO } = {}) {
   const HOME = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'home');
   app.use('/home', express.static(HOME, { maxAge: '1d', index: false }));
   app.get('/', (req, res, next) => (fs.existsSync(path.join(HOME, 'index.html'))
-    ? res.set('Cache-Control', 'no-cache').sendFile(path.join(HOME, 'index.html')) : next()));
+    ? res.set('Cache-Control', 'no-cache').type('html').send(homeWithPortfolio(fs.readFileSync(path.join(HOME, 'index.html'), 'utf8'))) : next()));
   app.get('/', (req, res) => res.send('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>בונה אתרים בוואטסאפ</title><body style="font-family:system-ui;text-align:center;padding:60px"><h1>אתר לעסק שלך, ישר מהוואטסאפ</h1><p>שלחו לנו הודעה ונבנה לכם אתר תוך דקות.</p><p style="margin-top:40px;font-size:.9rem"><a href="/privacy">מדיניות פרטיות</a> · <a href="/terms">תנאי שימוש</a> · <a href="/data-deletion">מחיקת מידע</a> · <a href="/accessibility">הצהרת נגישות</a></p></body></html>'));
   app.get('/healthz', (req, res) => res.send('ok'));
   app.get('/privacy', (req, res) => res.send(privacyPage()));
@@ -602,4 +603,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!config.admin.password && !db.getSetting('admin_password_hash')) console.warn(`⚠️  No admin password yet: open ${config.publicUrl}/setup to set one.`);
   if (!config.whatsapp.token) console.warn('ℹ️  WhatsApp is not configured. Use the simulator at /sim to test.');
   createApp().listen(config.port, () => console.log(`site-bot listening on :${config.port}`));
+  // Example sites for the homepage (needs stock photos); missing ones are built in the background.
+  setTimeout(() => ensureDemoSites().then((n) => n && console.log(`built ${n} demo sites`)).catch((e) => console.error('demo sites failed', e.message)), 5000);
 }
