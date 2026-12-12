@@ -1304,3 +1304,46 @@ test('homepage: demo sites per trade are built with stock photos and listed with
     } finally { server.close(); }
   } finally { config.home.sites = ''; db.setSetting('cfg:home.sites', ''); }
 });
+
+test('admin data & leads tab: import CSV (re-import keeps progress), update status, analytics, export', async () => {
+  const { leadsFromCsv, parseCsv, phoneKey } = await import('../src/leads.js');
+  assert.deepEqual(parseCsv('a,"b,""c"""\r\n1,2\n'), [['a', 'b,"c"'], ['1', '2']]);
+  assert.equal(phoneKey('052-5962713'), '972525962713');
+  const csv = '﻿#,אזור,שם העסק,תחום,עיר,כתובת,טלפון,מקור,איך אומת,ביטחון,הערה\n'
+    + '1,צפון,עופר הצבעי,צבעי / שיפוצים,חיפה,שפרינצק 6,052-5962713,https://www.d.co.il/1/,x,גבוה,\n'
+    + '2,צפון,"מנעולן ""המהיר""",מנעולן,עכו,,050-1234567,https://www.d.co.il/2/,x,גבוה,הערה\n';
+  assert.equal(leadsFromCsv(csv).leads.length, 2);
+  assert.match(leadsFromCsv('a,b\n1,2').error, /שם העסק/);
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { authorization: 'Basic ' + Buffer.from('admin:pw').toString('base64') };
+  const post = (u, body) => fetch(base + u, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    let r = await fetch(`${base}/admin`, { headers: auth });
+    assert.match(await r.text(), /data-tab="data">📈 נתונים ולידים/);
+    r = await fetch(`${base}/admin/leads/data`, { redirect: 'manual' }); assert.equal(r.status, 302); // admin only
+    r = await post('/admin/leads/import', { csv, script: 'היי, מדבר עם [שם]?' });
+    assert.deepEqual(await r.json(), { script: true, added: 2, updated: 0, skipped: 0 });
+    r = await post('/admin/leads/2', { status: 'interested', call_note: 'לשלוח דוגמה', follow_up: '2026-12-20' });
+    assert.equal((await r.json()).at, 1);
+    assert.equal((await post('/admin/leads/2', { status: 'bogus' })).status, 400);
+    // older export with other numbering: same phone is skipped, details of #1 refreshed, progress kept
+    r = await post('/admin/leads/import', { csv: csv.replace('2,צפון,"מנעולן', '7,צפון,"מנעולן').replace('שפרינצק 6', 'שפרינצק 8') });
+    assert.deepEqual(await r.json(), { added: 0, updated: 1, skipped: 1 });
+    r = await fetch(`${base}/admin/leads/data`, { headers: auth });
+    const d = await r.json();
+    assert.equal(d.leads.length, 2);
+    assert.equal(d.script, 'היי, מדבר עם [שם]?');
+    const l2 = d.leads.find((l) => l.id === 2);
+    assert.equal(l2.s, 'interested'); assert.equal(l2.cn, 'לשלוח דוגמה'); assert.equal(l2.n, 'מנעולן "המהיר"');
+    assert.equal(d.leads.find((l) => l.id === 1).a, 'שפרינצק 8');
+    assert.equal(d.stats.leads.total, 2); assert.equal(d.stats.leads.called, 1); assert.equal(d.stats.leads.positive, 1);
+    assert.equal(d.stats.site.sitesPerWeek.length, 8); assert.equal(d.stats.site.sites, db.listSites().length);
+    r = await fetch(`${base}/admin/leads/export.csv`, { headers: auth });
+    const buf = Buffer.from(await r.arrayBuffer());
+    assert.equal(buf.subarray(0, 3).toString('hex'), 'efbbbf'); // BOM so Excel shows Hebrew
+    const out = buf.toString('utf8');
+    assert.match(out, /#,אזור,שם העסק/); assert.match(out, /מעוניין,לשלוח דוגמה,2026-12-20/);
+  } finally { server.closeAllConnections(); server.close(); }
+});

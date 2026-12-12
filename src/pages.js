@@ -1,6 +1,7 @@
 import { funnelSummary, STATUS_LABEL, customerStatus, journeySteps, STAGES } from './funnel.js';
 import { designsFor } from './templates.js';
 import { buyUrl } from './domains.js';
+import { LEAD_STATUS } from './leads.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -149,6 +150,211 @@ function customerCard({ u, c }) {
 </div></div>`;
 }
 
+// ---------- "data & leads" tab: loaded on first open from /admin/leads/data ----------
+const LEADS_STYLE = `<style>
+  .seg{display:inline-flex;background:#e9ebef;border-radius:10px;padding:3px;gap:2px;margin:4px 0 12px}
+  .seg button{background:none;color:#444;margin:0;border-radius:8px;padding:7px 14px;font-size:14px}
+  .seg button.on{background:#fff;color:#1f6feb;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .lead .st{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+  .lead .st button{background:#f1f2f4;color:#333;margin:0;padding:5px 9px;font-size:12px;border-radius:99px}
+  .lead .st button.on{background:#1f6feb;color:#fff}
+  .lead .st button.on[data-s=closed]{background:#1a7f37} .lead .st button.on[data-s=no],.lead .st button.on[data-s=dnc]{background:#6b7280}
+  .lead .ed{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+  .lead .ed textarea{flex:1 1 240px;min-height:36px;padding:7px;border:1px solid #d9dce1;border-radius:8px;font:inherit;font-size:13px;resize:vertical}
+  .lead .ed input[type=date]{padding:6px;border:1px solid #d9dce1;border-radius:8px;font-size:13px}
+  .lead .saved{color:#1a7f37;font-size:12px;opacity:0;transition:opacity .3s} .lead .saved.on{opacity:1}
+  .lead.due{border-inline-start:5px solid #e0a100}
+  .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#eef2ff;color:#3730a3;margin-inline-start:4px}
+  .pill.cu{background:#d1f2dc;color:#14532d}
+  .tools select{padding:9px;border:1px solid #d9dce1;border-radius:10px;font-size:14px;background:#fff;max-width:200px}
+  .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
+  .chart h3{margin:0 0 10px;font-size:15px} .chart .sub{color:#666;font-size:12px;margin:-6px 0 10px}
+  .hb{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+  .hb .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .hb .v{color:#333;font-variant-numeric:tabular-nums;min-width:28px;text-align:left}
+  .hb .tr{background:#f1f2f4;border-radius:4px;height:14px;position:relative}
+  .hb .b{position:absolute;inset-block:0;inset-inline-start:0;background:#1f6feb;border-start-end-radius:4px;border-end-end-radius:4px;min-width:3px}
+  .hb .b2{position:absolute;inset-block:0;inset-inline-start:0;background:#93b4f5;border-start-end-radius:4px;border-end-end-radius:4px}
+  .cols{display:flex;align-items:flex-end;gap:6px;height:130px;padding-top:16px}
+  .cols .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:#666}
+  .cols .c i{display:block;width:70%;max-width:34px;background:#1f6feb;border-radius:4px 4px 0 0;min-height:2px}
+  .cols .c b{font-size:12px;color:#333;font-weight:600}
+  .legend{display:flex;gap:12px;font-size:12px;color:#555;margin:-4px 0 8px} .legend span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-inline-end:4px;vertical-align:-1px;background:var(--c)}
+  .script{white-space:pre-wrap;font-size:14px;line-height:1.6;max-height:60vh;overflow:auto;margin-top:8px}
+</style>`;
+
+const LEADS_PANE = `<section class="pane" id="p-data">
+<div class="seg" role="tablist"><button type="button" data-view="leads" class="on">🎯 לקוחות פוטנציאליים</button><button type="button" data-view="stats">📊 ניתוח נתונים</button></div>
+<div id="dataLoading" class="empty">טוען נתונים…</div>
+<div id="v-leads" style="display:none">
+  <div class="tiles" id="leadTiles"></div>
+  <details class="card" id="scriptBox"><summary><b>📞 תסריט שיחה</b></summary><div class="script"></div></details>
+  <div class="tools"><input type="search" id="lq" placeholder="🔍 חיפוש לפי שם, טלפון, עיר או הערה">
+    <select id="ltrade" aria-label="תחום"><option value="">כל התחומים</option></select>
+    <select id="lcity" aria-label="עיר"><option value="">כל הערים</option></select></div>
+  <div class="tools" id="lchips"></div>
+  <div id="leadList"></div>
+  <div class="empty" id="leadNone" style="display:none">לא נמצאו לידים</div>
+  <p style="text-align:center"><button type="button" class="grey" id="leadMore" style="display:none">הצג עוד</button></p>
+</div>
+<div id="v-stats" style="display:none"></div>
+<details class="card" id="importBox" style="margin-top:16px"><summary><b>⬆️ ייבוא וייצוא לידים</b></summary>
+  <p class="muted">מעלים את קובץ הלידים (CSV עם העמודות #, שם העסק, תחום, עיר, טלפון…). ייבוא חוזר מעדכן פרטים ומוסיף שורות חדשות, בלי למחוק סטטוסים והערות. אפשר להעלות גם את תסריט השיחה (קובץ טקסט או md).</p>
+  <div class="row"><label>קובץ לידים (CSV) <input type="file" id="fCsv" accept=".csv,text/csv"></label>
+  <label>תסריט שיחה <input type="file" id="fScript" accept=".md,.txt,text/plain,text/markdown"></label>
+  <button type="button" class="green" id="doImport">ייבא</button> <span id="impMsg" class="muted"></span></div>
+  <p><a class="btn" href="/admin/leads/export.csv">⬇️ הורד את כל הלידים עם הסטטוסים (Excel/CSV)</a></p>
+</details>
+</section>`;
+
+// Client code for the tab. No template placeholders inside: plain string concatenation only.
+const LEADS_SCRIPT = String.raw`<script>
+(function(){
+  const STATUS = __STATUS__;
+  const SN = Object.fromEntries(STATUS);
+  const PAGE = 40;
+  let D = null, loading = false, view = 'leads', shown = PAGE, filt = { s: 'all', t: '', c: '', q: '' };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  const intl = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '972' + d.slice(1); return d; };
+  const isDue = (l) => l.f && l.f <= today && !['closed', 'no', 'dnc'].includes(l.s);
+  const pct = (a, b) => { if (!b) return '0%'; const v = (a / b) * 100; return (v > 0 && v < 10 ? v.toFixed(1) : Math.round(v)) + '%'; };
+
+  function load(){
+    if (loading) return; loading = true;
+    fetch('/admin/leads/data', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => { D = d; loading = false; $('dataLoading').style.display = 'none'; render(); })
+      .catch(() => { loading = false; $('dataLoading').textContent = 'לא הצלחתי לטעון את הנתונים. נסה לרענן.'; });
+  }
+  function tile(n, label, hot, go){ return '<a class="tile' + (hot && n ? ' hot' : '') + '" href="#data"' + (go ? ' data-ls="' + go + '"' : '') + '><b>' + n + '</b><span>' + label + '</span></a>'; }
+
+  function render(){
+    document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+    $('v-leads').style.display = view === 'leads' ? '' : 'none';
+    $('v-stats').style.display = view === 'stats' ? '' : 'none';
+    $('importBox').open = !D.leads.length;
+    if (view === 'leads') renderLeads(); else renderStats();
+  }
+
+  function renderLeads(){
+    const L = D.stats.leads;
+    if (!D.leads.length) { $('leadTiles').innerHTML = ''; $('leadList').innerHTML = '<div class="empty">עדיין אין לידים. מעלים את קובץ הלידים בתיבה "ייבוא וייצוא" למטה.</div>'; $('scriptBox').style.display = 'none'; return; }
+    $('leadTiles').innerHTML = tile(L.total, 'לידים בסך הכול', false, 'all') + tile(L.total - L.byStatus[''], 'התקשרנו (' + pct(L.called, L.total) + ')') + tile(L.due, 'לחזור אליהם היום', true, 'due')
+      + tile(L.byStatus.interested + L.byStatus.sent, 'מעוניינים / נשלחה דוגמה', false, 'interested') + tile(L.closed, 'נסגרו', false, 'closed') + tile(L.becameCustomers, 'כבר לקוחות SiteUp', false, 'cu');
+    $('scriptBox').style.display = D.script ? '' : 'none';
+    $('scriptBox').querySelector('.script').textContent = D.script;
+    const fill = (sel, key, label) => { const cur = sel.value; const m = {}; D.leads.forEach((l) => { const k = l[key] || ''; if (k) m[k] = (m[k] || 0) + 1; });
+      sel.innerHTML = '<option value="">' + label + '</option>' + Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, n]) => '<option value="' + esc(k) + '">' + esc(k) + ' (' + n + ')</option>').join(''); sel.value = cur; };
+    fill($('ltrade'), 't', 'כל התחומים'); fill($('lcity'), 'c', 'כל הערים');
+    const cnt = { all: D.leads.length, due: D.leads.filter(isDue).length };
+    STATUS.forEach(([k]) => { cnt['s:' + k] = D.leads.filter((l) => (l.s || '') === k).length; });
+    $('lchips').innerHTML = [['all', 'הכל'], ['due', '⏰ לחזור היום']].concat(STATUS.map(([k, l]) => ['s:' + k, l])).filter(([k]) => k === 'all' || cnt[k])
+      .map(([k, l]) => '<button type="button" class="chip' + (filt.s === k ? ' on' : '') + '" data-f="' + k + '">' + esc(l) + ' (' + cnt[k] + ')</button>').join('');
+    list();
+  }
+
+  function match(l){
+    if (filt.s === 'due' && !isDue(l)) return false;
+    if (filt.s === 'cu' && !l.cu) return false;
+    if (filt.s.startsWith('s:') && (l.s || '') !== filt.s.slice(2)) return false;
+    if (filt.t && l.t !== filt.t) return false;
+    if (filt.c && l.c !== filt.c) return false;
+    if (filt.q) { const h = [l.n, l.p, String(l.p || '').replace(/\D/g, ''), l.c, l.a, l.t, l.cn, l.note, '#' + l.id].join(' ').toLowerCase(); if (!h.includes(filt.q)) return false; }
+    return true;
+  }
+  function card(l){
+    const wa = intl(l.p);
+    return '<div class="card lead' + (isDue(l) ? ' due' : '') + '" data-id="' + l.id + '"><div class="row"><div class="main">'
+      + '<div class="t">' + esc(l.n) + (l.cu ? ' <span class="pill cu">✅ כבר לקוח SiteUp</span>' : '') + (l.s ? ' <span class="pill">' + esc(SN[l.s]) + '</span>' : '') + '</div>'
+      + '<small>' + esc([l.t, l.c, l.a].filter(Boolean).join(' · ')) + ' · #' + l.id + (l.at ? ' · ' + l.at + ' שיחות' : '') + (l.lc ? ' · אחרונה ' + esc(new Date(l.lc.replace(' ', 'T') + 'Z').toLocaleDateString('he-IL')) : '') + '</small>'
+      + (l.note ? '<br><small class="muted">ℹ️ ' + esc(l.note) + '</small>' : '') + '</div>'
+      + '<div class="acts"><a class="btn blue" href="tel:' + esc(String(l.p).replace(/[^\d+]/g, '')) + '" dir="ltr">📞 ' + esc(l.p) + '</a>'
+      + (/^9725\d{8}$/.test(wa) ? '<a class="btn" href="https://wa.me/' + wa + '" target="_blank" rel="noopener" title="רק אחרי שהסכים בטלפון לקבל הודעה">💬 וואטסאפ</a>' : '')
+      + (/^https:\/\//.test(l.src || '') ? '<a class="btn" href="' + esc(l.src) + '" target="_blank" rel="noopener noreferrer">מקור</a>' : '') + '</div></div>'
+      + '<div class="st">' + STATUS.slice(1).map(([k, lb]) => '<button type="button" data-s="' + k + '"' + (l.s === k ? ' class="on"' : '') + '>' + esc(lb) + '</button>').join('') + '</div>'
+      + '<div class="ed"><textarea rows="1" placeholder="הערות מהשיחה…" data-k="call_note">' + esc(l.cn || '') + '</textarea>'
+      + '<label class="muted">מעקב <input type="date" data-k="follow_up" value="' + esc(l.f || '') + '"></label><span class="saved">✓ נשמר</span></div></div>';
+  }
+  function list(){
+    const rows = D.leads.filter(match).sort((a, b) => (isDue(b) - isDue(a)) || a.id - b.id);
+    $('leadList').innerHTML = rows.slice(0, shown).map(card).join('');
+    $('leadNone').style.display = rows.length ? 'none' : '';
+    $('leadMore').style.display = rows.length > shown ? '' : 'none';
+    $('leadMore').textContent = 'הצג עוד (' + (rows.length - shown) + ' נוספים)';
+  }
+
+  function save(el, body){
+    const id = Number(el.closest('.lead').dataset.id);
+    return fetch('/admin/leads/' + id, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((u) => { const l = D.leads.find((x) => x.id === id); Object.assign(l, u); D.stats.leads.byStatus = recount(); return l; })
+      .catch(() => { alert('השמירה נכשלה. בדוק את החיבור ונסה שוב.'); });
+  }
+  function recount(){ const b = {}; STATUS.forEach(([k]) => { b[k] = 0; }); D.leads.forEach((l) => { b[l.s || '']++; }); return b; }
+  function flash(card){ const s = card.querySelector('.saved'); s.classList.add('on'); setTimeout(() => s.classList.remove('on'), 1200); }
+
+  // ----- analytics -----
+  function bars(items, opt){
+    opt = opt || {};
+    const max = Math.max(1, ...items.map((i) => i.n));
+    return items.map((i) => '<div class="hb" title="' + esc(i.label) + ': ' + i.n + (opt.tip ? opt.tip(i) : '') + '"><span class="l">' + esc(i.label) + '</span><span class="tr">'
+      + '<span class="b' + (opt.two ? '2' : '') + '" style="width:' + (i.n / max * 100) + '%"></span>' + (opt.two ? '<span class="b" style="width:' + (opt.two(i) / max * 100) + '%"></span>' : '') + '</span><span class="v">' + (opt.val ? opt.val(i) : i.n) + '</span></div>').join('') || '<div class="muted">אין עדיין נתונים</div>';
+  }
+  function cols(items){
+    const max = Math.max(1, ...items.map((i) => i.n));
+    return '<div class="cols">' + items.map((i) => '<div class="c" title="שבוע שהסתיים ב-' + esc(i.label) + ': ' + i.n + '"><b>' + (i.n || '') + '</b><i style="height:' + (i.n / max * 100) + '%"></i><span>' + esc(i.label) + '</span></div>').join('') + '</div>';
+  }
+  const box = (title, body, sub) => '<div class="card chart"><h3>' + title + '</h3>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + body + '</div>';
+  function renderStats(){
+    const L = D.stats.leads, S = D.stats.site;
+    const st = STATUS.map(([k, label]) => ({ label: label, n: L.byStatus[k] || 0 }));
+    let h = '<div class="sec"><h2>🌐 SiteUp</h2></div><div class="tiles">' + tile(S.sites, 'אתרים באוויר') + tile(S.users, 'פנו לבוט') + tile(S.approved, 'לקוחות מאושרים (' + pct(S.approved, S.users) + ')') + tile(S.stores, 'חנויות') + tile(S.domains, 'דומיינים פעילים') + '</div>'
+      + '<div class="charts">' + box('אתרים חדשים בשבוע', cols(S.sitesPerWeek), '8 השבועות האחרונים') + box('פניות חדשות לבוט בשבוע', cols(S.usersPerWeek), '8 השבועות האחרונים')
+      + box('אתרים לפי תחום', bars(S.byCategory)) + box('אתרים לפי אזור', bars(S.byArea)) + '</div>';
+    if (D.leads.length) {
+      h += '<div class="sec"><h2>🎯 לקוחות פוטנציאליים</h2></div><div class="tiles">' + tile(L.total, 'לידים') + tile(L.called, 'התקשרנו (' + pct(L.called, L.total) + ')') + tile(L.positive, 'הגיבו בחיוב (' + pct(L.positive, L.called) + ' מהשיחות)') + tile(L.closed, 'נסגרו') + tile(L.becameCustomers, 'הפכו ללקוחות SiteUp') + '</div>'
+        + '<div class="charts">' + box('מצב השיחות', bars(st)) + box('שיחות בשבוע', cols(L.callsPerWeek), 'לפי השיחה האחרונה עם כל ליד')
+        + box('לידים לפי תחום', '<div class="legend"><span style="--c:#93b4f5">כל הלידים</span><span style="--c:#1f6feb">הגיבו בחיוב</span></div>' + bars(L.byTrade, { two: (i) => i.positive, val: (i) => i.n, tip: (i) => ' · התקשרנו ' + i.called + ' · בחיוב ' + i.positive }), 'איפה כדאי להתמקד')
+        + box('לידים לפי עיר', bars(L.byCity), '15 הערים עם הכי הרבה לידים') + (L.byRegion.length > 1 ? box('לידים לפי אזור', bars(L.byRegion)) : '') + '</div>';
+    }
+    $('v-stats').innerHTML = h;
+  }
+
+  // ----- events -----
+  document.addEventListener('admintab', (e) => { if (e.detail === 'data') { if (!D) load(); else render(); } });
+  document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => { view = b.dataset.view; if (D) render(); });
+  const pane = $('p-data');
+  pane.addEventListener('click', (e) => {
+    const chip = e.target.closest('#lchips .chip');
+    if (chip) { filt.s = chip.dataset.f; shown = PAGE; renderLeads(); return; }
+    const t = e.target.closest('[data-ls]');
+    if (t) { e.preventDefault(); filt.s = t.dataset.ls === 'interested' ? 's:interested' : t.dataset.ls === 'closed' ? 's:closed' : t.dataset.ls; shown = PAGE; view = 'leads'; render(); return; }
+    const sb = e.target.closest('.lead .st button');
+    if (sb) { const c = sb.closest('.lead'); const id = Number(c.dataset.id); const l = D.leads.find((x) => x.id === id); const s = l.s === sb.dataset.s ? '' : sb.dataset.s;
+      save(sb, { status: s }).then((u) => { if (!u) return; c.outerHTML = card(u); const n = document.querySelector('.lead[data-id="' + id + '"]'); if (n) flash(n); }); }
+  });
+  pane.addEventListener('change', (e) => {
+    const k = e.target.dataset && e.target.dataset.k;
+    if (k) { const c = e.target.closest('.lead'); save(e.target, { [k]: e.target.value }).then((u) => { if (u) flash(c); }); }
+  });
+  $('lq').oninput = () => { filt.q = $('lq').value.trim().toLowerCase(); shown = PAGE; list(); };
+  $('ltrade').onchange = () => { filt.t = $('ltrade').value; shown = PAGE; list(); };
+  $('lcity').onchange = () => { filt.c = $('lcity').value; shown = PAGE; list(); };
+  $('leadMore').onclick = () => { shown += PAGE * 2; list(); };
+  if ($('p-data').classList.contains('on')) load();
+  $('doImport').onclick = async () => {
+    const read = (f) => f ? f.text() : Promise.resolve('');
+    const csv = await read($('fCsv').files[0]), script = await read($('fScript').files[0]);
+    if (!csv && !script) { $('impMsg').textContent = 'בחר קובץ קודם'; return; }
+    $('impMsg').textContent = 'מייבא…';
+    const r = await fetch('/admin/leads/import', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ csv: csv, script: script }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('impMsg').textContent = '⚠️ ' + (j.error || 'הייבוא נכשל'); return; }
+    $('impMsg').textContent = '✓ ' + (csv ? 'נוספו ' + j.added + ', עודכנו ' + j.updated + (j.skipped ? ', דולגו ' + j.skipped + ' כפולים' : '') : '') + (j.script ? (csv ? ' · ' : '') + 'התסריט נשמר' : '');
+    D = null; load();
+  };
+})();
+</script>`.replace('__STATUS__', JSON.stringify(LEAD_STATUS));
+
 export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], now = Date.now() }) {
   const { rows, byStatus, reached, approvedCount } = funnelSummary(users, now);
   rows.sort((a, b) => ORDER[a.c.status] - ORDER[b.c.status] || a.c.hours - b.c.hours);
@@ -160,7 +366,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
   const max = Math.max(1, approvedCount);
   const chip = (group, val, label, on) => `<button type="button" class="chip${on ? ' on' : ''}" data-group="${group}" data-val="${val}">${label}</button>`;
 
-  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול SiteUp</title>${STYLE}${ADMIN_STYLE}</head>
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול SiteUp</title>${STYLE}${ADMIN_STYLE}${LEADS_STYLE}</head>
 <body>
 <div class="top"><div class="bar"><span class="brand">SiteUp · ניהול</span>
   <a class="lnk" href="/admin/settings">⚙️ <span>הגדרות</span></a><a class="lnk" href="/sim">💬 <span>סימולטור</span></a>
@@ -170,6 +376,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
     <button data-tab="sites">🌐 אתרים <span class="cnt">${sites.length}</span></button>
     <button data-tab="customers">👥 לקוחות ${pending.length ? `<span class="cnt hot">${pending.length}</span>` : `<span class="cnt">${users.length}</span>`}</button>
     <button data-tab="incoming">📥 הודעות${failedIn ? ` <span class="cnt hot">${failedIn}</span>` : ''}</button>
+    <button data-tab="data">📈 נתונים ולידים</button>
   </div></div>
 <div class="wrap">
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
@@ -228,10 +435,11 @@ ${incoming.map((e) => `<tr${e.error ? ' style="background:#fde2e1"' : ''}><td>${
   <td dir="ltr" style="text-align:right">${e.from ? `+${esc(e.from)}` : ''}${e.name ? ` <small dir="rtl">${esc(e.name)}</small>` : ''}</td><td>${esc(e.error || e.type || '')}</td><td dir="ltr" style="text-align:right">${esc(e.to || '')}</td></tr>`).join('') || '<tr><td colspan="4">עדיין לא התקבלו הודעות (מאז העדכון)</td></tr>'}
 </table></div>
 </section>
+${LEADS_PANE}
 </div>
 <script>
 (function(){
-  const tabs = ['home','sites','customers','incoming'];
+  const tabs = ['home','sites','customers','incoming','data'];
   const filt = { site: 'all', cust: 'all' }, q = { site: '', cust: '' };
   function show(t){
     if (t === 'funnel') t = 'customers';
@@ -241,6 +449,7 @@ ${incoming.map((e) => `<tr${e.error ? ' style="background:#fde2e1"' : ''}><td>${
     try { localStorage.setItem('adminTab', t); } catch (e) {}
     history.replaceState(null, '', location.pathname + location.search + '#' + t);
     window.scrollTo(0, 0);
+    document.dispatchEvent(new CustomEvent('admintab', { detail: t }));
   }
   function apply(group){
     const sel = group === 'site' ? '#sitesList .site' : '#custList .cust';
@@ -272,6 +481,7 @@ ${incoming.map((e) => `<tr${e.error ? ' style="background:#fde2e1"' : ''}><td>${
   show(start || 'home');
 })();
 </script>
+${LEADS_SCRIPT}
 </body></html>`;
 }
 

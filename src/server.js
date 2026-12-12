@@ -18,6 +18,7 @@ import { editSitePhoto, photoEditOn, studioOn, availableStyles, saveProductPhoto
 import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithPortfolio, ensureDemoSites } from './demos.js';
+import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -291,6 +292,47 @@ export function createApp({ io = whatsappIO } = {}) {
   });
 
   app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
+
+  // ---------- data analytics + potential customers (leads) ----------
+  // The tab loads this once when opened (about 2,000 leads is too much to put in the admin page itself).
+  app.get('/admin/leads/data', adminAuth, (req, res) => {
+    const leads = db.listLeads();
+    const users = db.listUsers();
+    const customers = new Set(users.map((u) => u.phone));
+    res.set('Cache-Control', 'no-store').json({
+      stats: analytics({ leads, users, sites: db.listSites() }),
+      script: db.getSetting('leads:script') || '',
+      leads: leads.map((l) => ({ id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0 })),
+    });
+  });
+
+  // CSV (and optionally the call script) uploaded from the tab; re-importing keeps call progress.
+  app.post('/admin/leads/import', adminAuth, express.json({ limit: '8mb' }), (req, res) => {
+    const out = {};
+    if (typeof req.body?.script === 'string' && req.body.script.trim()) { db.setSetting('leads:script', req.body.script.slice(0, 100000)); out.script = true; }
+    if (typeof req.body?.csv === 'string' && req.body.csv.trim()) {
+      const { leads, error } = leadsFromCsv(req.body.csv);
+      if (error) return res.status(400).json({ error });
+      Object.assign(out, db.importLeads(leads, phoneKey));
+    }
+    if (!Object.keys(out).length) return res.status(400).json({ error: 'לא נבחר קובץ' });
+    res.json(out);
+  });
+
+  app.post('/admin/leads/:id', adminAuth, express.json(), (req, res) => {
+    const b = req.body || {};
+    const fields = {};
+    if (b.status !== undefined) { if (!LEAD_STATUS_KEYS.includes(b.status)) return res.status(400).json({ error: 'bad status' }); fields.status = b.status; }
+    if (typeof b.call_note === 'string') fields.call_note = b.call_note.slice(0, 2000);
+    if (typeof b.follow_up === 'string') { if (b.follow_up && !/^\d{4}-\d{2}-\d{2}$/.test(b.follow_up)) return res.status(400).json({ error: 'bad date' }); fields.follow_up = b.follow_up; }
+    const l = db.updateLead(Number(req.params.id), fields);
+    if (!l) return res.status(404).json({ error: 'not found' });
+    res.json({ id: l.id, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call });
+  });
+
+  app.get('/admin/leads/export.csv', adminAuth, (req, res) => {
+    res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="siteup-leads.csv"').send(leadsToCsv(db.listLeads()));
+  });
 
   // Send a free-text WhatsApp message to a customer from the bot number
   // (works inside the 24h window after the customer's last message).
