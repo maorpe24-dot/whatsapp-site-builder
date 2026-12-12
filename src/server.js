@@ -577,6 +577,11 @@ export function createApp({ io = whatsappIO } = {}) {
   }
   rewriteAllSites();
 
+  // SiteUp's own homepage (premium design + promo clip, built by scripts/make-home.mjs); the plain page is the fallback.
+  const HOME = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'home');
+  app.use('/home', express.static(HOME, { maxAge: '1d', index: false }));
+  app.get('/', (req, res, next) => (fs.existsSync(path.join(HOME, 'index.html'))
+    ? res.set('Cache-Control', 'no-cache').sendFile(path.join(HOME, 'index.html')) : next()));
   app.get('/', (req, res) => res.send('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>בונה אתרים בוואטסאפ</title><body style="font-family:system-ui;text-align:center;padding:60px"><h1>אתר לעסק שלך, ישר מהוואטסאפ</h1><p>שלחו לנו הודעה ונבנה לכם אתר תוך דקות.</p><p style="margin-top:40px;font-size:.9rem"><a href="/privacy">מדיניות פרטיות</a> · <a href="/terms">תנאי שימוש</a> · <a href="/data-deletion">מחיקת מידע</a> · <a href="/accessibility">הצהרת נגישות</a></p></body></html>'));
   app.get('/healthz', (req, res) => res.send('ok'));
   app.get('/privacy', (req, res) => res.send(privacyPage()));

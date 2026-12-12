@@ -144,6 +144,13 @@ test('http: host routing, caddy ask, admin auth, webhook verify', async () => {
     assert.equal(page.status, 200);
     assert.match(page.body, /dir="rtl"/);
     let r;
+    // The service's own homepage: SiteUp in the premium design, with its promo clip; customer sites are untouched.
+    r = await fetch(`${base}/`); assert.equal(r.status, 200);
+    const home = await r.text();
+    assert.match(home, /<video id="promo" src="\/home\/img\/promo\.mp4"/);
+    assert.match(home, /href="\/privacy"/);
+    assert.doesNotMatch(page.body, /\/home\/img\//);
+    r = await fetch(`${base}/home/img/promo.mp4`, { headers: { range: 'bytes=0-99' } }); assert.equal(r.status, 206);
     r = await fetch(`${base}/caddy/ask?domain=pitza-msha.example.co.il`); assert.equal(r.status, 200);
     r = await fetch(`${base}/caddy/ask?domain=evil.com`); assert.equal(r.status, 404);
     // requested (unpaid) custom domain must not get a certificate yet
