@@ -53,6 +53,15 @@ export const ENHANCE_PROMPT = 'Improve this photo for a business website like a 
   + 'better lighting and exposure, true natural colors, sharper details, straightened and nicely framed. '
   + 'Keep the subject, products and people exactly the same (do not invent or remove anything). No text.';
 
+/** Replace only the background of a customer photo with a setting that fits the photo and the business. */
+export const scenePrompt = (query) =>
+  'Replace ONLY the background of this photo with a realistic, beautiful setting that fits the subject and a small business of this kind: '
+  + `${String(query || 'a small local business').slice(0, 120)}. `
+  + 'For example: a product on a matching surface in a styled scene, food on a table in a nice restaurant or kitchen, '
+  + 'a finished job in a fitting room or space. Soft natural light that matches the subject, natural shadows, slight depth of field. '
+  + 'Keep the main subject (product, food, person or work result) EXACTLY as it is: same shape, colors, text, details, size and position; '
+  + 'do not redraw, add or remove anything on it. No text, no letters, no logos, no watermarks.';
+
 export const coverPrompt = (query) =>
   `A wide, beautiful banner background photo for a small business: ${query}. `
   + 'Calm, slightly blurred, with empty space in the middle for a title. No text, no letters, no logos.';

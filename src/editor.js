@@ -113,6 +113,14 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
   .photo{position:relative;border-radius:8px;overflow:hidden;background:#ddd}
   .photo img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
   .photo .badge{position:absolute;top:4px;right:4px;background:#1f6feb;color:#fff;font-size:.7rem;padding:2px 6px;border-radius:99px}
+  .photo .num{position:absolute;top:4px;right:4px;min-width:30px;height:30px;padding:0 8px;border-radius:99px;background:rgba(0,0,0,.72);color:#fff;font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:4px;pointer-events:none}
+  .photo .num small{font-size:.7rem;font-weight:600}
+  .photo.first .num{background:#1f6feb}
+  .photo .drag{position:absolute;top:40px;right:4px;width:30px;height:30px;padding:0;border-radius:99px;background:rgba(255,255,255,.92);font-size:1rem;cursor:grab;touch-action:none;user-select:none}
+  .photo.dragging{opacity:.35}
+  .photo.drop-target{outline:3px dashed #1f6feb;outline-offset:2px}
+  .photo-ghost{position:fixed;z-index:50;width:90px;height:90px;border-radius:10px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none;transform:translate(-50%,-50%) rotate(-3deg)}
+  .photo-ghost img{width:100%;height:100%;object-fit:cover}
   .photo .tools{position:absolute;bottom:4px;left:4px;right:4px;justify-content:space-between}
   .photo .tools button{padding:3px 7px;background:rgba(255,255,255,.9)}
   .photo .enh{position:absolute;top:4px;left:4px;display:flex;flex-direction:column;gap:3px}
@@ -174,7 +182,7 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
   <button class="add" type="button" id="addService">+ הוסף שירות</button>
 
   <h2>תמונות</h2>
-  <p style="margin:0 0 8px;color:#666;font-size:.85rem">התמונה הראשונה היא התמונה הגדולה בראש האתר.</p>
+  <p style="margin:0 0 8px;color:#666;font-size:.85rem">המספר על כל תמונה הוא המקום שלה באתר. תמונה <b>1</b> היא התמונה הגדולה בראש האתר.<br>כדי לשנות סדר: גרור את התמונה בעזרת ✥ למקום החדש, או השתמש בחיצים.</p>
   <div class="photos" id="photos"></div>
   <p><label class="add" style="display:inline-block;background:#1f6feb;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer">📷 הוסף תמונה<input type="file" accept="image/*" multiple id="upload" hidden></label>
   ${stock ? '<button class="add" type="button" id="addStock" style="margin-right:6px">📸 הוסף 3 תמונות מקצועיות</button>' : ''}</p>
@@ -263,14 +271,43 @@ $('#services').addEventListener('click', (e) => {
 $('#addService').onclick = () => { data.content.services.push({ title: '', text: '' }); renderServices(); changed(); };
 
 function renderPhotos() {
-  $('#photos').innerHTML = data.photos.map((p, i) => \`<div class="photo"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="">
-    \${i === 0 ? '<span class="badge">ראשית</span>' : ''}
+  $('#photos').innerHTML = data.photos.map((p, i) => \`<div class="photo\${i === 0 ? ' first' : ''}" data-pi="\${i}"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="תמונה \${i + 1}">
+    <span class="num">\${i + 1}\${i === 0 ? '<small>ראשית</small>' : ''}</span>
+    \${data.photos.length > 1 ? \`<button type="button" class="drag" data-drag="\${i}" title="גרור כדי לשנות סדר" aria-label="גרור את תמונה \${i + 1}">✥</button>\` : ''}
     <div class="tools"><button type="button" data-a="up" data-i="\${i}" title="הזז קדימה">➡️</button><button type="button" data-a="del" data-i="\${i}" title="מחק">🗑️</button><button type="button" data-a="down" data-i="\${i}" title="הזז אחורה">⬅️</button></div>
-    \${ENHANCE.on ? \`<div class="enh">\${ENHANCE.styles.map((k) => \`<button type="button" data-a="\${k}" data-i="\${i}">✨ \${{ ai: 'שיפור AI', white: 'רקע לבן', studio: 'סטודיו' }[k]}</button>\`).join('')}</div>\` : ''}</div>\`).join('');
+    \${ENHANCE.on ? \`<div class="enh">\${ENHANCE.styles.map((k) => \`<button type="button" data-a="\${k}" data-i="\${i}">✨ \${{ ai: 'שיפור AI', white: 'רקע לבן', scene: 'רקע מתאים', studio: 'סטודיו' }[k]}</button>\`).join('')}</div>\` : ''}</div>\`).join('');
 }
+// Drag & drop reordering with pointer events (mouse + touch). Drag by the ✥ handle so the page still scrolls normally.
+let drag = null;
+$('#photos').addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('[data-drag]'); if (!h) return;
+  e.preventDefault();
+  const from = Number(h.dataset.drag), card = h.closest('.photo');
+  const ghost = document.createElement('div'); ghost.className = 'photo-ghost';
+  ghost.innerHTML = card.querySelector('img').outerHTML; document.body.appendChild(ghost);
+  ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+  card.classList.add('dragging');
+  drag = { from, to: from, ghost, pointerId: e.pointerId };
+  h.setPointerCapture?.(e.pointerId);
+});
+$('#photos').addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('#photos .photo');
+  document.querySelectorAll('#photos .drop-target').forEach((x) => x.classList.remove('drop-target'));
+  if (over) { drag.to = Number(over.dataset.pi); if (drag.to !== drag.from) over.classList.add('drop-target'); }
+});
+const endDrag = (e) => {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  const { from, to, ghost } = drag; drag = null; ghost.remove();
+  if (to !== from) { data.photos.splice(to, 0, ...data.photos.splice(from, 1)); changed(); status(\`התמונה הועברה למקום \${to + 1}\${to === 0 ? ' (ראשית)' : ''}\`); }
+  renderPhotos();
+};
+$('#photos').addEventListener('pointerup', endDrag);
+$('#photos').addEventListener('pointercancel', endDrag);
 $('#photos').addEventListener('click', (e) => {
   const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
-  if (a === 'white' || a === 'studio' || a === 'ai') return enhance(i, a, e.target);
+  if (ENHANCE.styles.includes(a)) return enhance(i, a, e.target);
   if (a === 'del') { if (!confirm('למחוק את התמונה?')) return; data.photos.splice(i, 1); } else move(data.photos, i, a === 'up' ? -1 : 1);
   renderPhotos(); changed();
 });
