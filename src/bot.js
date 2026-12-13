@@ -11,6 +11,7 @@ import { isPremium } from './templates.js';
 import { candidates, checkDomains, isIlDomain, buyUrl } from './domains.js';
 import { slugify, uniqueSlug } from './slug.js';
 import { applyEdit, EDIT_HELP } from './edit.js';
+import { checkAddress, changeAddress, addressChangedText } from './rename.js';
 import { editorUrl } from './editor.js';
 import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProductPhoto } from './photoedit.js';
 import { socialUrl } from './generator.js';
@@ -30,6 +31,9 @@ const GREETING = /^(היי|הי|שלום|הלו|אהלן|hi|hello|hey)[\s!.?]*$/
 const RESTART = /^(התחל מחדש|להתחיל מחדש|מההתחלה|התחלה|חזור להתחלה|חזרה להתחלה|אתר חדש|restart|start over)$/i;
 // "הצג תמונות" -> send every site photo with its number, so the customer knows which number is which.
 const SHOW_PHOTOS = /^(?:הצג|הראה|תראה|תראי|תציג|תציגי|רשימת|מספרי|מספור|לסדר|סדר)(?: לי)?(?: את)? ?ה?תמונות(?: באתר| שלי| ממוספרות| עם מספרים)?[\s?!.]*$/;
+// "כתובת האתר", "תשנה את הכתובת של האתר ל-pizza", "קישור לאתר: pizza-moshe" (the site's own address, not the business's street address).
+const ADDRESS = /^(?:(?:אני\s+)?(?:רוצה\s+)?(?:לשנות|שנה|תשנה|תשני|שינוי|החלף|תחליף|להחליף|איך\s+משנים)\s+(?:את\s+)?)?ה?(?:כתובת|קישור|לינק)\s+(?:חדשה?\s+)?(?:של\s+ה|ל|ה)?אתר(?:\s+שלי)?(?:\s*[:\-–]\s*|\s+ל-?\s*(?=[a-z0-9])|\s+)?(.*?)[\s?!.]*$/i;
+const ADDR_BTNS = [{ id: 'addr_yes', title: '✅ כן, לשנות' }, { id: 'addr_no', title: 'ביטול' }];
 const EDIT = /^(ערוך|עריכה|ערוך אתר|לערוך|שינוי|שינויים|לשנות|תיקון)$/i;
 const ENHANCE = /^(?:שפר|תשפר|לשפר|שיפור)\s*(?:את\s*)?(?:ה)?תמונה(?:\s*מספר)?\s*(\d+)$/;
 const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
@@ -179,6 +183,14 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   const ask = (t, b) => io.sendButtons(user.phone, t, b);
   const site = user.site_id ? db.getSite(user.site_id) : null;
   const go = (state, draft = user.draft) => { user.state = state; user.draft = draft; db.saveUser(user); };
+  // Shows the address the customer asked for (Hebrew is transliterated) and asks to confirm before changing it.
+  const proposeAddress = (input) => {
+    const c = checkAddress(site, input);
+    if (c.error) { go('ask_address', { ...user.draft, newSlug: undefined }); return ask(`${c.error}\nכתוב כתובת אחרת:`, [{ id: 'addr_no', title: 'ביטול' }]); }
+    if (c.same) { go('editing', { ...user.draft, newSlug: undefined }); return ask(`זו כבר הכתובת של האתר שלך 🙂\n${c.url}`, [DONE_EDIT_BTN]); }
+    go('ask_address', { ...user.draft, newSlug: c.slug });
+    return ask(`הכתובת החדשה תהיה:\n${c.url}\n\nלשנות? הכתובת הישנה תמשיך לעבוד ותעביר לחדשה.`, ADDR_BTNS);
+  };
 
   // ----- global commands -----
   if (btn === 'restart' || RESTART.test(text)) {
@@ -278,6 +290,26 @@ ${site.business.name}
     const caption = `✨ התמונה שופרה ועודכנה באתר:\n${siteUrl(updated)}`;
     const btns = [DONE_EDIT_BTN, { id: 'undo', title: '↩️ החזר מקור' }];
     return io.sendImageButtons ? io.sendImageButtons(user.phone, link, caption, btns) : ask(`${caption}\n${link}`, btns);
+  }
+  // ----- the site's address (<slug>.siteup.co.il). The custom domain, if any, is not touched. -----
+  const addrCmd = site && !btn && ADDRESS.exec(text);
+  if (addrCmd) {
+    if (!addrCmd[1]) {
+      go('ask_address', { ...user.draft, newSlug: undefined });
+      return ask(`🔗 הכתובת של האתר שלך היום:\n${siteUrl({ slug: site.slug })}\n\nרוצה כתובת אחרת? כתוב לי את הכתובת החדשה (באנגלית, מספרים ומקף), למשל: *moshe-pizza*`, [{ id: 'addr_no', title: 'ביטול' }]);
+    }
+    return proposeAddress(addrCmd[1]);
+  }
+  // A sentence or a "field: value" edit here is another request, not an address: leave the address step and handle it normally.
+  if (site && user.state === 'ask_address' && !btn && text && (text.split(/\s+/).length > 3 || text.includes(':'))) go('editing', { ...user.draft, newSlug: undefined });
+  if (site && user.state === 'ask_address' && !btn && text) return proposeAddress(text);
+  if (site && btn === 'addr_no' && user.state === 'ask_address') { go('editing', { ...user.draft, newSlug: undefined }); return ask('בסדר, הכתובת נשארת כמו שהיא.', [DONE_EDIT_BTN]); }
+  if (site && btn === 'addr_yes' && user.state === 'ask_address' && user.draft.newSlug) {
+    let r;
+    try { r = changeAddress(site, user.draft.newSlug); } catch (e) { console.error('address change failed', e.message); r = { error: 'השינוי נכשל, נסה שוב עוד רגע.' }; }
+    if (r.error) { go('ask_address', { ...user.draft, newSlug: undefined }); return ask(`${r.error}\nכתוב כתובת אחרת:`, [{ id: 'addr_no', title: 'ביטול' }]); }
+    go('editing', { ...user.draft, newSlug: undefined, undo: undefined });
+    return ask(`✅ ${addressChangedText(r)}`, [DONE_EDIT_BTN]);
   }
   if (site && (btn === 'edit' || EDIT.test(text))) { go('editing'); return ask(EDIT_HELP(!!config.ai.apiKey, editorUrl(site), photoEditOn()), [DONE_EDIT_BTN]); }
   if (site && btn === 'done_edit') { go('site_ready'); return ask(T.built(siteUrl(site)), menuButtons(true)); }
@@ -470,6 +502,7 @@ ${site.business.name}
     case 'ask_social':
       if (site && /^@[\w.]+/.test(text)) return saveSocial(user, site, text, io);
     // falls through
+    case 'ask_address':
     case 'editing':
     case 'site_ready': {
       if (msg.type === 'image' && site) return addPhotoToSite(site, msg, io, ackDelayMs);

@@ -11,6 +11,7 @@ import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bo
 import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
+import { checkAddress, changeAddress, addressChangedText } from './rename.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit, editToken } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
@@ -45,6 +46,11 @@ export function createApp({ io = whatsappIO } = {}) {
     let slug = ourHost(host);
     if (slug === '') return next();
     if (slug === null) slug = db.getSiteByDomain(host)?.slug;
+    if (slug && !db.getSiteBySlug(slug)) {
+      // An old address of a site whose owner changed it: send visitors (and Google) to the new one.
+      const moved = db.getSiteByAlias(slug);
+      if (moved) return res.redirect(301, siteUrl(moved).replace(/\/$/, '') + req.originalUrl);
+    }
     if (!slug || !db.getSiteBySlug(slug)) return next(); // internal host (e.g. Caddy calling /caddy/ask)
     return express.static(path.join(sitesDir(), slug), SITE_STATIC)(req, res, () => res.status(404).send('Not found'));
   });
@@ -53,6 +59,10 @@ export function createApp({ io = whatsappIO } = {}) {
   app.use('/s/:slug', (req, res, next) => {
     const { slug } = req.params;
     if (!/^[a-z0-9-]+$/.test(slug)) return res.status(404).end();
+    if (!db.getSiteBySlug(slug)) {
+      const moved = db.getSiteByAlias(slug);
+      if (moved) return res.redirect(301, `/s/${moved.slug}${req.url === '/' ? '/' : req.url}`);
+    }
     if (req.originalUrl === `/s/${slug}`) return res.redirect(301, `/s/${slug}/`);
     return express.static(path.join(sitesDir(), slug), SITE_STATIC)(req, res, next);
   });
@@ -100,7 +110,7 @@ export function createApp({ io = whatsappIO } = {}) {
     const bare = d.replace(/^www\./, '');
     const ours = ourHost(bare);
     if (ours === '') return res.sendStatus(200);
-    if (ours && db.getSiteBySlug(ours)) return res.sendStatus(200);
+    if (ours && (db.getSiteBySlug(ours) || db.getSiteByAlias(ours))) return res.sendStatus(200);
     const site = db.getSiteByDomain(bare);
     if (site && site.domain_status === 'active') return res.sendStatus(200);
     return res.sendStatus(404);
@@ -602,7 +612,8 @@ export function createApp({ io = whatsappIO } = {}) {
   // Paid calls made from the editor (AI photo edits, stock photos) are credited to the site's owner.
   app.use('/edit/:slug', (req, res, next) => costs.runAs(db.getSiteBySlug(req.params.slug)?.owner_phone, next));
   const editSite = (req, res) => {
-    const site = db.getSiteBySlug(req.params.slug);
+    // Editor links sent before the owner changed the site's address keep working.
+    const site = db.getSiteBySlug(req.params.slug) || db.getSiteByAlias(req.params.slug);
     const token = req.query.t ?? req.body?.t;
     if (!site || !checkToken(site, token)) { res.status(403).send('הקישור לא תקין. בקש קישור חדש מהבוט: כתוב "ערוך".'); return null; }
     res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex');
@@ -659,6 +670,28 @@ export function createApp({ io = whatsappIO } = {}) {
       console.error('photo edit failed', e.message);
       res.status(e.message === 'limit' ? 429 : 502).json({ error: e.message === 'limit' ? 'limit' : 'failed' });
     }
+  });
+  // Site address (<slug>.siteup.co.il): check while typing, then change it (separately from "publish").
+  app.get('/edit/:slug/address', (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    const c = checkAddress(site, req.query.s);
+    res.json(c.error ? { ok: false, error: c.error } : { ok: true, slug: c.slug, url: c.url, same: !!c.same });
+  });
+  app.post('/edit/:slug/address', express.json({ limit: '10kb' }), (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    let r;
+    try { r = changeAddress(site, req.body.s); } catch (e) {
+      console.error('address change failed', site.slug, e.message);
+      return res.status(500).json({ ok: false, error: 'השינוי נכשל, נסה שוב עוד רגע.' });
+    }
+    if (r.error) return res.status(400).json({ ok: false, error: r.error });
+    res.json({ ok: true, slug: r.site.slug, url: r.url, editPath: `/edit/${r.site.slug}` });
+    if (r.same) return;
+    const byAdmin = validSession(req);
+    if (byAdmin && req.body.notify === false) return;
+    io.sendText(site.owner_phone, addressChangedText(r)).catch(() => {});
   });
   app.post('/edit/:slug/save', express.json({ limit: '1mb' }), async (req, res) => {
     const site = editSite(req, res);
