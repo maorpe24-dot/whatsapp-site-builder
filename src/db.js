@@ -45,6 +45,15 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS leads_phone ON leads (phone_key);
+    CREATE TABLE IF NOT EXISTS visits (
+      day TEXT NOT NULL, site TEXT NOT NULL, source TEXT NOT NULL,
+      views INTEGER NOT NULL DEFAULT 0, uniques INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, site, source)
+    );
+    CREATE TABLE IF NOT EXISTS visitors (
+      day TEXT NOT NULL, site TEXT NOT NULL, h TEXT NOT NULL,
+      PRIMARY KEY (day, site, h)
+    );
     CREATE TABLE IF NOT EXISTS processed_messages (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -197,6 +206,20 @@ export function updateLead(id, { status, call_note, follow_up }) {
 
 export const deleteAllLeads = () => db.prepare('DELETE FROM leads').run().changes;
 
+// ---------- page visits (daily counts, no cookies) ----------
+/**
+ * Counts one page view. `h` is a one-day hash of the visitor (see visits.js); the first view of
+ * that hash on that site and day also counts as a unique visitor, credited to its source.
+ */
+export function recordVisit({ day, site, source, h }) {
+  const isNew = db.prepare('INSERT OR IGNORE INTO visitors (day, site, h) VALUES (?, ?, ?)').run(day, site, h).changes > 0;
+  db.prepare(`INSERT INTO visits (day, site, source, views, uniques) VALUES (?, ?, ?, 1, ?)
+    ON CONFLICT (day, site, source) DO UPDATE SET views = views + 1, uniques = uniques + excluded.uniques`).run(day, site, source, isNew ? 1 : 0);
+}
+/** Visitor hashes are only needed for the current day. */
+export const pruneVisitors = (beforeDay) => db.prepare('DELETE FROM visitors WHERE day < ?').run(beforeDay).changes;
+export const listVisits = (sinceDay) => db.prepare('SELECT * FROM visits WHERE day >= ? ORDER BY day').all(sinceDay);
+
 // ---------- settings ----------
 export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
 export function setSetting(key, value) {
@@ -205,3 +228,4 @@ export function setSetting(key, value) {
 export const settingsWithPrefix = (prefix) => Object.fromEntries(
   db.prepare("SELECT key, value FROM settings WHERE key LIKE ? || '%'").all(prefix).map((r) => [r.key.slice(prefix.length), r.value]),
 );
+export const deleteSettingsWithPrefix = (prefix, keep) => db.prepare("DELETE FROM settings WHERE key LIKE ? || '%' AND key != ?").run(prefix, keep ?? '').changes;
