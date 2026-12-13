@@ -266,11 +266,11 @@ function renderPhotos() {
   $('#photos').innerHTML = data.photos.map((p, i) => \`<div class="photo"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="">
     \${i === 0 ? '<span class="badge">ראשית</span>' : ''}
     <div class="tools"><button type="button" data-a="up" data-i="\${i}" title="הזז קדימה">➡️</button><button type="button" data-a="del" data-i="\${i}" title="מחק">🗑️</button><button type="button" data-a="down" data-i="\${i}" title="הזז אחורה">⬅️</button></div>
-    \${ENHANCE.on ? \`<div class="enh">\${ENHANCE.styles.map((k) => \`<button type="button" data-a="\${k}" data-i="\${i}">✨ \${{ ai: 'שיפור AI', white: 'רקע לבן', studio: 'סטודיו' }[k]}</button>\`).join('')}</div>\` : ''}</div>\`).join('');
+    \${ENHANCE.on ? \`<div class="enh">\${ENHANCE.styles.map((k) => \`<button type="button" data-a="\${k}" data-i="\${i}">✨ \${{ ai: 'שיפור AI', white: 'רקע לבן', scene: 'רקע מתאים', studio: 'סטודיו' }[k]}</button>\`).join('')}</div>\` : ''}</div>\`).join('');
 }
 $('#photos').addEventListener('click', (e) => {
   const a = e.target.dataset.a, i = Number(e.target.dataset.i); if (!a) return;
-  if (a === 'white' || a === 'studio' || a === 'ai') return enhance(i, a, e.target);
+  if (ENHANCE.styles.includes(a)) return enhance(i, a, e.target);
   if (a === 'del') { if (!confirm('למחוק את התמונה?')) return; data.photos.splice(i, 1); } else move(data.photos, i, a === 'up' ? -1 : 1);
   renderPhotos(); changed();
 });

@@ -233,12 +233,12 @@ ${site.business.name}
     const i = Number(enh[1]) - 1;
     if (!site.photos[i]) return say(`אין תמונה ${enh[1]}. באתר יש ${site.photos.length} תמונות.`);
     go(user.state, { ...user.draft, enhanceIdx: i });
-    const styles = availableStyles().slice(0, 2);
-    return ask(`איך לשפר את תמונה ${enh[1]}?\n${styles.map((k) => `• *${STYLES[k].title}*: ${STYLES[k].desc}`).join('\n')}`,
-      [...styles.map((k) => ({ id: `enh_${k}`, title: STYLES[k].title })), { id: 'enh_cancel', title: 'ביטול' }]);
+    const styles = availableStyles();
+    return pickFrom(io, user.phone, `איך לשפר את תמונה ${enh[1]}?\n${styles.map((k) => `• *${STYLES[k].title}*: ${STYLES[k].desc}`).join('\n')}`,
+      [...styles.map((k) => ({ id: `enh_${k}`, title: STYLES[k].title, description: STYLES[k].desc })), { id: 'enh_cancel', title: 'ביטול' }]);
   }
   if (site && btn === 'enh_cancel') return ask(T.menu, menuButtons(true));
-  if (site && /^enh_(white|studio|ai)$/.test(btn || '')) {
+  if (site && /^enh_(white|studio|ai|scene)$/.test(btn || '')) {
     const i = user.draft.enhanceIdx;
     const style = btn.slice(4);
     if (!site.photos[i] || !availableStyles().includes(style)) return ask(T.menu, menuButtons(true));
