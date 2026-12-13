@@ -65,12 +65,30 @@ test('admin costs tab shows totals and adds/deletes entries', async () => {
     assert.match(html, /data-tab="costs"/);
     assert.match(html, /כמה עלה להחזיק את SiteUp/);
     assert.match(html, /דומיין siteup.co.il/);
-    assert.match(html, /Hetzner CAX11/); // the server is filled in on first open
+    assert.match(html, /Hetzner CAX11/); // known costs are filled in on first open
+    assert.equal(db.listExpenses().filter((e) => /siteup\.co\.il לשנה/.test(e.label)).length, 1);
     await fetch(`${base}/admin/costs`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ action: 'delete', id: String(row.id) }) });
     assert.ok(!db.listExpenses().some((e) => e.id === row.id));
+    // a deleted default does not come back
+    const main = db.listExpenses().find((e) => /siteup\.co\.il לשנה/.test(e.label));
+    await fetch(`${base}/admin/costs`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ action: 'delete', id: String(main.id) }) });
+    await fetch(`${base}/admin`, { headers: { cookie } });
+    assert.ok(!db.listExpenses().some((e) => /siteup\.co\.il לשנה/.test(e.label)));
     // not logged in: no access
     const n = db.listExpenses().length;
     await fetch(`${base}/admin/costs`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ action: 'delete', id: String(db.listExpenses()[0].id) }) });
     assert.equal(db.listExpenses().length, n);
   } finally { server.close(); }
+});
+
+test('servers that already had the first seed get only the new defaults', () => {
+  for (const e of db.listExpenses()) db.deleteExpense(e.id);
+  db.deleteSettingsWithPrefix('costs_seed');
+  db.setSetting('costs_seeded', '2026-12-13');
+  costs.seedDefaults();
+  const labels = db.listExpenses().map((e) => e.label);
+  assert.ok(!labels.some((l) => /Hetzner/.test(l)));
+  assert.ok(labels.some((l) => /siteup\.co\.il/.test(l)));
+  costs.seedDefaults();
+  assert.equal(db.listExpenses().length, labels.length);
 });
