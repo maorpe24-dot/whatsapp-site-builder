@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { config, sitesDir } from './config.js';
+import { config, sitesDir, siteUrl } from './config.js';
+import { homeUrl, siteHeadTags, siteRobotsTxt } from './seo.js';
 import { SHOWCASE_DESIGNS, designsFor, templateFor, isPremium } from './templates.js';
 import { PROMO, promoReady, schedulePromo } from './video.js';
 import { A11Y_CSS, a11yWidget, legalLinks, accessibilityPage, privacyPage, termsPage, LEGAL_FILES, readableColor } from './sitelegal.js';
@@ -190,9 +191,12 @@ function creditHtml() {
   const name = config.brand.name;
   if (!name) return '';
   const num = intlPhone(config.brand.whatsapp || config.admin.whatsapp);
-  const label = `נבנה עם ${esc(name)}`;
-  const link = num ? `<a href="https://wa.me/${esc(num)}?text=${encodeURIComponent('היי, ראיתי אתר שבניתם ואני רוצה גם אתר לעסק שלי')}" target="_blank" rel="noopener">${label}</a>` : label;
-  return `<div class="credit">${link}</div>`;
+  const home = config.server.domain ? homeUrl() : '';
+  const label = home ? `נבנה עם <a href="${esc(home)}/" target="_blank">${esc(name)}</a>` : `נבנה עם ${esc(name)}`;
+  const wa = num ? `https://wa.me/${esc(num)}?text=${encodeURIComponent('היי, ראיתי אתר שבניתם ואני רוצה גם אתר לעסק שלי')}` : '';
+  if (!wa) return `<div class="credit">${label}</div>`;
+  return home ? `<div class="credit">${label} · <a href="${wa}" target="_blank" rel="noopener">רוצים גם אתר לעסק?</a></div>`
+    : `<div class="credit"><a href="${wa}" target="_blank" rel="noopener">${label}</a></div>`;
 }
 
 const WA_SVG = '<svg aria-hidden="true" viewBox="0 0 32 32"><path d="M16 3C9 3 3.3 8.6 3.3 15.6c0 2.2.6 4.4 1.7 6.3L3.2 29l7.3-1.9c1.8 1 3.9 1.5 5.9 1.5 7 0 12.7-5.7 12.7-12.6C29.1 8.6 23 3 16 3zm0 23.1c-1.9 0-3.7-.5-5.3-1.4l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1-1.6-1.5-3.5-1.5-5.4 0-5.8 4.8-10.5 10.6-10.5s10.6 4.7 10.6 10.5S21.8 26.1 16 26.1zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7.1c-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.6-1.8-1.7-2.1s0-.5.1-.6l.5-.6c.2-.2.2-.4.3-.6s0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.1-1.2 2.7 1.2 3.1 1.4 3.3 2.4 3.6 5.7 5c.8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5s.3-1.4.2-1.5c-.1-.2-.3-.3-.7-.4z"/></svg>';
@@ -228,7 +232,7 @@ const BASE_CSS = `
   .credit { opacity: 1; }
 ${A11Y_CSS}`;
 
-export function renderSite({ business, content, photos }, { theme = content.theme || 1, preview = false, baseHref = '', promo = null } = {}) {
+export function renderSite({ slug, domain, domain_status, business, content, photos }, { theme = content.theme || 1, preview = false, baseHref = '', promo = null } = {}) {
   const c = content;
   const phone = intlPhone(business.phone);
   const isStore = business.siteType === 'store';
@@ -257,6 +261,8 @@ export function renderSite({ business, content, photos }, { theme = content.them
     .map((h) => (n++ % 2 ? h.replace(/^<section(?: id="([^"]*)")?(?: class="([^"]*)")?>/, (m, id, cls) => `<section${id ? ` id="${id}"` : ''} class="${cls ? `${cls} ` : ''}alt">`) : h))
     .join('\n\n');
   const hero = x.hero ? `img/${x.hero}` : null;
+  const root = slug ? siteUrl({ slug, domain, domain_status }) : '';
+  const absUrl = (u) => (/^https?:\/\//.test(root) && !/\/s\//.test(root) ? `${root.replace(/\/$/, '')}/${u}` : u);
 
   return `<!doctype html>
 <html lang="he" dir="rtl">
@@ -264,11 +270,12 @@ export function renderSite({ business, content, photos }, { theme = content.them
 <meta charset="utf-8">
 ${baseHref ? `<base href="${esc(baseHref)}">` : ''}
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(business.name)} | ${esc(c.tagline)}</title>
-<meta name="description" content="${esc(c.about)}">
+<title>${esc(pageTitle(business, c))}</title>
+<meta name="description" content="${esc(metaDescription(c.about || c.tagline))}">
 <meta property="og:title" content="${esc(business.name)}">
 <meta property="og:description" content="${esc(c.tagline)}">
-${hero ? `<meta property="og:image" content="${esc(hero)}">` : ''}
+${hero ? `<meta property="og:image" content="${esc(absUrl(hero))}">` : ''}
+${siteHeadTags({ slug, domain, domain_status, business, content }, { preview, hero })}
 ${tpl.fonts}
 <style>
   :root { --p: ${readableColor(c.primaryColor)}; --a: ${c.accentColor}; ${tpl.vars ? tpl.vars(x) : ''} }
@@ -286,6 +293,17 @@ ${a11yWidget()}
 </body>
 </html>
 `;
+}
+
+/** "שם העסק | תחום באזור" (short, with the words people search for), not the whole tagline. */
+function pageTitle(b, c) {
+  const what = [b.category, b.area && !/בכל הארץ/.test(b.area) ? `ב${b.area.replace(/^ב/, '')}` : ''].filter(Boolean).join(' ');
+  const t = what ? `${b.name} | ${what}` : `${b.name} | ${c.tagline || ''}`;
+  return t.length > 70 ? `${t.slice(0, 67).trim()}...` : t.replace(/ \| $/, '');
+}
+function metaDescription(s) {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > 160 ? `${t.slice(0, 157).replace(/\s+\S*$/, '')}...` : t;
 }
 
 const lastWrite = new Map();
@@ -310,6 +328,7 @@ export function writeSite(site) {
   fs.writeFileSync(path.join(dir, LEGAL_FILES.accessibility), accessibilityPage(site));
   fs.writeFileSync(path.join(dir, LEGAL_FILES.privacy), privacyPage(site));
   fs.writeFileSync(path.join(dir, LEGAL_FILES.terms), termsPage(site));
+  fs.writeFileSync(path.join(dir, 'robots.txt'), siteRobotsTxt(site));
   // Previews of all designs, so the owner can compare and switch at any time.
   for (const d of designsFor(site)) fs.writeFileSync(path.join(dir, `design-${d.id}.html`), renderSite(site, { theme: d.id, preview: true, promo: d.premium && promoReady(imgDir, site.photos || []) ? PROMO : null }));
   return dir;
