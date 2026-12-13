@@ -2,6 +2,7 @@ import { funnelSummary, STATUS_LABEL, customerStatus, journeySteps, STAGES } fro
 import { designsFor } from './templates.js';
 import { buyUrl } from './domains.js';
 import { LEAD_STATUS } from './leads.js';
+import { costsPane, COSTS_STYLE } from './costspage.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -368,7 +369,7 @@ const LEADS_SCRIPT = String.raw`<script>
 })();
 </script>`.replace('__STATUS__', JSON.stringify(LEAD_STATUS));
 
-export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], now = Date.now() }) {
+export function adminPage({ costs = null, sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], now = Date.now() }) {
   const { rows, byStatus, reached, approvedCount } = funnelSummary(users, now);
   rows.sort((a, b) => ORDER[a.c.status] - ORDER[b.c.status] || a.c.hours - b.c.hours);
   const pending = rows.filter((r) => !r.u.approved);
@@ -379,7 +380,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
   const max = Math.max(1, approvedCount);
   const chip = (group, val, label, on) => `<button type="button" class="chip${on ? ' on' : ''}" data-group="${group}" data-val="${val}">${label}</button>`;
 
-  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול SiteUp</title>${STYLE}${ADMIN_STYLE}${LEADS_STYLE}</head>
+  return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול SiteUp</title>${STYLE}${ADMIN_STYLE}${LEADS_STYLE}${COSTS_STYLE}</head>
 <body>
 <div class="top"><div class="bar"><span class="brand">SiteUp · ניהול</span>
   <a class="lnk" href="/admin/settings">⚙️ <span>הגדרות</span></a><a class="lnk" href="/sim">💬 <span>סימולטור</span></a>
@@ -390,6 +391,7 @@ export function adminPage({ sites, users, siteUrl, msg, requireApproval, webhook
     <button data-tab="customers">👥 לקוחות ${pending.length ? `<span class="cnt hot">${pending.length}</span>` : `<span class="cnt">${users.length}</span>`}</button>
     <button data-tab="incoming">📥 הודעות${failedIn ? ` <span class="cnt hot">${failedIn}</span>` : ''}</button>
     <button data-tab="data">📈 נתונים ולידים</button>
+    <button data-tab="costs">💰 עלויות</button>
   </div></div>
 <div class="wrap">
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
@@ -449,10 +451,11 @@ ${incoming.map((e) => `<tr${e.error ? ' style="background:#fde2e1"' : ''}><td>${
 </table></div>
 </section>
 ${LEADS_PANE}
+${costsPane(costs)}
 </div>
 <script>
 (function(){
-  const tabs = ['home','sites','customers','incoming','data'];
+  const tabs = ['home','sites','customers','incoming','data','costs'];
   const filt = { site: 'all', cust: 'all' }, q = { site: '', cust: '' };
   function show(t){
     if (t === 'funnel') t = 'customers';

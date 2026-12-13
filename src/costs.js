@@ -1,0 +1,180 @@
+/**
+ * What running SiteUp has cost so far.
+ *
+ * Two sources:
+ * 1. Usage costs counted automatically by the code: every paid API call (Claude tokens, Gemini images,
+ *    Photoroom edits, WhatsApp template messages, Porkbun domain purchases) adds its price to a daily
+ *    total in the `usage_costs` table, credited to the customer it was made for (when known).
+ * 2. Fixed costs the owner enters in the admin (server per month, domains per year, one-off payments),
+ *    each with a start date. Income (setup fees, monthly fees) is entered the same way, to compare.
+ *
+ * Prices are list prices in USD (Dec 2026). They are estimates: the real bill is on each provider's site.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { config } from './config.js';
+import * as db from './db.js';
+
+// ---------- price list (USD) ----------
+/** Claude prices per million tokens [input, output] (platform.claude.com/docs/en/about-claude/pricing). */
+export const CLAUDE_PRICES = {
+  'claude-opus-5-5': [4, 20],
+  'claude-opus-5': [5, 25],
+  'claude-opus-4-8': [5, 25],
+  'claude-opus-4-7': [5, 25],
+  'claude-sonnet-5-5': [2, 10],
+  'claude-sonnet-5': [2, 10],
+  'claude-haiku-5-5': [0.1, 0.5],
+  'claude-haiku-4-5': [1, 5],
+  'claude-fable-5-2': [8, 40],
+};
+export const PRICES = {
+  webSearch: 0.01, // Claude web search: $10 per 1,000 searches
+  geminiImage: 0.04, // Nano Banana image at 1K (~$0.034-0.039)
+  photoroomWhite: 0.02,
+  photoroomStudio: 0.1,
+  // Meta, Israel, utility template outside the 24h window (marketing is ~$0.035). Replies inside the 24h window are free.
+  whatsappTemplate: 0.0053,
+};
+
+/** Categories shown in the admin. Usage kinds and fixed-cost categories share these keys. */
+export const CATEGORIES = {
+  server: '🖥️ שרת (Hetzner)',
+  domain: '🌐 דומיינים',
+  whatsapp: '💬 וואטסאפ (Meta)',
+  claude: '🤖 Claude (כתיבת תוכן)',
+  gemini: '🎨 Gemini (תמונות AI)',
+  photoroom: '🖼️ Photoroom',
+  marketing: '📣 פרסום ושיווק',
+  other: '📦 אחר',
+};
+export const PERIODS = { month: 'כל חודש', year: 'כל שנה', once: 'חד פעמי' };
+
+// ---------- who is this cost for ----------
+const als = new AsyncLocalStorage();
+/** Runs fn so that every cost tracked inside it (even later, in its async work) is credited to this customer's phone. */
+export const runAs = (who, fn) => als.run({ who: String(who || '') }, fn);
+export const currentWho = () => als.getStore()?.who || '';
+
+const usd = (n) => Math.round(n * 1e6) / 1e6;
+const today = (d = new Date()) => d.toISOString().slice(0, 10);
+
+/** Adds a usage cost. Never throws: cost tracking must not break the bot. */
+export function track(kind, costUsd, { units = 1, who = currentWho(), day = today() } = {}) {
+  try {
+    if (!(costUsd >= 0)) return;
+    db.addUsageCost({ day, kind, who: who || '', units, costUsd: usd(costUsd) });
+  } catch (e) { console.error('cost tracking failed', e.message); }
+}
+
+/** Price of one Claude response, from its usage block. */
+export function claudeCost(res) {
+  const u = res?.usage || {};
+  const [inP, outP] = CLAUDE_PRICES[res?.model] || CLAUDE_PRICES[config.ai.model] || CLAUDE_PRICES['claude-opus-5-5'];
+  const tokens = (u.input_tokens || 0) * inP + (u.cache_creation_input_tokens || 0) * inP * 1.25
+    + (u.cache_read_input_tokens || 0) * inP * 0.1 + (u.output_tokens || 0) * outP;
+  return tokens / 1e6 + (u.server_tool_use?.web_search_requests || 0) * PRICES.webSearch;
+}
+export const trackClaude = (res) => track('claude', claudeCost(res));
+
+// ---------- fixed costs and income ----------
+const DAY = 86400000;
+const toDate = (s) => new Date(`${String(s).slice(0, 10)}T00:00:00Z`);
+
+/**
+ * How much of a fixed cost has piled up by `at`:
+ * monthly = by the day (₪ per month × 12 / 365 per day, like a server that bills by the hour),
+ * yearly = the full year when each year starts (domains are paid in advance), once = on its date.
+ */
+export function accrued(e, at = new Date()) {
+  const start = toDate(e.start);
+  const end = e.end ? new Date(toDate(e.end).getTime() + DAY) : null;
+  const until = end && end < at ? end : at;
+  if (until < start) return 0;
+  if (e.period === 'once') return e.amount;
+  if (e.period === 'year') {
+    let years = 0;
+    for (let d = new Date(start); d <= until; d.setUTCFullYear(d.getUTCFullYear() + 1)) years++;
+    return e.amount * years;
+  }
+  return e.amount * ((until - start) / DAY) * 12 / 365;
+}
+
+/** An entry's amount in ₪ (entries in $ use the exchange rate from the settings). */
+export const ils = (amount, currency) => (currency === 'USD' ? amount * config.usdToIls : amount);
+
+/** Suggested entries the first time the page opens (the owner can edit or delete them). */
+export const DEFAULT_EXPENSES = [
+  { kind: 'cost', category: 'server', label: 'שרת Hetzner CAX11 (site-bot-2, כולל גיבויים)', amount: 8.99, currency: 'USD', period: 'month', start: '2026-12-06' },
+];
+export function seedDefaults() {
+  if (db.getSetting('costs_seeded')) return;
+  for (const e of DEFAULT_EXPENSES) db.addExpense(e);
+  db.setSetting('costs_seeded', new Date().toISOString());
+}
+
+/** Shortcuts in the add form for costs the code can't see. */
+export const SUGGESTIONS = [
+  { category: 'domain', label: 'דומיין siteup.co.il (LiveDNS)', period: 'year', currency: 'ILS' },
+  { category: 'claude', label: 'Claude לפני שהמעקב התחיל (מה שנוצל מהקרדיט)', period: 'once', currency: 'USD' },
+  { category: 'gemini', label: 'Gemini לפני שהמעקב התחיל', period: 'once', currency: 'USD' },
+  { category: 'whatsapp', label: 'חיובי Meta לפני שהמעקב התחיל', period: 'once', currency: 'USD' },
+  { category: 'marketing', label: 'פרסום בפייסבוק / אינסטגרם', period: 'once', currency: 'ILS' },
+  { category: 'other', label: 'ראיית חשבון / עוסק', period: 'month', currency: 'ILS' },
+];
+
+// ---------- the summary for the admin ----------
+const monthStart = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+
+/**
+ * Everything the costs tab shows, in ₪. `customers` maps a phone to a display name.
+ */
+export function summary({ now = new Date(), customers = {} } = {}) {
+  const rate = config.usdToIls;
+  const m0 = monthStart(now);
+  const mDay = today(m0);
+  const cats = Object.fromEntries(Object.keys(CATEGORIES).map((k) => [k, { total: 0, month: 0, auto: 0, units: 0 }]));
+  const cat = (k) => cats[k] || cats.other;
+  const usage = db.listUsageCosts();
+  const perWho = {};
+  let firstDay = null;
+  for (const r of usage) {
+    const v = r.cost_usd * rate;
+    const c = cat(r.kind);
+    c.total += v; c.auto += v; c.units += r.units;
+    if (r.day >= mDay) c.month += v;
+    if (r.who) {
+      const p = (perWho[r.who] ||= { who: r.who, name: customers[r.who] || '', total: 0, month: 0, kinds: {} });
+      p.total += v; if (r.day >= mDay) p.month += v;
+      p.kinds[r.kind] = (p.kinds[r.kind] || 0) + v;
+    }
+    if (!firstDay || r.day < firstDay) firstDay = r.day;
+  }
+  const expenses = db.listExpenses().map((e) => {
+    const total = ils(accrued(e, now), e.currency);
+    const month = total - ils(accrued(e, m0), e.currency);
+    return { ...e, total, month, amountIls: ils(e.amount, e.currency) };
+  });
+  let income = 0, incomeMonth = 0, monthlyFixed = 0;
+  for (const e of expenses) {
+    const active = !e.end || toDate(e.end) >= now;
+    if (e.kind === 'income') { income += e.total; incomeMonth += e.month; continue; }
+    const c = cat(e.category);
+    c.total += e.total; c.month += e.month;
+    if (active && toDate(e.start) <= now) monthlyFixed += e.period === 'month' ? e.amountIls : e.period === 'year' ? e.amountIls / 12 : 0;
+  }
+  const total = Object.values(cats).reduce((s, c) => s + c.total, 0);
+  const month = Object.values(cats).reduce((s, c) => s + c.month, 0);
+  // Usage this month so far, as a pace for the whole month.
+  const dayOfMonth = (now - m0) / DAY;
+  const autoMonth = usage.filter((r) => r.day >= mDay && r.kind !== 'domain') // a domain purchase is not a monthly pace
+    .reduce((s, r) => s + r.cost_usd * rate, 0);
+  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  const monthForecast = monthlyFixed + (dayOfMonth >= 1 ? autoMonth / dayOfMonth * daysInMonth : autoMonth);
+  const recent = db.listUsageCosts(today(new Date(now - 30 * DAY)));
+  return {
+    rate, total, month, income, incomeMonth, profit: income - total, monthlyFixed, monthForecast,
+    categories: Object.entries(cats).map(([k, c]) => ({ key: k, label: CATEGORIES[k], ...c })).filter((c) => c.total > 0 || c.units > 0),
+    perCustomer: Object.values(perWho).sort((a, b) => b.total - a.total),
+    expenses, trackingSince: firstDay, recent,
+  };
+}

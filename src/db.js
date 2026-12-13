@@ -54,6 +54,18 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
       day TEXT NOT NULL, site TEXT NOT NULL, h TEXT NOT NULL,
       PRIMARY KEY (day, site, h)
     );
+    CREATE TABLE IF NOT EXISTS usage_costs (
+      day TEXT NOT NULL, kind TEXT NOT NULL, who TEXT NOT NULL DEFAULT '',
+      units INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, kind, who)
+    );
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL DEFAULT 'cost', category TEXT NOT NULL, label TEXT NOT NULL,
+      amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'ILS', period TEXT NOT NULL DEFAULT 'once',
+      start TEXT NOT NULL, end TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS processed_messages (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -219,6 +231,24 @@ export function recordVisit({ day, site, source, h }) {
 /** Visitor hashes are only needed for the current day. */
 export const pruneVisitors = (beforeDay) => db.prepare('DELETE FROM visitors WHERE day < ?').run(beforeDay).changes;
 export const listVisits = (sinceDay) => db.prepare('SELECT * FROM visits WHERE day >= ? ORDER BY day').all(sinceDay);
+
+// ---------- running costs (see costs.js) ----------
+/** Adds to the day's total for one kind of paid call, credited to a customer phone ('' = general). */
+export function addUsageCost({ day, kind, who = '', units = 1, costUsd }) {
+  db.prepare(`INSERT INTO usage_costs (day, kind, who, units, cost_usd) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (day, kind, who) DO UPDATE SET units = units + excluded.units, cost_usd = cost_usd + excluded.cost_usd`).run(day, kind, who, units, costUsd);
+}
+export const listUsageCosts = (sinceDay = '') => db.prepare('SELECT * FROM usage_costs WHERE day >= ? ORDER BY day').all(sinceDay);
+export const listExpenses = () => db.prepare('SELECT * FROM expenses ORDER BY kind, start').all();
+export function addExpense({ kind = 'cost', category, label, amount, currency = 'ILS', period = 'once', start, end = null }) {
+  return Number(db.prepare('INSERT INTO expenses (kind, category, label, amount, currency, period, start, end) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(kind, category, label, amount, currency, period, start, end || null).lastInsertRowid);
+}
+export function updateExpense(id, { kind = 'cost', category, label, amount, currency, period, start, end = null }) {
+  db.prepare('UPDATE expenses SET kind = ?, category = ?, label = ?, amount = ?, currency = ?, period = ?, start = ?, end = ? WHERE id = ?')
+    .run(kind, category, label, amount, currency, period, start, end || null, id);
+}
+export const deleteExpense = (id) => db.prepare('DELETE FROM expenses WHERE id = ?').run(id).changes;
 
 // ---------- settings ----------
 export const getSetting = (key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
