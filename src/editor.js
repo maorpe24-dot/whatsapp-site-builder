@@ -89,113 +89,143 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>עריכת האתר: ${esc(site.business.name)}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>עריכת האתר: ${esc(site.business.name)}</title>
 <meta name="robots" content="noindex">
 <style>
-  *{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f1f3f6;color:#222}
-  .layout{display:grid;grid-template-columns:1fr;gap:0;min-height:100vh}
-  @media(min-width:980px){.layout{grid-template-columns:420px 1fr}.panel{height:100vh;overflow:auto}.preview{position:sticky;top:0;height:100vh}}
-  .panel{background:#fff;padding:16px 16px 110px;border-left:1px solid #e3e6ea}
-  h1{font-size:1.25rem;margin:4px 0 14px} h2{font-size:1rem;margin:22px 0 8px;color:#1f6feb}
-  label{display:block;font-size:.85rem;color:#555;margin:8px 0 3px}
-  input[type=text],textarea{width:100%;padding:9px;border:1px solid #cfd5dc;border-radius:8px;font:inherit}
-  textarea{min-height:90px;resize:vertical}
-  .row{display:flex;gap:8px;align-items:center}
-  .list-item{border:1px solid #e3e6ea;border-radius:10px;padding:8px;margin:8px 0;background:#fafbfc}
-  .tools{display:flex;gap:4px;justify-content:flex-end}
-  button{cursor:pointer;border:0;border-radius:8px;padding:7px 11px;font:inherit;font-size:.85rem;background:#e9edf2}
-  button.primary{background:#1a7f37;color:#fff;font-size:1.05rem;padding:12px 18px;font-weight:700}
-  button.add{background:#1f6feb;color:#fff}
-  .designs{display:flex;gap:8px} .designs label{flex:1;border:2px solid #e3e6ea;border-radius:10px;padding:10px;text-align:center;cursor:pointer;margin:0;color:#222}
+  *{box-sizing:border-box} html{-webkit-text-size-adjust:100%}
+  body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f1f3f6;color:#222;--bar:72px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh}
+  @media(min-width:980px){.layout{grid-template-columns:420px minmax(0,1fr)}.panel{height:100vh;overflow:auto}.preview{position:sticky;top:0;height:100vh}}
+  .panel{background:#fff;padding:0 16px calc(var(--bar) + 40px);border-left:1px solid #e3e6ea;min-width:0}
+  h1{font-size:1.3rem;margin:14px 0 6px} h2{font-size:1.08rem;margin:26px 0 10px;color:#1f6feb;scroll-margin-top:60px}
+  .hint{margin:0 0 8px;color:#666;font-size:.88rem;line-height:1.45}
+  label{display:block;font-size:.9rem;color:#555;margin:10px 0 4px}
+  input[type=text],textarea{width:100%;min-width:0;padding:10px 12px;border:1px solid #cfd5dc;border-radius:10px;font:inherit;font-size:16px;background:#fff;color:#222;-webkit-appearance:none;appearance:none}
+  input[type=text]:focus,textarea:focus{outline:none;border-color:#1f6feb;box-shadow:0 0 0 3px rgba(31,111,235,.15)}
+  input[type=text]{min-height:44px}
+  textarea{min-height:96px;resize:vertical;line-height:1.45}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .list-item{border:1px solid #e3e6ea;border-radius:12px;padding:10px;margin:10px 0;background:#fafbfc}
+  .tools{display:flex;gap:6px;justify-content:flex-end}
+  button{cursor:pointer;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-size:.9rem;background:#e9edf2;color:#222;min-height:40px;touch-action:manipulation}
+  button:disabled{opacity:.6}
+  button.primary{background:#1a7f37;color:#fff;font-size:1.05rem;padding:12px 18px;font-weight:700;min-height:48px}
+  button.add,.add{background:#1f6feb;color:#fff}
+  .btn-file{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:10px;cursor:pointer;font-size:.95rem;margin:0;color:#fff;background:#1f6feb}
+  .add-row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+  .add-row>*{flex:1 1 160px;justify-content:center;text-align:center}
+  .jump{position:sticky;top:0;z-index:3;display:flex;gap:6px;overflow-x:auto;padding:10px 16px;margin:0 -16px;background:rgba(255,255,255,.96);border-bottom:1px solid #eef0f3;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .jump::-webkit-scrollbar{display:none}
+  .jump a{flex:0 0 auto;padding:7px 12px;border-radius:99px;background:#eef4ff;color:#1f6feb;text-decoration:none;font-size:.88rem;font-weight:600}
+  .designs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+  .designs.two{grid-template-columns:1fr 1fr}
+  .designs label{border:2px solid #e3e6ea;border-radius:12px;padding:10px 6px;min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;margin:0;color:#222;font-size:.95rem}
   .designs input{display:none} .designs input:checked+span{color:#1f6feb;font-weight:700}
   .designs label:has(input:checked){border-color:#1f6feb;background:#eef4ff}
-  .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .photo{position:relative;border-radius:8px;overflow:hidden;background:#ddd}
+  .colors{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px}
+  .colors label{display:flex;align-items:center;gap:8px;margin:0;color:#333}
+  input[type=color]{width:48px;height:40px;padding:2px;border:1px solid #cfd5dc;border-radius:10px;background:#fff}
+  .photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  @media(min-width:520px){.photos{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .photo{position:relative;border-radius:12px;overflow:hidden;background:#fff;border:1px solid #e3e6ea;display:flex;flex-direction:column}
+  .photo .pic{position:relative;background:#ddd}
   .photo img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
-  .photo .badge{position:absolute;top:4px;right:4px;background:#1f6feb;color:#fff;font-size:.7rem;padding:2px 6px;border-radius:99px}
-  .photo .num{position:absolute;top:4px;right:4px;min-width:30px;height:30px;padding:0 8px;border-radius:99px;background:rgba(0,0,0,.72);color:#fff;font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:4px;pointer-events:none}
-  .photo .num small{font-size:.7rem;font-weight:600}
+  .photo .badge{position:absolute;top:6px;right:6px;background:#1f6feb;color:#fff;font-size:.7rem;padding:2px 6px;border-radius:99px}
+  .photo .num{position:absolute;top:6px;right:6px;min-width:32px;height:32px;padding:0 9px;border-radius:99px;background:rgba(0,0,0,.72);color:#fff;font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:4px;pointer-events:none}
+  .photo .num small{font-size:.72rem;font-weight:600}
   .photo.first .num{background:#1f6feb}
-  .photo .drag{position:absolute;top:40px;right:4px;width:30px;height:30px;padding:0;border-radius:99px;background:rgba(255,255,255,.92);font-size:1rem;cursor:grab;touch-action:none;user-select:none}
+  .photo .drag{position:absolute;top:6px;left:6px;width:40px;height:40px;min-height:0;padding:0;border-radius:99px;background:rgba(255,255,255,.94);box-shadow:0 1px 4px rgba(0,0,0,.25);font-size:1.15rem;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   .photo.dragging{opacity:.35}
   .photo.drop-target{outline:3px dashed #1f6feb;outline-offset:2px}
   .photo-ghost{position:fixed;z-index:50;width:90px;height:90px;border-radius:10px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none;transform:translate(-50%,-50%) rotate(-3deg)}
   .photo-ghost img{width:100%;height:100%;object-fit:cover}
-  .photo .tools{position:absolute;bottom:4px;left:4px;right:4px;justify-content:space-between}
-  .photo .tools button{padding:3px 7px;background:rgba(255,255,255,.9)}
-  .photo .enh{position:absolute;top:4px;left:4px;display:flex;flex-direction:column;gap:3px}
-  .photo .enh button{padding:3px 6px;font-size:.72rem;background:rgba(255,255,255,.92)}
-  .bar{position:fixed;bottom:0;right:0;width:100%;background:#fff;border-top:1px solid #e3e6ea;padding:10px 16px;display:flex;gap:12px;align-items:center;z-index:5}
-  @media(min-width:980px){.bar{width:420px}}
-  #status{font-size:.9rem;color:#555}
-  .preview iframe{width:100%;height:100%;border:0;background:#fff;min-height:80vh}
-  .toggle{display:none} @media(max-width:979px){.toggle{display:inline-block}.preview{display:none}.show-preview .preview{display:block;position:fixed;inset:0 0 64px 0;z-index:4}}
+  .photo .tools{padding:6px;justify-content:space-between;gap:4px}
+  .photo .tools button{flex:1;padding:4px 0;min-height:38px;background:#f1f3f6}
+  .photo .enh{display:flex;flex-direction:column;gap:4px;padding:0 6px 6px}
+  .photo .enh button{width:100%;padding:6px 4px;min-height:36px;font-size:.82rem;background:#f3efff;color:#4b2bb3}
+  .bar{position:fixed;bottom:0;right:0;width:100%;background:#fff;border-top:1px solid #e3e6ea;box-shadow:0 -4px 16px rgba(0,0,0,.06);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:5}
+  .bar .btns{display:flex;gap:8px;align-items:center}
+  .bar .primary{flex:1}
+  @media(min-width:980px){.bar{width:420px}.bar .primary{flex:0 1 auto}}
+  #status{font-size:.88rem;color:#555;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}
+  #status:empty{display:none}
+  #status button{min-height:34px;padding:4px 10px}
+  .preview iframe{width:100%;height:100%;border:0;background:#fff;min-height:80vh;display:block}
+  .toggle{display:none;min-height:48px;font-weight:600}
+  @media(max-width:979px){.toggle{display:inline-block}.preview{display:none}
+    .show-preview .preview{display:block;position:fixed;inset:0 0 var(--bar) 0;z-index:4;background:#fff}
+    .show-preview .preview iframe{min-height:0}
+    .show-preview .panel{visibility:hidden}}
+  @media(pointer:coarse){.list-item .tools button{min-width:44px;min-height:44px}}
 </style></head>
 <body><div class="layout" id="layout">
 <div class="panel">
   ${admin ? `<div style="background:#fff4d6;border:1px solid #f0c36d;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:.92rem">🛠 <b>עריכה מהניהול</b>: אתה עורך את האתר של ${esc(site.business.name)}. <label style="display:block;margin-top:6px"><input type="checkbox" id="notifyOwner" checked> לשלוח ללקוח הודעה שעדכנו לו את האתר</label> <a href="/admin">חזרה לניהול</a></div>` : ''}
   <h1>✏️ עריכת האתר</h1>
-  <p style="margin:0;color:#666;font-size:.9rem">שנה מה שתרצה. התצוגה מתעדכנת מיד, והאתר עצמו משתנה רק אחרי "אישור ופרסום".</p>
+  <p class="hint">שנה מה שתרצה. התצוגה מתעדכנת מיד (בטלפון: כפתור "👁️ תצוגה" למטה), והאתר עצמו משתנה רק אחרי "אישור ופרסום".</p>
+  <nav class="jump" aria-label="קפיצה לחלק">
+    <a href="#s-design">🎨 עיצוב</a><a href="#s-texts">✍️ טקסטים</a><a href="#s-photos">📷 תמונות</a><a href="#s-business">📞 פרטי העסק</a><a href="#s-products">🛍️ מוצרים</a><a href="#s-services">🧰 שירותים</a><a href="#s-sections">🧩 חלקי האתר</a><a href="#s-legal">⚖️ משפטי</a>
+  </nav>
 
-  <h2>עיצוב</h2>
+  <h2 id="s-design">עיצוב</h2>
   <div class="designs">${DESIGNS.map((d) => `<label title="${esc(d.desc)}"><input type="radio" name="theme" value="${d.id}"><span>${esc(d.name)}</span></label>`).join('')}</div>
-  <p style="margin:6px 0 0;color:#666;font-size:.85rem" id="designDesc"></p>
-  <div class="row" style="margin-top:8px"><label style="margin:0">צבע ראשי</label><input type="color" data-k="content.primaryColor">
-    <label style="margin:0">צבע משני</label><input type="color" data-k="content.accentColor"></div>
+  <p class="hint" style="margin-top:8px" id="designDesc"></p>
+  <div class="colors"><label>צבע ראשי <input type="color" data-k="content.primaryColor"></label>
+    <label>צבע משני <input type="color" data-k="content.accentColor"></label></div>
 
-  <h2>טקסטים</h2>
+  <h2 id="s-texts">טקסטים</h2>
   <label>כותרת ראשית</label><input type="text" data-k="content.headline">
   <label>משפט מתחת לכותרת</label><input type="text" data-k="content.tagline">
   <label>טקסט הכפתור</label><input type="text" data-k="content.cta">
   <label>מי אנחנו</label><textarea data-k="content.about"></textarea>
 
-  <h2>פרטי העסק</h2>
+  <h2 id="s-business">פרטי העסק</h2>
   <label>שם העסק</label><input type="text" data-k="business.name">
-  <label>טלפון</label><input type="text" data-k="business.phone" dir="ltr">
+  <label>טלפון</label><input type="text" data-k="business.phone" dir="ltr" inputmode="tel" autocomplete="tel">
   <label>כתובת / אזור</label><input type="text" data-k="business.area">
   <label>שעות פעילות</label><input type="text" data-k="business.hours">
   <label>דף פייסבוק (קישור)</label><input type="text" data-k="business.facebook" dir="ltr" placeholder="https://facebook.com/...">
   <label>אינסטגרם (קישור או @שם)</label><input type="text" data-k="business.instagram" dir="ltr" placeholder="@...">
 
-  <h2>פרטים משפטיים (מופיעים בתקנון, בפרטיות ובהצהרת הנגישות)</h2>
-  <p style="margin:0 0 6px;color:#666;font-size:.85rem">החוק בישראל מחייב הצהרת נגישות ומדיניות פרטיות, ובחנות גם פרטי העסק ומדיניות ביטולים. הדפים נוצרים אוטומטית, רק צריך את הפרטים.</p>
+  <h2 id="s-legal">פרטים משפטיים (מופיעים בתקנון, בפרטיות ובהצהרת הנגישות)</h2>
+  <p class="hint">החוק בישראל מחייב הצהרת נגישות ומדיניות פרטיות, ובחנות גם פרטי העסק ומדיניות ביטולים. הדפים נוצרים אוטומטית, רק צריך את הפרטים.</p>
   <label>שם בעל העסק / שם החברה</label><input type="text" data-k="business.legalName">
-  <label>מספר עוסק / ח.פ.</label><input type="text" data-k="business.taxId" dir="ltr">
+  <label>מספר עוסק / ח.פ.</label><input type="text" data-k="business.taxId" dir="ltr" inputmode="numeric">
   <label>כתובת העסק</label><input type="text" data-k="business.address">
-  <label>אימייל לפניות</label><input type="text" data-k="business.email" dir="ltr" placeholder="name@example.com">
+  <label>אימייל לפניות</label><input type="text" data-k="business.email" dir="ltr" inputmode="email" autocomplete="email" placeholder="name@example.com">
   <label>רכז/ת נגישות (שם; ריק = בעל העסק)</label><input type="text" data-k="business.a11yName">
   <label>נגישות במקום העסק (למשל: יש חניית נכים וכניסה ללא מדרגות; ריק אם אין קבלת קהל)</label><textarea data-k="business.a11yPhysical"></textarea>
   <label>משלוחים (בחנות: אזורים, מחיר וזמן אספקה)</label><textarea data-k="business.shipping"></textarea>
   <label>תוספת למדיניות החזרות (לא חובה)</label><textarea data-k="business.returns"></textarea>
 
   <h2>סוג האתר</h2>
-  <div class="designs"><label><input type="radio" name="siteType" value="showcase"><span>🏢 אתר תדמית</span></label><label><input type="radio" name="siteType" value="store"><span>🛒 חנות אונליין</span></label></div>
+  <div class="designs two"><label><input type="radio" name="siteType" value="showcase"><span>🏢 אתר תדמית</span></label><label><input type="radio" name="siteType" value="store"><span>🛒 חנות אונליין</span></label></div>
 
-  <h2>מוצרים</h2>
-  <p style="margin:0 0 6px;color:#666;font-size:.85rem">בחנות אונליין הלקוחות מוסיפים מוצרים לסל ושולחים הזמנה לוואטסאפ שלך.</p>
+  <h2 id="s-products">מוצרים</h2>
+  <p class="hint">בחנות אונליין הלקוחות מוסיפים מוצרים לסל ושולחים הזמנה לוואטסאפ שלך.</p>
   <div id="products"></div>
   <button class="add" type="button" id="addProduct">+ הוסף מוצר</button>
-  <label>קישור לתשלום (ביט / PayBox / סליקה), יופיע בסל הקניות</label><input type="text" data-k="business.paymentLink" dir="ltr" placeholder="https://...">
+  <label>קישור לתשלום (ביט / PayBox / סליקה), יופיע בסל הקניות</label><input type="text" data-k="business.paymentLink" dir="ltr" inputmode="url" placeholder="https://...">
 
-  <h2>שירותים</h2>
+  <h2 id="s-services">שירותים</h2>
   <div id="services"></div>
   <button class="add" type="button" id="addService">+ הוסף שירות</button>
 
-  <h2>תמונות</h2>
-  <p style="margin:0 0 8px;color:#666;font-size:.85rem">המספר על כל תמונה הוא המקום שלה באתר. תמונה <b>1</b> היא התמונה הגדולה בראש האתר.<br>כדי לשנות סדר: גרור את התמונה בעזרת ✥ למקום החדש, או השתמש בחיצים.</p>
+  <h2 id="s-photos">תמונות</h2>
+  <p class="hint">המספר על כל תמונה הוא המקום שלה באתר. תמונה <b>1</b> היא התמונה הגדולה בראש האתר.<br>כדי לשנות סדר: גרור את התמונה בעזרת ✥ למקום החדש, או השתמש בחיצים.</p>
   <div class="photos" id="photos"></div>
-  <p><label class="add" style="display:inline-block;background:#1f6feb;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer">📷 הוסף תמונה<input type="file" accept="image/*" multiple id="upload" hidden></label>
-  ${stock ? '<button class="add" type="button" id="addStock" style="margin-right:6px">📸 הוסף 3 תמונות מקצועיות</button>' : ''}</p>
+  <div class="add-row"><label class="btn-file">📷 הוסף תמונה<input type="file" accept="image/*" multiple id="upload" hidden></label>
+  ${stock ? '<button class="add" type="button" id="addStock">📸 הוסף 3 תמונות מקצועיות</button>' : ''}</div>
 
-  <h2>חלקי האתר: כותרות, תמונות וסדר</h2>
+  <h2 id="s-sections">חלקי האתר: כותרות, תמונות וסדר</h2>
   <div id="sections"></div>
 </div>
 <div class="preview"><iframe id="frame" title="תצוגה מקדימה"></iframe></div>
 </div>
-<div class="bar">
-  <button class="primary" id="save" type="button">✅ אישור ופרסום</button>
-  <button class="toggle" id="toggle" type="button">👁️ תצוגה</button>
-  <span id="status"></span>
+<div class="bar" id="bar">
+  <div id="status" role="status" aria-live="polite"></div>
+  <div class="btns"><button class="primary" id="save" type="button">✅ אישור ופרסום</button>
+  <button class="toggle" id="toggle" type="button">👁️ תצוגה</button></div>
 </div>
 <script>
 const SLUG = ${JSON.stringify(site.slug)}, TOKEN = ${JSON.stringify(token)};
@@ -234,11 +264,11 @@ document.querySelectorAll('input[name=siteType]').forEach((r) => {
 });
 function renderProducts() {
   $('#products').innerHTML = data.content.products.map((p, i) => \`<div class="list-item">
-    <div class="row" style="align-items:flex-start">
+    <div class="row" style="align-items:flex-start;flex-wrap:nowrap">
       <label class="pimg" style="margin:0;cursor:pointer;flex:0 0 72px">\${p.photo ? \`<img src="/s/\${SLUG}/img/\${encodeURIComponent(p.photo)}" style="width:72px;height:72px;object-fit:cover;border-radius:8px">\` : '<span style="display:flex;width:72px;height:72px;border-radius:8px;background:#e9edf2;align-items:center;justify-content:center;font-size:1.4rem">📷</span>'}<input type="file" accept="image/*" hidden data-pphoto="\${i}"></label>
-      <div style="flex:1">
+      <div style="flex:1;min-width:0">
         <input type="text" placeholder="שם המוצר" value="\${escH(p.name)}" data-pi="\${i}" data-f="name">
-        <div class="row" style="margin-top:6px"><input type="text" inputmode="decimal" placeholder="מחיר ₪" value="\${p.price ?? ''}" data-pi="\${i}" data-f="price" style="width:110px"><input type="text" placeholder="תיאור קצר" value="\${escH(p.desc)}" data-pi="\${i}" data-f="desc"></div>
+        <div class="row" style="margin-top:6px"><input type="text" inputmode="decimal" placeholder="מחיר ₪" value="\${p.price ?? ''}" data-pi="\${i}" data-f="price" style="flex:0 0 96px;width:96px"><input type="text" placeholder="תיאור קצר" value="\${escH(p.desc)}" data-pi="\${i}" data-f="desc" style="flex:1 1 140px;width:auto"></div>
       </div></div>
     <div class="tools"><button type="button" data-a="up" data-i="\${i}">⬆️</button><button type="button" data-a="down" data-i="\${i}">⬇️</button><button type="button" data-a="del" data-i="\${i}">🗑️</button></div></div>\`).join('');
 }
@@ -271,9 +301,9 @@ $('#services').addEventListener('click', (e) => {
 $('#addService').onclick = () => { data.content.services.push({ title: '', text: '' }); renderServices(); changed(); };
 
 function renderPhotos() {
-  $('#photos').innerHTML = data.photos.map((p, i) => \`<div class="photo\${i === 0 ? ' first' : ''}" data-pi="\${i}"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="תמונה \${i + 1}">
+  $('#photos').innerHTML = data.photos.map((p, i) => \`<div class="photo\${i === 0 ? ' first' : ''}" data-pi="\${i}"><div class="pic"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="תמונה \${i + 1}" loading="lazy">
     <span class="num">\${i + 1}\${i === 0 ? '<small>ראשית</small>' : ''}</span>
-    \${data.photos.length > 1 ? \`<button type="button" class="drag" data-drag="\${i}" title="גרור כדי לשנות סדר" aria-label="גרור את תמונה \${i + 1}">✥</button>\` : ''}
+    \${data.photos.length > 1 ? \`<button type="button" class="drag" data-drag="\${i}" title="גרור כדי לשנות סדר" aria-label="גרור את תמונה \${i + 1}">✥</button>\` : ''}</div>
     <div class="tools"><button type="button" data-a="up" data-i="\${i}" title="הזז קדימה">➡️</button><button type="button" data-a="del" data-i="\${i}" title="מחק">🗑️</button><button type="button" data-a="down" data-i="\${i}" title="הזז אחורה">⬅️</button></div>
     \${ENHANCE.on ? \`<div class="enh">\${ENHANCE.styles.map((k) => \`<button type="button" data-a="\${k}" data-i="\${i}">✨ \${{ ai: 'שיפור AI', white: 'רקע לבן', scene: 'רקע מתאים', studio: 'סטודיו' }[k]}</button>\`).join('')}</div>\` : ''}</div>\`).join('');
 }
@@ -347,9 +377,9 @@ function renderSections() {
       <span class="tools"><button type="button" data-a="up" data-i="\${i}">⬆️</button><button type="button" data-a="down" data-i="\${i}">⬇️</button></span></div>
     <label>כותרת החלק</label><input type="text" data-title="\${k}" value="\${escH(data.content.titles[k] || NAMES[k])}">
     \${k === 'gallery' ? '<p style="margin:6px 0 0;color:#888;font-size:.8rem">את תמונות הגלריה מוסיפים ומסדרים בחלק "תמונות" למעלה.</p>' : \`
-    <div class="photos" style="margin-top:8px">\${(data.content.sectionPhotos[k] || []).map((p, j) => \`<div class="photo"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="">
+    <div class="photos" style="margin-top:8px">\${(data.content.sectionPhotos[k] || []).map((p, j) => \`<div class="photo"><div class="pic"><img src="/s/\${SLUG}/img/\${encodeURIComponent(p)}" alt="" loading="lazy"></div>
       <div class="tools"><button type="button" data-a="sdel" data-k="\${k}" data-j="\${j}">🗑️</button></div></div>\`).join('')}</div>
-    <label class="add" style="display:inline-block;background:#1f6feb;color:#fff;padding:6px 10px;border-radius:8px;cursor:pointer;margin-top:8px">📷 הוסף תמונה לחלק הזה<input type="file" accept="image/*" multiple hidden data-upload="\${k}"></label>\`}
+    <label class="btn-file" style="margin-top:10px">📷 הוסף תמונה לחלק הזה<input type="file" accept="image/*" multiple hidden data-upload="\${k}"></label>\`}
   </div>\`).join('');
 }
 $('#sections').addEventListener('input', (e) => { const k = e.target.dataset.title; if (!k) return; data.content.titles[k] = e.target.value; changed(); });
@@ -388,6 +418,9 @@ $('#save').onclick = async () => {
   if (res.ok) { dirty = false; const r = await res.json(); status('✅ פורסם! '); const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.textContent = 'לצפייה באתר'; $('#status').append(a); }
   else status('השמירה נכשלה, נסה שוב');
 };
+// Keep the editor content clear of the fixed bottom bar (its height changes with the status line).
+const syncBar = () => document.body.style.setProperty('--bar', $('#bar').offsetHeight + 'px');
+if (window.ResizeObserver) new ResizeObserver(syncBar).observe($('#bar')); syncBar();
 $('#toggle').onclick = () => { $('#layout').classList.toggle('show-preview'); $('#toggle').textContent = $('#layout').classList.contains('show-preview') ? '✏️ עריכה' : '👁️ תצוגה'; };
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 renderProducts(); renderServices(); renderPhotos(); renderSections(); refresh();
