@@ -298,6 +298,28 @@ test('customer edits the site text and photos from WhatsApp (no AI key)', async 
   assert.match(html(), /052-7654321/);
 });
 
+test('photos: "הצג תמונות" sends each photo with its number; reorder by number', async () => {
+  const io = fakeIO();
+  io.sendImage = async (to, link, caption) => io.sent.push({ to, link, caption });
+  let site = db.getSiteBySlug('pitza-msha');
+  db.updateSite(site.id, { photos: ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'] });
+  await say(io, { text: 'הצג תמונות' });
+  const imgs = io.sent.filter((m) => m.link);
+  assert.deepEqual(imgs.map((m) => m.caption), ['תמונה 1 (ראשית, בראש האתר)', 'תמונה 2', 'תמונה 3', 'תמונה 4']);
+  assert.match(imgs[1].link, /\/img\/b\.jpg$/);
+  assert.match(last(io).text, /הזז תמונה 4 למקום 1/);
+  assert.equal(db.getUser(PHONE).state, 'editing');
+  await say(io, { text: 'הזז תמונה 3 למקום 1' });
+  assert.deepEqual(db.getSiteBySlug('pitza-msha').photos, ['c.jpg', 'a.jpg', 'b.jpg', 'd.jpg']);
+  await say(io, { text: 'סדר תמונות: 4,2' });
+  assert.deepEqual(db.getSiteBySlug('pitza-msha').photos, ['d.jpg', 'a.jpg', 'c.jpg', 'b.jpg']);
+  await say(io, { text: 'הזז תמונה 9 למקום 1' });
+  assert.match(last(io).text, /בדוק את המספר/);
+  db.updateSite(site.id, { photos: site.photos });
+  site = db.getSiteBySlug('pitza-msha');
+  (await import('../src/generator.js')).writeSite(site);
+});
+
 test('every site has a "built with" credit linking to the owner WhatsApp', async () => {
   const html = fs.readFileSync(path.join(tmp, 'sites', 'pitza-msha', 'index.html'), 'utf8');
   assert.match(html, /נבנה עם/);

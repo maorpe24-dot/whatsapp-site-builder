@@ -36,6 +36,8 @@ export const whatsappIO = {
       action: { button: button.slice(0, 20), sections: [{ title: 'אפשרויות', rows: rows.slice(0, 10).map((r) => ({ id: r.id, title: r.title.slice(0, 24), ...(r.description && { description: r.description.slice(0, 72) }) })) }] },
     },
   }),
+  // A plain image with a caption (image must be a public https URL).
+  sendImage: (to, link, caption) => post({ to, type: 'image', image: { link, caption } }),
   // Buttons message with an image on top (image must be a public https URL).
   sendImageButtons: (to, link, text, buttons) => post({
     to,
