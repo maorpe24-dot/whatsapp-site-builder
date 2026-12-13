@@ -54,6 +54,12 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
       day TEXT NOT NULL, site TEXT NOT NULL, h TEXT NOT NULL,
       PRIMARY KEY (day, site, h)
     );
+    -- Old addresses of sites whose owner changed the address: they keep working and redirect to the new one.
+    CREATE TABLE IF NOT EXISTS slug_aliases (
+      slug TEXT PRIMARY KEY,
+      site_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS processed_messages (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -138,6 +144,7 @@ export function deleteSite(id) {
   if (!site) return null;
   db.prepare('DELETE FROM sites WHERE id = ?').run(id);
   db.prepare('DELETE FROM settings WHERE key = ?').run(`edit_token:${id}`);
+  db.prepare('DELETE FROM slug_aliases WHERE site_id = ?').run(id);
   for (const u of db.prepare('SELECT phone FROM users WHERE site_id = ?').all(id)) {
     const other = db.prepare('SELECT id FROM sites WHERE owner_phone = ? ORDER BY id DESC').get(site.owner_phone);
     if (other) db.prepare(`UPDATE users SET site_id = ?, state = 'site_ready', updated_at = datetime('now') WHERE phone = ?`).run(other.id, u.phone);
@@ -150,7 +157,37 @@ export const getSite = (id) => rowToSite(db.prepare('SELECT * FROM sites WHERE i
 export const getSiteBySlug = (slug) => rowToSite(db.prepare('SELECT * FROM sites WHERE slug = ?').get(slug));
 export const getSiteByDomain = (d) => rowToSite(db.prepare('SELECT * FROM sites WHERE domain = ?').get(d));
 export const listSites = () => db.prepare('SELECT * FROM sites ORDER BY id DESC').all().map(rowToSite);
-export const slugTaken = (slug) => !!db.prepare('SELECT 1 FROM sites WHERE slug = ?').get(slug);
+export const slugTaken = (slug) => !!db.prepare('SELECT 1 FROM sites WHERE slug = ?').get(slug)
+  || !!db.prepare('SELECT 1 FROM slug_aliases WHERE slug = ?').get(slug);
+/** A site by one of its old addresses (after the owner changed it). */
+export const getSiteByAlias = (slug) => {
+  const a = db.prepare('SELECT site_id FROM slug_aliases WHERE slug = ?').get(slug);
+  return a ? getSite(a.site_id) : null;
+};
+export const aliasCount = (id) => db.prepare('SELECT COUNT(*) AS n FROM slug_aliases WHERE site_id = ?').get(id).n;
+/** True if nobody else uses this address now or used it before (a site may take back its own old address). */
+export const slugFreeFor = (slug, id) => !db.prepare('SELECT 1 FROM sites WHERE slug = ? AND id != ?').get(slug, id)
+  && !db.prepare('SELECT 1 FROM slug_aliases WHERE slug = ? AND site_id != ?').get(slug, id);
+
+/** Moves a site to a new address: the old one becomes an alias and its visit counts move along. */
+export function renameSlug(id, slug) {
+  const site = getSite(id);
+  if (!site || site.slug === slug) return site;
+  const old = site.slug;
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM slug_aliases WHERE slug = ?').run(slug);
+    db.prepare('INSERT OR REPLACE INTO slug_aliases (slug, site_id) VALUES (?, ?)').run(old, id);
+    db.prepare(`UPDATE sites SET slug = ?, updated_at = datetime('now') WHERE id = ?`).run(slug, id);
+    db.prepare(`INSERT INTO visits (day, site, source, views, uniques) SELECT day, ?, source, views, uniques FROM visits WHERE site = ?
+      ON CONFLICT (day, site, source) DO UPDATE SET views = views + excluded.views, uniques = uniques + excluded.uniques`).run(slug, old);
+    db.prepare('DELETE FROM visits WHERE site = ?').run(old);
+    db.prepare('INSERT OR IGNORE INTO visitors (day, site, h) SELECT day, ?, h FROM visitors WHERE site = ?').run(slug, old);
+    db.prepare('DELETE FROM visitors WHERE site = ?').run(old);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return getSite(id);
+}
 
 /** Returns true the first time a WhatsApp message id is seen (Meta retries webhooks). */
 export function markProcessed(id) {
