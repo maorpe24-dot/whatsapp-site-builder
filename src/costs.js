@@ -108,6 +108,7 @@ export const ils = (amount, currency) => (currency === 'USD' ? amount * config.u
  */
 export const DEFAULT_EXPENSES = [
   { key: 'server', kind: 'cost', category: 'server', label: 'שרת Hetzner CAX11 (site-bot-2, כולל גיבויים)', amount: 8.99, currency: 'USD', period: 'month', start: '2026-12-06' },
+  { key: 'fb-ads-dec10-12', kind: 'cost', category: 'marketing', label: 'קידום פוסטים בפייסבוק 10-12.12 (קבלות Meta)', amount: 6.56, currency: 'USD', period: 'once', start: '2026-12-12' },
   { key: 'main-domain', kind: 'cost', category: 'domain', label: 'דומיין siteup.co.il לשנה (LiveDNS, כולל מע"מ)', amount: 92, currency: 'ILS', period: 'year', start: '2026-12-13' },
 ];
 export function seedDefaults() {
