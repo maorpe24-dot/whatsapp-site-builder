@@ -252,6 +252,57 @@ ${sections}
 };
 
 /* ───────────── Showcase 3: Bold ───────────── */
+/**
+ * Hero slideshow: the site's photos (in the owner's order, photo 1 first) take turns inside the tilted
+ * frame with a slow crossfade. Pause/play button and dots (Israeli accessibility rules: anything that
+ * moves by itself must be stoppable); stays on photo 1 under "reduce motion" or the a11y "stop animations".
+ */
+const HERO_SHOW_MAX = 8;
+const heroShow = (x) => {
+  if (!x.hero) return '';
+  const list = [x.hero, ...x.gallery].slice(0, HERO_SHOW_MAX);
+  const n = list.length;
+  const alt = (i) => (n > 1 ? `${x.business.name} - תמונה ${i + 1} מתוך ${n}` : x.business.name);
+  const imgs = list.map((p, i) => `<img${i ? ' aria-hidden="true"' : ' class="on"'} src="img/${x.esc(p)}" alt="${x.esc(alt(i))}"${i ? ' loading="lazy"' : ''}>`).join('');
+  if (n < 2) return `<div class="tilt"><div class="frame">${imgs}</div></div>`;
+  const dots = list.map((_, i) => `<button type="button" class="dot" aria-label="תמונה ${i + 1}"${i ? '' : ' aria-current="true"'}></button>`).join('');
+  return `<div class="tilt" id="heroShow"><div class="frame" role="group" aria-roledescription="מצגת" aria-label="תמונות ${x.esc(x.business.name)}">${imgs}</div>
+  <div class="ss">${dots}<button type="button" class="pp" aria-label="עצירת המצגת">❚❚</button></div></div>`;
+};
+const HERO_SHOW_JS = `
+<script>
+(() => {
+  const box = document.getElementById('heroShow'); if (!box) return;
+  const imgs = [...box.querySelectorAll('.frame img')], dots = [...box.querySelectorAll('.dot')], pp = box.querySelector('.pp');
+  const root = document.documentElement;
+  let at = 0, timer = null, stopped = matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('a11y-still'), held = false;
+  const show = (n) => {
+    at = (n + imgs.length) % imgs.length;
+    imgs.forEach((im, i) => { im.classList.toggle('on', i === at); if (i === at) im.removeAttribute('aria-hidden'); else im.setAttribute('aria-hidden', 'true'); });
+    dots.forEach((d, i) => d.setAttribute('aria-current', i === at ? 'true' : 'false'));
+  };
+  const sync = () => {
+    clearInterval(timer); timer = null;
+    pp.textContent = stopped ? '▶' : '❚❚'; pp.setAttribute('aria-label', stopped ? 'הפעלת המצגת' : 'עצירת המצגת');
+    if (!stopped && !held && !document.hidden) timer = setInterval(() => show(at + 1), 4500);
+  };
+  pp.onclick = () => { stopped = !stopped; sync(); };
+  // The accessibility menu's "stop animations" stops the slideshow too.
+  new MutationObserver(() => { if (root.classList.contains('a11y-still') && !stopped) { stopped = true; sync(); } }).observe(root, { attributes: true, attributeFilter: ['class'] });
+  dots.forEach((d, i) => d.onclick = () => { show(i); sync(); });
+  // Hold still while a mouse points at the photos, and while the tab is in the background.
+  box.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { held = true; sync(); } });
+  box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { held = false; sync(); } });
+  document.addEventListener('visibilitychange', sync);
+  let sx = null;
+  box.addEventListener('touchstart', (e) => { sx = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  box.addEventListener('touchend', (e) => {
+    if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null;
+    if (Math.abs(dx) > 40) { show(at + (dx > 0 ? 1 : -1)); sync(); } // RTL: swipe right = next
+  });
+  sync();
+})();
+</script>`;
 const S3 = {
   fonts: font('family=Rubik:wght@400;500;700;900'),
   css: `
@@ -266,7 +317,16 @@ const S3 = {
     background: linear-gradient(120deg, #fff 20%, var(--a) 55%, var(--p) 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .hero p { font-size: 1.3rem; color: #b9b9c6; margin: 0 0 1.6em; max-width: 26em; }
   .tilt { position: relative; justify-self: center; width: min(100%, 420px); }
-  .tilt img { width: 100%; aspect-ratio: 4/5; object-fit: cover; border-radius: 28px; transform: rotate(-4deg); box-shadow: 0 0 0 6px #0c0c10, 0 0 0 8px var(--a), 0 40px 80px -20px color-mix(in srgb, var(--p) 60%, transparent); display: block; }
+  .tilt .frame { position: relative; aspect-ratio: 4/5; border-radius: 28px; overflow: hidden; transform: rotate(-4deg); box-shadow: 0 0 0 6px #0c0c10, 0 0 0 8px var(--a), 0 40px 80px -20px color-mix(in srgb, var(--p) 60%, transparent); background: #1a1a22; }
+  .tilt .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transform: scale(1.08); transition: opacity 1.1s ease, transform 7s ease-out; }
+  .tilt .frame img.on { opacity: 1; transform: scale(1); }
+  .tilt .ss { position: absolute; bottom: -14px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(12,12,16,.82); backdrop-filter: blur(6px); }
+  .tilt .ss button { border: 0; padding: 0; cursor: pointer; font: inherit; }
+  .tilt .ss .dot { width: 9px; height: 9px; border-radius: 50%; background: #5a5a68; transition: width .3s, background .3s; }
+  .tilt .ss .dot[aria-current="true"] { width: 22px; border-radius: 6px; background: var(--a); }
+  .tilt .ss .pp { width: 30px; height: 30px; border-radius: 50%; background: #fff; color: #0c0c10; font-size: .75rem; font-weight: 900; margin-inline-start: 4px; }
+  .tilt .ss button:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .tilt .frame img { transition: none; transform: none; } }
   .tilt::after { content: "★"; position: absolute; top: -18px; left: -10px; width: 74px; height: 74px; border-radius: 50%; background: var(--a); color: #0c0c10; display: grid; place-items: center; font-size: 2rem; transform: rotate(12deg); }
   .btn { display: inline-block; padding: 1em 1.8em; border-radius: 16px; font-weight: 900; text-decoration: none; margin: 0 0 .5em .5em; }
   .btn-main { background: var(--p); color: #fff; box-shadow: 0 10px 30px -8px var(--p); }
@@ -338,11 +398,11 @@ const S3 = {
     <p>${x.esc(x.c.tagline)}</p>
     ${heroCta(x, '🛒 לחנות')}<a class="btn btn-line" href="tel:+${x.esc(x.phone)}">${x.esc(x.business.phone)}</a>
   </div>
-  ${x.hero ? `<div class="tilt">${imgEager(x, x.hero, x.business.name)}</div>` : ''}
+  ${heroShow(x)}
 </div></header>
 <div class="mq-wrap"><div class="marquee"><span>${strip}${strip}${strip}</span></div></div>
 ${sections}
-<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>`;
+<footer>© ${x.year} ${x.esc(x.business.name)}${x.credit}</footer>${x.hero && x.gallery.length ? HERO_SHOW_JS : ''}`;
   },
 };
 
