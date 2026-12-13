@@ -18,6 +18,7 @@ import { editSitePhoto, photoEditOn, studioOn, availableStyles, STYLE_KEYS, save
 import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithPortfolio, ensureDemoSites } from './demos.js';
+import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
 import { visitCounter, visitStats, dayOf } from './visits.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
@@ -629,8 +630,11 @@ export function createApp({ io = whatsappIO } = {}) {
   const HOME = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'home');
   app.use('/home', express.static(HOME, { maxAge: '1d', index: false }));
   app.get('/', (req, res, next) => (fs.existsSync(path.join(HOME, 'index.html'))
-    ? res.set('Cache-Control', 'no-cache').type('html').send(homeWithPortfolio(fs.readFileSync(path.join(HOME, 'index.html'), 'utf8'))) : next()));
+    ? res.set('Cache-Control', 'no-cache').type('html').send(homeSeo(homeWithPortfolio(fs.readFileSync(path.join(HOME, 'index.html'), 'utf8')))) : next()));
   app.get('/', (req, res) => res.send('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>בונה אתרים בוואטסאפ</title><body style="font-family:system-ui;text-align:center;padding:60px"><h1>אתר לעסק שלך, ישר מהוואטסאפ</h1><p>שלחו לנו הודעה ונבנה לכם אתר תוך דקות.</p><p style="margin-top:40px;font-size:.9rem"><a href="/privacy">מדיניות פרטיות</a> · <a href="/terms">תנאי שימוש</a> · <a href="/data-deletion">מחיקת מידע</a> · <a href="/accessibility">הצהרת נגישות</a></p></body></html>'));
+  // Search engines: what to crawl on the main domain, and a list of every page to index (incl. customer sites).
+  app.get('/robots.txt', (req, res) => res.type('text/plain').set('Cache-Control', 'max-age=3600').send(robotsTxt()));
+  app.get('/sitemap.xml', (req, res) => res.type('application/xml').set('Cache-Control', 'max-age=3600').send(sitemapXml(db.listSites())));
   app.get('/healthz', (req, res) => res.send('ok'));
   app.get('/privacy', (req, res) => res.send(privacyPage()));
   app.get('/terms', (req, res) => res.send(termsPage()));
