@@ -27,6 +27,8 @@ const OPT_OUT = /^(הסר|הסרה|הסירו אותי|להסרה|stop|unsubscri
 const DONE = /^(סיום|סיימתי|זהו|done|בנה|תבנה)/i;
 const GREETING = /^(היי|הי|שלום|הלו|אהלן|hi|hello|hey)[\s!.?]*$/i;
 const RESTART = /^(התחל מחדש|להתחיל מחדש|מההתחלה|התחלה|חזור להתחלה|חזרה להתחלה|אתר חדש|restart|start over)$/i;
+// "הצג תמונות" -> send every site photo with its number, so the customer knows which number is which.
+const SHOW_PHOTOS = /^(?:הצג|הראה|תראה|תראי|תציג|תציגי|רשימת|מספרי|מספור|לסדר|סדר)(?: לי)?(?: את)? ?ה?תמונות(?: באתר| שלי| ממוספרות| עם מספרים)?[\s?!.]*$/;
 const EDIT = /^(ערוך|עריכה|ערוך אתר|לערוך|שינוי|שינויים|לשנות|תיקון)$/i;
 const ENHANCE = /^(?:שפר|תשפר|לשפר|שיפור)\s*(?:את\s*)?(?:ה)?תמונה(?:\s*מספר)?\s*(\d+)$/;
 const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
@@ -277,6 +279,7 @@ ${site.business.name}
     writeSite(updated);
     return ask(`📸 הוספתי ${more.length} תמונות מקצועיות לגלריה:\n${siteUrl(updated)}`, [DONE_EDIT_BTN, { id: 'undo', title: '↩️ בטל' }]);
   }
+  if (site && SHOW_PHOTOS.test(text)) return showPhotos(user, site, io);
   // "I don't want these photos" -> swap the stock photos we picked (customer's own photos stay).
   if (site && (btn === 'swap_photos' || (REPLACE_PHOTOS.test(text) && !DELETE_ALL_PHOTOS.test(text) && !/עוד תמונות/.test(text)))) return swapStockPhotos(user, site, io);
   if (site && (btn === 'own_photos' || DELETE_ALL_PHOTOS.test(text) || OWN_PHOTOS.test(text))) return dropStockPhotos(user, site, io, DELETE_ALL_PHOTOS.test(text) && /כל/.test(text));
@@ -523,6 +526,24 @@ export async function swapSiteStock(site) {
   const updated = db.updateSite(site.id, { content: { ...site.content, stock: fresh, rejectedStock: rejected.slice(-200) }, photos });
   writeSite(updated);
   return { old, fresh, own, updated };
+}
+
+
+/** Sends each gallery photo with a big number caption, then how to reorder by number (or in the online editor). */
+async function showPhotos(user, site, io) {
+  const say = (t) => io.sendText(user.phone, t);
+  if (!site.photos.length) return say('עדיין אין תמונות באתר. פשוט שלח לי תמונה והיא תתווסף.');
+  user.state = 'editing'; db.saveUser(user);
+  const base = siteUrl(site).replace(/\/?$/, '/');
+  const shown = site.photos.slice(0, 10);
+  for (const [i, p] of shown.entries()) {
+    const caption = `תמונה ${i + 1}${i === 0 ? ' (ראשית, בראש האתר)' : ''}`;
+    const link = `${base}img/${encodeURIComponent(p)}`;
+    if (io.sendImage) await io.sendImage(user.phone, link, caption); else await say(`${caption}: ${link}`);
+  }
+  const more = site.photos.length > shown.length ? `\n(הצגתי 10 מתוך ${site.photos.length} תמונות. את כולן רואים בעורך האונליין.)` : '';
+  const url = editorUrl(site);
+  return io.sendButtons(user.phone, `👆 אלה התמונות לפי הסדר באתר. המספר = המקום של התמונה.${more}\n\nכדי לשנות סדר כתוב למשל:\n• *הזז תמונה 4 למקום 1*\n• *סדר תמונות: 3,1,2* (אלה יבואו ראשונות, השאר אחריהן)\n• *מחק תמונה 2*${url ? `\n\n🖥️ או בעורך האונליין, שם פשוט גוררים את התמונות:\n${url}` : ''}`, [DONE_EDIT_BTN]);
 }
 
 async function swapStockPhotos(user, site, io) {
