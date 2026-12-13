@@ -230,7 +230,7 @@ export async function setupAlertTemplate({ wabaId: saved, adminUrl }, fetchImpl 
     components: [
       {
         type: 'BODY',
-        text: 'לקוח חדש פנה לבוט של SiteUp.\nשם: {{1}}\nמספר: {{2}}\nהודעה ראשונה: {{3}}',
+        text: 'לקוח חדש פנה לבוט של SiteUp.\nשם: {{1}}\nמספר: {{2}}\nהודעה ראשונה: {{3}}\nכדאי לחזור אליו בהקדם.',
         example: { body_text: [['ישראל ישראלי', '+972501234567', 'היי']] },
       },
       {

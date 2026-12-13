@@ -98,6 +98,9 @@ test('new-customer alert: approved template is used (works outside 24h), plain t
     assert.equal(r.status, 'PENDING');
     const body = JSON.parse(calls.find((c) => c.opts.method === 'POST').opts.body);
     assert.equal(body.category, 'UTILITY');
+    // Meta refuses a template that starts or ends with a variable
+    const text = body.components.find((c) => c.type === 'BODY').text;
+    assert.doesNotMatch(text, /^\{\{|\}\}$/);
     assert.match(calls.find((c) => c.opts.method === 'POST').url, /111\/message_templates/);
     r = await setupAlertTemplate({ wabaId: '111', adminUrl: 'https://siteup.co.il/admin' }, fakeFetch);
     assert.equal(r.status, 'APPROVED');
