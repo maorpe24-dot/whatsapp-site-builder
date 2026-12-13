@@ -692,6 +692,11 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <a href="/admin/settings/check-ai" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#7b3fe4;color:#fff;text-decoration:none;font-weight:700">🎨 בדוק תמונות AI</a>
 <a href="/admin/settings/check-claude" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#c2410c;color:#fff;text-decoration:none;font-weight:700">🤖 בדוק Claude</a>
 <a href="/admin/settings/check-studio" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0f766e;color:#fff;text-decoration:none;font-weight:700">📦 בדוק תמונות סטודיו</a></p>
+<div class="card" style="background:#fff;border:2px solid #1a7f37;border-radius:12px;padding:12px 14px;margin-bottom:12px"><b>🔔 התראה על לקוח חדש</b>
+<p><small>ברגע שמספר חדש כותב לבוט (למשל "היי"), עוד לפני תשלום, תקבל הודעת וואטסאפ עם השם, המספר וההודעה הראשונה שלו. כדי שההתראה תגיע תמיד (גם אם לא כתבת לבוט יותר מ-24 שעות), לחץ פעם אחת על "הפעל התראות": זה יוצר תבנית הודעה ש-Meta מאשרים, בדרך כלל תוך כמה דקות. אפשר ללחוץ שוב כדי לראות אם אושרה.</small></p>
+<form method="post" action="/admin/settings/alert-template" style="display:inline"><button class="green">🔔 הפעל התראות</button></form>
+<form method="post" action="/admin/settings/test-alert" style="display:inline"><button>📨 שלח לי התראת בדיקה</button></form>
+</div>
 <p><a href="/admin#customers">👥 מעקב לקוחות עבר ללשונית "לקוחות" בניהול</a></p>
 <div class="msg" style="background:#eef4ff;border-color:#c5d7fb">
   <b>להגדרת ה-Webhook ב-Meta:</b><br>
@@ -702,17 +707,12 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <p><button class="green">שמור</button></p>
 </form>
 <p><small>מפתחות סודיים לא מוצגים אחרי השמירה. אפשר רק להחליף או למחוק אותם.</small></p>
-<div class="card" style="background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:12px"><b>🔔 התראה על לקוח חדש</b>
-<p><small>ברגע שמספר חדש כותב לבוט (למשל "היי"), עוד לפני תשלום, תקבל הודעת וואטסאפ עם השם, המספר וההודעה הראשונה שלו. כדי שההתראה תגיע תמיד (גם אם לא כתבת לבוט יותר מ-24 שעות), לחץ פעם אחת על "הפעל התראות": זה יוצר תבנית הודעה ש-Meta מאשרים, בדרך כלל תוך כמה דקות. אפשר ללחוץ שוב כדי לראות אם אושרה.</small></p>
-<form method="post" action="/admin/settings/alert-template" style="display:inline"><button class="green">🔔 הפעל התראות</button></form>
-<form method="post" action="/admin/settings/test-alert" style="display:inline"><button>📨 שלח לי התראת בדיקה</button></form>
-</div>
-<details class="card" style="background:#fff;border-radius:12px;padding:12px 14px"><summary><b>📱 חיבור מספר וואטסאפ חדש</b></summary>
-<p><small>אחרי שהמספר אומת ב-Meta: מחבר את האפליקציה לחשבון, רושם את המספר (קוד PIN נשמר בשרת) ומעביר את הבוט אליו.</small></p>
+<details class="card" style="background:#fff;border-radius:12px;padding:12px 14px"><summary><b>📱 חיבור מספר וואטסאפ חדש</b> <small>(רק כשמחליפים את מספר הבוט)</small></summary>
+<p><small>⚠️ לא צריך את זה להתראות. אחרי שהמספר אומת ב-Meta: מחבר את האפליקציה לחשבון, רושם את המספר (קוד PIN נשמר בשרת) ומעביר את הבוט אליו.</small></p>
 <form method="post" action="/admin/settings/connect">
 <table>
-<tr><td><label for="c_pn">Phone number ID</label></td><td><input id="c_pn" name="phoneNumberId" dir="ltr" style="width:100%"></td></tr>
-<tr><td><label for="c_waba">WhatsApp Business Account ID</label></td><td><input id="c_waba" name="wabaId" dir="ltr" style="width:100%"></td></tr>
+<tr><td><label for="c_pn">Phone number ID</label></td><td><input id="c_pn" name="phoneNumberId" dir="ltr" style="width:100%" inputmode="numeric" pattern="[1-9][0-9]{12,}" title="מזהה של Meta (15-16 ספרות), לא מספר טלפון" placeholder="למשל 1494126247121933"></td></tr>
+<tr><td><label for="c_waba">WhatsApp Business Account ID</label></td><td><input id="c_waba" name="wabaId" dir="ltr" style="width:100%" inputmode="numeric" pattern="[1-9][0-9]{12,}" title="מזהה של Meta (15-16 ספרות), לא מספר טלפון"></td></tr>
 </table>
 <p><button class="green">חבר מספר</button></p>
 </form></details>

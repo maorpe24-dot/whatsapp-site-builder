@@ -295,6 +295,14 @@ test('login page sets a session cookie; settings page saves keys', async () => {
     await fetch(`${base}/admin/settings`, { method: 'POST', headers: { cookie }, body: new URLSearchParams({ 'clear:whatsapp.token': 'on', 'whatsapp.phoneNumberId': '' }) });
     assert.equal(config.whatsapp.token, savedToken);
     assert.equal(config.admin.whatsapp, savedAdmin);
+    // "connect new number" refuses a phone number typed where Meta's id belongs, and changes nothing
+    const pnBefore = config.whatsapp.phoneNumberId;
+    r = await fetch(`${base}/admin/settings/connect`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phoneNumberId: '0505556757', wabaId: '972505556757' }) });
+    assert.match(decodeURIComponent(r.headers.get('location')), /לא חיברתי כלום/);
+    assert.equal(config.whatsapp.phoneNumberId, pnBefore);
+    assert.equal(db.getSetting('whatsapp_waba_id') || '', '');
+    // the new-customer alert box is on the settings page
+    assert.match(await (await fetch(`${base}/admin/settings`, { headers: { cookie } })).text(), /הפעל התראות/);
   } finally { server.closeAllConnections(); server.close(); }
 });
 

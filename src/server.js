@@ -233,11 +233,16 @@ export function createApp({ io = whatsappIO } = {}) {
     const phoneNumberId = String(req.body.phoneNumberId || '').replace(/\D/g, '');
     const wabaId = String(req.body.wabaId || '').replace(/\D/g, '');
     if (!phoneNumberId) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ חסר Phone number ID'));
+    // Meta ids are long numbers (15-16 digits). A phone number (050..., 972...) here is a common mix-up.
+    const looksLikeId = (v) => /^[1-9]\d{12,}$/.test(v);
+    if (!looksLikeId(phoneNumberId) || (wabaId && !looksLikeId(wabaId))) {
+      return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא חיברתי כלום: הוזן מספר טלפון במקום מזהה של Meta. "Phone number ID" ו-"WhatsApp Business Account ID" הם מספרים ארוכים (15-16 ספרות) מ-WhatsApp Manager, לא מספר הטלפון. הבוט ממשיך לעבוד כרגיל. (את הטופס הזה צריך רק כשמחליפים מספר לבוט.)'));
+    }
     let pin = db.getSetting('whatsapp_pin');
     if (!pin) { pin = String(crypto.randomInt(0, 1e6)).padStart(6, '0'); db.setSetting('whatsapp_pin', pin); }
     const { ok, lines } = await connectNumber({ phoneNumberId, wabaId, pin });
-    if (wabaId) db.setSetting('whatsapp_waba_id', wabaId);
     if (ok) {
+      if (wabaId) db.setSetting('whatsapp_waba_id', wabaId);
       db.setSetting('cfg:whatsapp.phoneNumberId', phoneNumberId);
       applySettings(db.settingsWithPrefix('cfg:'));
       lines.push('✅ הבוט עובר לעבוד מהמספר החדש.');
