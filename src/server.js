@@ -22,6 +22,7 @@ import { homeWithPortfolio, ensureDemoSites } from './demos.js';
 import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
 import { visitCounter, visitStats, dayOf } from './visits.js';
+import * as costs from './costs.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -92,7 +93,7 @@ export function createApp({ io = whatsappIO } = {}) {
       for (const m of change.value?.messages || []) logIncoming({ from: m.from, type: m.type, to: change.value?.metadata?.display_phone_number, name: change.value?.contacts?.[0]?.profile?.name });
     }
     for (const msg of parseWebhook(req.body)) {
-      if (db.markProcessed(msg.id)) handleIncoming(msg, io);
+      if (db.markProcessed(msg.id)) costs.runAs(msg.from, () => handleIncoming(msg, io)); // paid calls are credited to this customer
     }
     // Remember the latest delivery report per customer, so the admin sees failed messages.
     for (const st of parseStatuses(req.body)) {
@@ -327,7 +328,35 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו' + note));
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
+  // ---------- what running SiteUp costs (costs tab) ----------
+  function costsSummary() {
+    costs.seedDefaults();
+    const customers = {};
+    for (const u of db.listUsers()) customers[u.phone] = u.name || '';
+    for (const s of db.listSites()) customers[s.owner_phone] = s.business?.name || customers[s.owner_phone] || '';
+    return costs.summary({ customers });
+  }
+  app.post('/admin/costs', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const b = req.body;
+    const back = (m) => res.redirect(`/admin?msg=${encodeURIComponent(m)}#costs`);
+    if (b.action === 'delete') { db.deleteExpense(Number(b.id)); return back('🗑 נמחק'); }
+    const amount = Number(String(b.amount || '').replace(/[^\d.]/g, ''));
+    const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+    const e = {
+      kind: b.kind === 'income' ? 'income' : 'cost',
+      category: costs.CATEGORIES[b.category] ? b.category : 'other',
+      label: String(b.label || '').trim().slice(0, 120),
+      amount, currency: b.currency === 'USD' ? 'USD' : 'ILS',
+      period: costs.PERIODS[b.period] ? b.period : 'once',
+      start: day(b.start), end: day(b.end) || null,
+    };
+    if (!e.label || !(amount > 0) || !e.start) return back('⚠️ צריך שם, סכום גדול מ-0 ותאריך התחלה');
+    if (b.action === 'update' && b.id) { db.updateExpense(Number(b.id), e); return back('✅ עודכן'); }
+    db.addExpense(e);
+    back(e.kind === 'income' ? '✅ ההכנסה נוספה' : '✅ ההוצאה נוספה');
+  });
+
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
 
   // ---------- data analytics + potential customers (leads) ----------
   // The tab loads this once when opened (about 2,000 leads is too much to put in the admin page itself).
@@ -518,6 +547,7 @@ export function createApp({ io = whatsappIO } = {}) {
         const [q] = await checkDomains([d]);
         if (!q.available) throw new Error(`${d} כבר לא פנוי`);
         const r = await registerDomain(d, q.costUsd);
+        costs.track('domain', q.costUsd || 0, { who: site.owner_phone });
         site = db.updateSite(site.id, { domain_status: 'dns_pending', domain_price_ils: q.priceIls });
         if (r.dnsError) msg = `✅ ${d} נקנה (${q.costUsd}$), אבל הפניית ה-DNS נכשלה:\n${r.dnsError}\nאחרי התיקון לחץ "בדוק עכשיו".`;
         else {
@@ -573,12 +603,14 @@ export function createApp({ io = whatsappIO } = {}) {
         const [, mime, b64] = /^data:([^;]+);base64,(.*)$/.exec(req.body.image) || [];
         if (b64) Object.assign(msg, { type: 'image', media: { buffer: Buffer.from(b64, 'base64'), mime } });
       }
-      await handleIncoming(msg, simIO, { ackDelayMs: 0 });
+      await costs.runAs(msg.from, () => handleIncoming(msg, simIO, { ackDelayMs: 0 }));
       res.json(out);
     });
   }
 
   // ---------- online editor for customers (private link with a token) ----------
+  // Paid calls made from the editor (AI photo edits, stock photos) are credited to the site's owner.
+  app.use('/edit/:slug', (req, res, next) => costs.runAs(db.getSiteBySlug(req.params.slug)?.owner_phone, next));
   const editSite = (req, res) => {
     // Editor links sent before the owner changed the site's address keep working.
     const site = db.getSiteBySlug(req.params.slug) || db.getSiteByAlias(req.params.slug);

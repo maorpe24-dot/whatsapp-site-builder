@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
+import { trackClaude } from './costs.js';
 
 const SCHEMA = {
   type: 'object',
@@ -65,6 +66,7 @@ export async function generateContent(business, photos = []) {
       system: SYSTEM,
       messages: [{ role: 'user', content: [...images, { type: 'text', text: `כתוב תוכן לדף נחיתה לעסק:\n${facts}` }] }],
     });
+    trackClaude(res);
     if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') throw new Error(`stop_reason ${res.stop_reason}`);
     const text = res.content.find((b) => b.type === 'text')?.text;
     const c = JSON.parse(text);
@@ -138,6 +140,7 @@ export async function aiEdit(site, request) {
     system: EDIT_SYSTEM,
     messages: [{ role: 'user', content: `האתר כרגע:\n${JSON.stringify(current, null, 2)}\n\nהבקשה של בעל העסק:\n${request}` }],
   });
+  trackClaude(res);
   if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') throw new Error(`stop_reason ${res.stop_reason}`);
   const out = JSON.parse(res.content.find((b) => b.type === 'text')?.text);
   if (!HEX.test(out.content.primaryColor)) out.content.primaryColor = content.primaryColor;
@@ -157,6 +160,7 @@ export async function stockQuery(category) {
 Plan a stock-photo search (Pixabay) for its website. Photos must show THIS trade: its work, tools, products and results, not random people or models.
 Reply with JSON only: {"queries": [3 short English queries, 2-4 words each, most specific first], "tags": [5-8 lowercase English word stems that a relevant photo's tags must contain at least one of], "people": true if the trade is mainly about people's looks (hair, makeup, fitness) else false, "avoid": [3-8 lowercase English word stems of photos that look related by a shared word but show something else (e.g. for foam: beer, coffee)]}` }],
     });
+    trackClaude(res);
     const raw = res.content.find((b) => b.type === 'text')?.text || '';
     const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
     const clean = (a, n) => (Array.isArray(a) ? a : []).map((x) => String(x).toLowerCase().replace(/[^a-z\s-]/g, '').trim()).filter(Boolean).slice(0, n);
@@ -182,6 +186,7 @@ Reply at the end with JSON only: {"facebook": "https://www.facebook.com/... or e
     let res;
     for (let i = 0; i < 3; i++) {
       res = await getClient().messages.create({ model, max_tokens: 1500, tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 4 }], messages });
+      trackClaude(res);
       if (res.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: res.content });
     }

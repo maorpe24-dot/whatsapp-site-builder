@@ -8,6 +8,7 @@ import sharp from 'sharp';
 import { enhancePhoto } from './generator.js';
 import { geminiOn, generateImage, ENHANCE_PROMPT, scenePrompt } from './gemini.js';
 import { queryFor } from './stock.js';
+import { track, PRICES } from './costs.js';
 
 export const STYLES = {
   white: { title: 'רקע לבן נקי', desc: 'מסיר את הרקע ומשאיר את המוצר על לבן' },
@@ -35,6 +36,7 @@ const STUDIO_PROMPT = (category) =>
 async function call(url, form) {
   const res = await fetch(url, { method: 'POST', headers: { 'x-api-key': config.photoroom.apiKey }, body: form });
   if (!res.ok) throw new Error(`Photoroom ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  track('photoroom', url.includes('/segment') ? PRICES.photoroomWhite : PRICES.photoroomStudio);
   return Buffer.from(await res.arrayBuffer());
 }
 

@@ -4,6 +4,7 @@
  * and backgrounds for the Facebook/Instagram cover. Paid per image (~$0.03-0.04 at 1K, Dec 2026).
  */
 import { config } from './config.js';
+import { track, PRICES } from './costs.js';
 
 export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
 export const geminiOn = () => !!config.gemini.apiKey;
@@ -32,6 +33,7 @@ export async function generateImage(prompt, { aspectRatio = '4:3', images = [], 
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${String(data.error?.message || '').slice(0, 200)}`);
   const img = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
   if (!img) throw new Error('Gemini returned no image');
+  track('gemini', PRICES.geminiImage);
   return { buffer: Buffer.from(img.data, 'base64'), mime: img.mimeType || 'image/png' };
 }
 
