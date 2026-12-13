@@ -14,7 +14,7 @@ import { normalizeDomain } from './slug.js';
 import { checkAddress, changeAddress, addressChangedText } from './rename.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit, editToken } from './editor.js';
-import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
+import { geminiKeySet, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL, geminiPause, clearGeminiPause, explainGeminiError } from './gemini.js';
 import { editSitePhoto, photoEditOn, studioOn, availableStyles, STYLE_KEYS, saveProductPhoto, studioProductShot } from './photoedit.js';
 import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
@@ -200,7 +200,7 @@ export function createApp({ io = whatsappIO } = {}) {
   // Keys (WhatsApp, Claude, Porkbun) are set here instead of editing .env on the server.
   app.get('/admin/settings', adminAuth, (req, res) => res.send(settingsPage({
     fields: EDITABLE.map((f) => ({ ...f, value: getConfigValue(f.key) })),
-    msg: req.query.msg, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken,
+    msg: req.query.msg || (geminiPause() ? `⚠️ שיפור AI ו"רקע שמתאים לעסק" מושבתים זמנית: ${explainGeminiError('quota') }` : ''), webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken,
     users: db.listUsers(),
   })));
   app.get('/admin/settings/check', adminAuth, async (req, res) => {
@@ -262,15 +262,16 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // Test the Gemini (Nano Banana) key: generate one small image and show it.
   app.get('/admin/settings/check-ai', adminAuth, async (req, res) => {
-    if (!geminiOn()) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא הוגדר Gemini API key.'));
+    if (!geminiKeySet()) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא הוגדר Gemini API key.'));
     try {
       const t0 = Date.now();
-      const { buffer, mime } = await generateImage(sitePhotoPrompt('nail salon manicure', SCENES[2]), { aspectRatio: '4:3' });
+      const { buffer, mime } = await generateImage(sitePhotoPrompt('nail salon manicure', SCENES[2]), { aspectRatio: '4:3', force: true });
       res.send(`<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;max-width:760px;margin:20px auto;padding:0 12px">
 <h2>✅ גוגל (Nano Banana) מחובר</h2><p>נוצרה תמונת בדיקה ב-${((Date.now() - t0) / 1000).toFixed(1)} שניות (${config.gemini.model || DEFAULT_IMAGE_MODEL}).</p>
 <img src="data:${mime};base64,${buffer.toString('base64')}" style="width:100%;border-radius:10px"><p><a href="/admin/settings">חזרה להגדרות</a></p></body></html>`);
     } catch (e) {
-      res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ יצירת תמונה נכשלה: ${e.message}`));
+      const why = explainGeminiError(e.message);
+      res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ יצירת תמונה נכשלה${why ? `\n${why}` : ''}\n(${e.message.slice(0, 160)})`));
     }
   });
   // Test the product studio shot (rembg on our server): a sample "product" on a messy background.
@@ -324,6 +325,7 @@ export function createApp({ io = whatsappIO } = {}) {
       else if (value || !secret) db.setSetting(`cfg:${key}`, key === 'admin.whatsapp' ? value.replace(/\D/g, '').replace(/^0/, '972') : value);
     }
     applySettings(db.settingsWithPrefix('cfg:'));
+    clearGeminiPause(); // a new key or billing may have fixed it; the next request will tell
     rewriteAllSites();
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו' + note));
   });
@@ -668,7 +670,7 @@ export function createApp({ io = whatsappIO } = {}) {
       res.json({ name: await editSitePhoto(site, photo, style) });
     } catch (e) {
       console.error('photo edit failed', e.message);
-      res.status(e.message === 'limit' ? 429 : 502).json({ error: e.message === 'limit' ? 'limit' : 'failed' });
+      res.status(e.message === 'limit' ? 429 : 502).json({ error: e.message === 'limit' ? 'limit' : /^Gemini|gemini off/.test(e.message) ? 'ai unavailable' : 'failed' });
     }
   });
   // Site address (<slug>.siteup.co.il): check while typing, then change it (separately from "publish").

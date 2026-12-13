@@ -852,6 +852,26 @@ test('Gemini: AI photos for the trade and AI enhance, falls back cleanly', async
   Object.assign(config.gemini, old); config.pixabay.apiKey = oldPx;
 });
 
+test('Gemini billing/quota error pauses AI photo styles instead of failing for every customer', async () => {
+  const g = await import('../src/gemini.js');
+  const { availableStyles } = await import('../src/photoedit.js');
+  const old = { ...config.gemini };
+  config.gemini.apiKey = 'g'; g.clearGeminiPause();
+  assert.ok(availableStyles().includes('ai') && availableStyles().includes('scene'));
+  const quota = async () => ({ ok: false, status: 429, json: async () => ({ error: { message: 'You exceeded your current quota, please check your plan and billing details.' } }) });
+  await assert.rejects(g.generateImage('x', { fetchImpl: quota }), /Gemini 429/);
+  assert.equal(g.geminiOn(), false);
+  assert.ok(g.geminiPause());
+  assert.ok(!availableStyles().includes('ai') && !availableStyles().includes('scene'));
+  assert.match(g.explainGeminiError('Gemini 429: You exceeded your current quota'), /אמצעי תשלום/);
+  // The admin check still tries (force), and a success clears the pause.
+  const png = Buffer.from('x');
+  const ok = async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.toString('base64') } }] } }] }) });
+  await g.generateImage('x', { fetchImpl: ok, force: true });
+  assert.equal(g.geminiOn(), true);
+  g.clearGeminiPause(); Object.assign(config.gemini, old);
+});
+
 test('delivery reports: failed message shows a reason in admin', async () => {
   const { parseStatuses, failReason } = await import('../src/whatsapp.js');
   const body = { entry: [{ changes: [{ value: { statuses: [{ recipient_id: '972522496244', status: 'failed', errors: [{ code: 131047, title: 'Re-engagement message' }] }] } }] }] };

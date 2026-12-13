@@ -357,7 +357,13 @@ $('#photos').addEventListener('click', (e) => {
 async function enhance(i, style, btn) {
   btn.disabled = true; btn.textContent = '⏳'; status('משפר את התמונה...');
   const res = await fetch(\`/edit/\${SLUG}/enhance\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, photo: data.photos[i], style }) });
-  if (!res.ok) { status(res.status === 429 ? 'הגעת למספר השיפורים המקסימלי' : 'השיפור נכשל, נסה תמונה אחרת'); renderPhotos(); return; }
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))).error;
+    status(res.status === 429 ? 'הגעת למספר השיפורים המקסימלי'
+      : err === 'ai unavailable' ? 'שיפור ה-AI לא זמין כרגע. אפשר לנסות "רקע לבן נקי" או לנסות שוב מאוחר יותר'
+      : 'השיפור נכשל, נסה תמונה אחרת');
+    renderPhotos(); return;
+  }
   const before = data.photos[i];
   data.photos[i] = (await res.json()).name;
   renderPhotos(); changed();

@@ -7,14 +7,39 @@ import { config } from './config.js';
 import { track, PRICES } from './costs.js';
 
 export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
-export const geminiOn = () => !!config.gemini.apiKey;
+/**
+ * When Google refuses for billing/quota (429 "exceeded your current quota", or a billing error), image features are
+ * paused for a while instead of failing for every customer: the editor and bot stop offering AI photo styles and
+ * site photos fall back to stock photos. A successful admin "check" or a key change clears it.
+ */
+const PAUSE_MS = 30 * 60 * 1000;
+let paused = { until: 0, reason: '' };
+export const geminiKeySet = () => !!config.gemini.apiKey;
+export const geminiOn = () => geminiKeySet() && Date.now() >= paused.until;
+export const geminiPause = () => (Date.now() < paused.until ? { ...paused } : null);
+export const clearGeminiPause = () => { paused = { until: 0, reason: '' }; };
+export const isBillingError = (status, message) =>
+  status === 429 || /quota|billing|prepay|credits?\b|payment/i.test(String(message || ''));
+
+/** Hebrew explanation for the admin of a Gemini error. */
+export function explainGeminiError(message) {
+  const m = String(message || '');
+  if (/Gemini 429|quota|billing|prepay|payment/i.test(m)) {
+    return 'גוגל חוסמים את יצירת התמונות כי לחשבון Gemini אין אמצעי תשלום פעיל (או שנגמרה המכסה). '
+      + 'מה לעשות: להיכנס ל-aistudio.google.com, ללחוץ על Billing (או Get API key > Set up billing) בפרויקט של המפתח, '
+      + 'ולהוסיף כרטיס אשראי. אחרי זה ללחוץ כאן שוב על "בדוק תמונות AI".';
+  }
+  if (/Gemini 40[03]/.test(m) && /key|permission|API_KEY/i.test(m)) return 'מפתח ה-Gemini לא תקין. צריך ליצור מפתח חדש ב-aistudio.google.com/apikey ולהדביק אותו בהגדרות.';
+  if (/Gemini 404/.test(m)) return 'הדגם שהוגדר לא קיים. מחק את "דגם תמונות Gemini" בהגדרות כדי לחזור לברירת המחדל.';
+  return '';
+}
 
 /**
  * Generates (or, with images, edits) one image. Returns { buffer, mime }.
  * images: [{ buffer, mime }] sent along with the prompt (for editing).
  */
-export async function generateImage(prompt, { aspectRatio = '4:3', images = [], fetchImpl = fetch } = {}) {
-  if (!geminiOn()) throw new Error('gemini off');
+export async function generateImage(prompt, { aspectRatio = '4:3', images = [], fetchImpl = fetch, force = false } = {}) {
+  if (!(force ? geminiKeySet() : geminiOn())) throw new Error('gemini off');
   const model = config.gemini.model || DEFAULT_IMAGE_MODEL;
   const parts = [
     ...images.map((im) => ({ inlineData: { mimeType: im.mime || 'image/jpeg', data: Buffer.from(im.buffer).toString('base64') } })),
@@ -30,7 +55,15 @@ export async function generateImage(prompt, { aspectRatio = '4:3', images = [], 
     signal: AbortSignal.timeout(120_000),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${String(data.error?.message || '').slice(0, 200)}`);
+  if (!res.ok) {
+    const msg = String(data.error?.message || '');
+    if (isBillingError(res.status, msg)) {
+      paused = { until: Date.now() + PAUSE_MS, reason: msg.slice(0, 200) };
+      console.error(`Gemini paused for ${PAUSE_MS / 60000} min (billing/quota): ${msg.slice(0, 200)}`);
+    }
+    throw new Error(`Gemini ${res.status}: ${msg.slice(0, 200)}`);
+  }
+  clearGeminiPause();
   const img = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
   if (!img) throw new Error('Gemini returned no image');
   track('gemini', PRICES.geminiImage);

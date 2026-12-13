@@ -279,7 +279,9 @@ ${site.business.name}
     let name;
     try { name = await editSitePhoto(site, site.photos[i], style); } catch (e) {
       console.error('photo edit failed', e.message);
-      return say(e.message === 'limit' ? 'הגעת למספר השיפורים המקסימלי לאתר הזה.' : 'לא הצלחתי לשפר את התמונה הזו. נסה תמונה אחרת.');
+      return say(e.message === 'limit' ? 'הגעת למספר השיפורים המקסימלי לאתר הזה.'
+        : /^Gemini|gemini off/.test(e.message) ? 'שיפור ה-AI לא זמין כרגע 🙏 אפשר לבחור "רקע לבן נקי" או לנסות שוב מאוחר יותר.'
+        : 'לא הצלחתי לשפר את התמונה הזו. נסה תמונה אחרת.');
     }
     const undo = { business: site.business, content: site.content, photos: site.photos };
     const photos = site.photos.map((p, j) => (j === i ? name : p));
