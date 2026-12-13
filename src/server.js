@@ -14,7 +14,7 @@ import { normalizeDomain } from './slug.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit, editToken } from './editor.js';
 import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
-import { editSitePhoto, photoEditOn, studioOn, availableStyles, saveProductPhoto, studioProductShot } from './photoedit.js';
+import { editSitePhoto, photoEditOn, studioOn, availableStyles, STYLE_KEYS, saveProductPhoto, studioProductShot } from './photoedit.js';
 import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithPortfolio, ensureDemoSites } from './demos.js';
@@ -595,7 +595,7 @@ export function createApp({ io = whatsappIO } = {}) {
   app.post('/edit/:slug/enhance', express.json({ limit: '10kb' }), async (req, res) => {
     const site = editSite(req, res);
     if (!site) return;
-    const style = ['studio', 'ai', 'white'].includes(req.body.style) ? req.body.style : 'white';
+    const style = STYLE_KEYS.includes(req.body.style) ? req.body.style : 'white';
     if (!availableStyles().includes(style)) return res.status(400).json({ error: 'off' });
     const photo = String(req.body.photo || '');
     if (!/^[\w.-]+$/.test(photo) || !fs.existsSync(path.join(sitesDir(), site.slug, 'img', photo))) return res.status(400).json({ error: 'bad photo' });

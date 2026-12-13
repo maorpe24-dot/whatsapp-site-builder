@@ -458,6 +458,64 @@ test('free white-background editing on our own server (rembg, mocked)', async ()
   }
 });
 
+test('background that fits the business (Gemini, mocked): bot buttons, list with rembg, editor', async () => {
+  const sharp = (await import('sharp')).default;
+  const fakeJpg = await sharp({ create: { width: 80, height: 60, channels: 3, background: '#cfa' } }).jpeg().toBuffer();
+  const realFetch = globalThis.fetch;
+  const prompts = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes('generativelanguage.googleapis.com')) {
+      prompts.push(JSON.parse(opts.body).contents[0].parts.at(-1).text);
+      return Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/jpeg', data: fakeJpg.toString('base64') } }] } }] });
+    }
+    return realFetch(url, opts);
+  };
+  config.gemini.apiKey = 'test-key';
+  const io = fakeIO();
+  try {
+    await say(io, { text: 'שפר תמונה 1' });
+    assert.deepEqual(last(io).buttons.map((b) => b.id), ['enh_ai', 'enh_scene', 'enh_cancel']);
+    assert.match(last(io).text, /רקע שמתאים לעסק/);
+    const before = db.getSiteBySlug('pitza-msha').photos;
+    fs.writeFileSync(path.join(tmp, 'sites', 'pitza-msha', 'img', before[0]), fakeJpg);
+    await say(io, { buttonId: 'enh_scene' });
+    assert.match(prompts.at(-1), /Replace ONLY the background/);
+    assert.match(prompts.at(-1), /EXACTLY as it is/);
+    const after = db.getSiteBySlug('pitza-msha').photos;
+    assert.match(after[0], /^photo-scene-\d+\.jpg$/);
+    assert.deepEqual(after.slice(1), before.slice(1));
+    await say(io, { buttonId: 'undo' });
+    assert.deepEqual(db.getSiteBySlug('pitza-msha').photos, before);
+
+    // With rembg too there are 4 choices: a WhatsApp list.
+    config.rembgUrl = 'http://rembg:7000';
+    const lists = [];
+    io.sendList = async (to, text, button, rows) => lists.push(rows.map((r) => r.id));
+    await say(io, { text: 'שפר תמונה 1' });
+    assert.deepEqual(lists.at(-1), ['enh_ai', 'enh_white', 'enh_scene', 'enh_cancel']);
+    config.rembgUrl = '';
+
+    const { editorUrl } = await import('../src/editor.js');
+    const site = db.getSiteBySlug('pitza-msha');
+    const t = new URL(editorUrl(site)).searchParams.get('t');
+    const app = createApp({ io });
+    config.gemini.apiKey = 'test-key';
+    const server = app.listen(0);
+    try {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      let r = await realFetch(`${base}/edit/pitza-msha?t=${t}`);
+      assert.match(await r.text(), /"styles":\["ai","scene"\]/);
+      r = await realFetch(`${base}/edit/pitza-msha/enhance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, photo: site.photos[0], style: 'scene' }) });
+      assert.equal(r.status, 200);
+      assert.match((await r.json()).name, /^photo-scene-/);
+    } finally { server.closeAllConnections(); server.close(); }
+  } finally {
+    globalThis.fetch = realFetch;
+    config.gemini.apiKey = '';
+    config.rembgUrl = '';
+  }
+});
+
 test('online store: products from WhatsApp (photo + caption), catalog with cart on the site', async () => {
   const io = fakeIO();
   const p = '972507770000';
