@@ -228,6 +228,88 @@ const BASE_CSS = `
   .credit { opacity: 1; }
 ${A11Y_CSS}`;
 
+/** Tap any photo on the page to see it full screen: swipe or arrows between the photos of the same section, close with ✕, Esc or a tap outside. */
+const LIGHTBOX_CSS = `
+  .zoomable { cursor: zoom-in; }
+  .zoomable:focus-visible { outline: 3px solid var(--p); outline-offset: 3px; }
+  .lb { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.95); display: none; align-items: center; justify-content: center; touch-action: pan-y pinch-zoom; font-family: system-ui, Arial, sans-serif; }
+  .lb.open { display: flex; animation: lbin .18s ease-out; }
+  @keyframes lbin { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .lb.open { animation: none; } }
+  .lb figure { margin: 0; max-width: 100vw; max-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+  .lb img { max-width: 96vw; max-height: 86vh; object-fit: contain; border-radius: 6px; user-select: none; -webkit-user-drag: none; }
+  .lb figcaption { color: #eee; font-size: .9rem; margin-top: 10px; min-height: 1.2em; text-align: center; }
+  .lb button { position: absolute; border: 0; border-radius: 50%; width: 48px; height: 48px; background: rgba(255,255,255,.16); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .lb button:hover, .lb button:focus-visible { background: rgba(255,255,255,.32); outline: 2px solid #fff; }
+  .lb .lb-x { top: 14px; left: 14px; }
+  .lb .lb-prev { right: 12px; top: 50%; transform: translateY(-50%); }
+  .lb .lb-next { left: 12px; top: 50%; transform: translateY(-50%); }
+  .lb.single .lb-prev, .lb.single .lb-next { display: none; }
+  @media (max-width: 640px) { .lb .lb-prev, .lb .lb-next { top: auto; bottom: 16px; transform: none; } .lb img { max-height: 78vh; } }`;
+
+const LIGHTBOX_HTML = `<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="תצוגת תמונה מוגדלת" hidden>
+  <figure><img id="lbImg" alt=""><figcaption id="lbCap" aria-live="polite"></figcaption></figure>
+  <button type="button" class="lb-x" id="lbX" aria-label="סגירה">✕</button>
+  <button type="button" class="lb-prev" id="lbPrev" aria-label="התמונה הקודמת">›</button>
+  <button type="button" class="lb-next" id="lbNext" aria-label="התמונה הבאה">‹</button>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), lb = $('lb'), big = $('lbImg'), cap = $('lbCap');
+  const imgs = [...document.querySelectorAll('main img[src^="img/"]')].filter((i) => !i.closest('a,button,label,.lb'));
+  if (!imgs.length) { lb.remove(); return; }
+  let group = [], at = 0, opener = null;
+  const show = (n) => {
+    at = (n + group.length) % group.length;
+    const src = group[at];
+    big.src = src.currentSrc || src.src; big.alt = src.alt || '';
+    cap.textContent = group.length > 1 ? (at + 1) + ' / ' + group.length : '';
+  };
+  const open = (el) => {
+    const box = el.closest('section') || document.body;
+    group = imgs.filter((i) => box.contains(i));
+    opener = el; lb.hidden = false; lb.classList.add('open'); lb.classList.toggle('single', group.length < 2);
+    document.documentElement.style.overflow = 'hidden';
+    show(group.indexOf(el)); $('lbX').focus();
+  };
+  const close = () => {
+    lb.classList.remove('open'); lb.hidden = true; big.removeAttribute('src');
+    document.documentElement.style.overflow = '';
+    if (opener) opener.focus({ preventScroll: true });
+  };
+  imgs.forEach((i) => {
+    i.classList.add('zoomable'); i.tabIndex = 0; i.setAttribute('role', 'button');
+    i.setAttribute('aria-label', 'הגדלת התמונה' + (i.alt ? ': ' + i.alt : ''));
+    i.addEventListener('click', () => open(i));
+    i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i); } });
+  });
+  $('lbX').onclick = close;
+  $('lbPrev').onclick = () => show(at - 1);
+  $('lbNext').onclick = () => show(at + 1);
+  lb.addEventListener('click', (e) => { if (e.target === lb || e.target.tagName === 'FIGURE') close(); });
+  document.addEventListener('keydown', (e) => {
+    if (lb.hidden) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft') show(at + 1); // RTL: left moves forward
+    else if (e.key === 'ArrowRight') show(at - 1);
+    else if (e.key === 'Tab') { // keep focus inside the viewer
+      const f = [...lb.querySelectorAll('button')].filter((b) => b.offsetParent);
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    }
+  });
+  let sx = null, sy = 0;
+  lb.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } else sx = null; }, { passive: true });
+  lb.addEventListener('touchend', (e) => {
+    if (sx == null || group.length < 2) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) show(at + (dx > 0 ? 1 : -1)); // RTL: swipe right = next
+  });
+})();
+</script>`;
+
+
 export function renderSite({ business, content, photos }, { theme = content.theme || 1, preview = false, baseHref = '', promo = null } = {}) {
   const c = content;
   const phone = intlPhone(business.phone);
@@ -273,6 +355,7 @@ ${tpl.fonts}
 <style>
   :root { --p: ${readableColor(c.primaryColor)}; --a: ${c.accentColor}; ${tpl.vars ? tpl.vars(x) : ''} }
 ${BASE_CSS}
+${LIGHTBOX_CSS}
 ${tpl.css}
 </style>
 </head>
@@ -282,6 +365,7 @@ ${preview ? `<div class="preview-bar">תצוגה מקדימה: עיצוב ${Numb
 ${tpl.body(x, `<main id="main" tabindex="-1">\n${sectionsHtml}\n</main>`)}
 ${isStore && products.length ? cartHtml(products, business, phone) : ''}
 <a class="float-wa" href="${esc(x.wa)}" aria-label="שליחת הודעת וואטסאפ לעסק" target="_blank" rel="noopener">${WA_SVG}</a>
+${LIGHTBOX_HTML}
 ${a11yWidget()}
 </body>
 </html>
