@@ -7,8 +7,8 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
-import { handleIncoming, onApproved, swapSiteStock } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber } from './whatsapp.js';
+import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
+import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
@@ -196,6 +196,26 @@ export function createApp({ io = whatsappIO } = {}) {
     const { lines } = await checkWhatsApp();
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
   });
+  // New-customer alerts: create the approved WhatsApp template (so alerts arrive even if the owner
+  // hasn't written to the bot in 24h), or show its review status if it already exists.
+  app.post('/admin/settings/alert-template', adminAuth, async (req, res) => {
+    const r = await setupAlertTemplate({ wabaId: db.getSetting('whatsapp_waba_id'), adminUrl: `${config.publicUrl}/admin` })
+      .catch((e) => ({ ok: false, lines: [`❌ ${e.message}`] }));
+    if (r.wabaId) db.setSetting('whatsapp_waba_id', r.wabaId);
+    if (r.status) db.setSetting('alert_template_status', r.status);
+    const lines = [...r.lines];
+    if (!config.admin.whatsapp) lines.push('⚠️ עדיין לא הוגדר "המספר שלך לקבלת התראות" למעלה. בלי זה לא יגיעו התראות.');
+    res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
+  });
+  // Sends the owner a sample "new customer" alert, exactly like a real one.
+  app.post('/admin/settings/test-alert', adminAuth, async (req, res) => {
+    if (!config.admin.whatsapp) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ קודם צריך למלא למעלה את "המספר שלך לקבלת התראות" ולשמור.'));
+    let err = '';
+    const tracked = { ...io, sendText: (to, t) => io.sendText(to, t).catch((e) => { err = e.message; throw e; }) };
+    await alertNewContact(tracked, { from: '972500000000', name: 'לקוח לדוגמה (בדיקה)', type: 'text', text: 'היי' });
+    res.redirect('/admin/settings?msg=' + encodeURIComponent(err ? `❌ השליחה נכשלה: ${err}`
+      : `✅ נשלחה התראת בדיקה ל-+${config.admin.whatsapp}. אם היא לא הגיעה תוך דקה, לחץ על "הפעל התראות" כדי ליצור תבנית מאושרת (הודעה רגילה מגיעה רק אם כתבת לבוט ב-24 השעות האחרונות).`));
+  });
   // Connect a newly verified production number: subscribe app to the WABA, register the number
   // (two-step PIN generated and kept on the server), then switch the bot to it.
   app.post('/admin/settings/connect', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
@@ -205,6 +225,7 @@ export function createApp({ io = whatsappIO } = {}) {
     let pin = db.getSetting('whatsapp_pin');
     if (!pin) { pin = String(crypto.randomInt(0, 1e6)).padStart(6, '0'); db.setSetting('whatsapp_pin', pin); }
     const { ok, lines } = await connectNumber({ phoneNumberId, wabaId, pin });
+    if (wabaId) db.setSetting('whatsapp_waba_id', wabaId);
     if (ok) {
       db.setSetting('cfg:whatsapp.phoneNumberId', phoneNumberId);
       applySettings(db.settingsWithPrefix('cfg:'));

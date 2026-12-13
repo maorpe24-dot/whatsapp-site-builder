@@ -45,8 +45,64 @@ test('unapproved number gets pending reply and admin is notified once', async ()
   assert.doesNotMatch(last(io).text, /39 ₪/);
   const toAdmin = io.sent.filter((m) => m.to === '972599999999');
   assert.equal(toAdmin.length, 1);
-  assert.match(toAdmin[0].text, /פנייה חדשה/);
+  assert.match(toAdmin[0].text, /לקוח חדש/);
+  assert.match(toAdmin[0].text, /הודעה ראשונה: היי/);
+  assert.match(toAdmin[0].text, /wa\.me\/972501234567/);
   assert.match(last(io).text, /לקוחות רשומים/);
+});
+
+test('new-customer alert: approved template is used (works outside 24h), plain text as fallback', async () => {
+  const { setupAlertTemplate } = await import('../src/whatsapp.js');
+  const io = fakeIO();
+  io.sendTemplate = async (to, name, lang, params) => io.sent.push({ to, name, lang, params });
+  db.setSetting('alert_template_status', 'APPROVED');
+  try {
+    await handleIncoming({ from: '972507770001', name: 'דנה\nכהן', type: 'text', text: 'היי,\tמה    המחיר?' }, io, { ackDelayMs: 0 });
+    const alert = io.sent.find((m) => m.to === '972599999999');
+    assert.equal(alert.name, 'siteup_new_lead');
+    assert.deepEqual(alert.params, ['דנה כהן', '+972507770001', 'היי, מה   המחיר?']);
+    // template refused by Meta -> plain text still goes out
+    const io2 = fakeIO();
+    io2.sendTemplate = async () => { throw new Error('132001 template not found'); };
+    await handleIncoming({ from: '972507770002', type: 'text', text: 'שלום' }, io2, { ackDelayMs: 0 });
+    assert.match(io2.sent.find((m) => m.to === '972599999999').text, /לקוח חדש/);
+  } finally { db.setSetting('alert_template_status', ''); }
+
+  // with approval off, a brand-new number still alerts the owner, once
+  config.requireApproval = false;
+  try {
+    const io3 = fakeIO();
+    await handleIncoming({ from: '972507770003', type: 'text', text: 'היי' }, io3, { ackDelayMs: 0 });
+    await handleIncoming({ from: '972507770003', type: 'text', text: 'משה' }, io3, { ackDelayMs: 0 });
+    assert.equal(io3.sent.filter((m) => m.to === '972599999999').length, 1);
+    // the owner's own messages never alert
+    await handleIncoming({ from: '972599999999', type: 'text', text: 'היי' }, io3, { ackDelayMs: 0 });
+    assert.equal(io3.sent.filter((m) => m.to === '972599999999' && /לקוח חדש/.test(m.text || '')).length, 1);
+  } finally { config.requireApproval = true; }
+
+  // template setup: finds the WABA from the token, creates it, then reports its status
+  const savedToken = config.whatsapp.token;
+  config.whatsapp.token = 'tok';
+  const calls = [];
+  let created = false;
+  const fakeFetch = async (url, opts = {}) => {
+    calls.push({ url, opts });
+    const json = (d, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => d });
+    if (url.includes('debug_token')) return json({ data: { granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: ['111'] }] } });
+    if (opts.method === 'POST') { created = true; return json({ id: 't1', status: 'PENDING' }); }
+    return json({ data: created ? [{ name: 'siteup_new_lead', language: 'he', status: 'APPROVED' }] : [] });
+  };
+  try {
+    let r = await setupAlertTemplate({ adminUrl: 'https://siteup.co.il/admin' }, fakeFetch);
+    assert.equal(r.wabaId, '111');
+    assert.equal(r.status, 'PENDING');
+    const body = JSON.parse(calls.find((c) => c.opts.method === 'POST').opts.body);
+    assert.equal(body.category, 'UTILITY');
+    assert.match(calls.find((c) => c.opts.method === 'POST').url, /111\/message_templates/);
+    r = await setupAlertTemplate({ wabaId: '111', adminUrl: 'https://siteup.co.il/admin' }, fakeFetch);
+    assert.equal(r.status, 'APPROVED');
+    assert.equal(r.ok, true);
+  } finally { config.whatsapp.token = savedToken; }
 });
 
 test('full flow after approval: details, photos, site built', async () => {

@@ -36,6 +36,16 @@ export const whatsappIO = {
       action: { button: button.slice(0, 20), sections: [{ title: 'אפשרויות', rows: rows.slice(0, 10).map((r) => ({ id: r.id, title: r.title.slice(0, 24), ...(r.description && { description: r.description.slice(0, 72) }) })) }] },
     },
   }),
+  // An approved message template (works even outside the 24-hour window).
+  sendTemplate: (to, name, lang, params = []) => post({
+    to,
+    type: 'template',
+    template: {
+      name,
+      language: { code: lang },
+      ...(params.length && { components: [{ type: 'body', parameters: params.map((t) => ({ type: 'text', text: t })) }] }),
+    },
+  }),
   // A plain image with a caption (image must be a public https URL).
   sendImage: (to, link, caption) => post({ to, type: 'image', image: { link, caption } }),
   // Buttons message with an image on top (image must be a public https URL).
@@ -172,4 +182,66 @@ export async function connectNumber({ phoneNumberId, wabaId, pin }, fetchImpl = 
   if (r.ok) lines.push('✅ המספר נרשם ב-WhatsApp Cloud API.');
   else { ok = false; lines.push(`❌ רישום המספר נכשל: ${r.data.error?.error_user_msg || r.data.error?.message || 'שגיאה'}`); }
   return { ok, lines };
+}
+
+/** The template the bot uses to tell the owner about a new customer (outside the 24h window too). */
+export const ALERT_TEMPLATE = { name: 'siteup_new_lead', lang: 'he' };
+
+/** Template parameters may not contain new lines, tabs or more than 4 spaces in a row. */
+export const templateParam = (s, max = 200) => String(s || '-').replace(/[\n\r\t]+/g, ' ').replace(/ {4,}/g, '   ').trim().slice(0, max) || '-';
+
+/** Finds the WhatsApp Business Account id: saved one, else the one the token has access to. */
+async function findWabaId(fetchImpl, saved) {
+  if (saved) return saved;
+  const { token } = config.whatsapp;
+  const r = await fetchImpl(graph(`debug_token?input_token=${encodeURIComponent(token)}`), { headers: { Authorization: `Bearer ${token}` } });
+  const d = (await r.json().catch(() => ({}))).data || {};
+  const scope = (d.granular_scopes || []).find((g) => g.scope === 'whatsapp_business_management');
+  return scope?.target_ids?.[0] || '';
+}
+
+/**
+ * Creates (once) the "new customer" alert template in the WhatsApp Business Account, or reports
+ * its review status if it already exists. Meta reviews it, usually within minutes.
+ * Returns { ok, wabaId, status, lines } in Hebrew.
+ */
+export async function setupAlertTemplate({ wabaId: saved, adminUrl }, fetchImpl = fetch) {
+  const { token } = config.whatsapp;
+  if (!token) return { ok: false, lines: ['❌ לא הוגדר טוקן של WhatsApp.'] };
+  const auth = { Authorization: `Bearer ${token}` };
+  let wabaId = '';
+  try { wabaId = await findWabaId(fetchImpl, saved); } catch (e) { /* reported below */ }
+  if (!wabaId) return { ok: false, lines: ['❌ לא מצאתי את מזהה חשבון הוואטסאפ העסקי (WABA). הזן אותו ב"חיבור מספר וואטסאפ חדש" ונסה שוב.'] };
+  const { name, lang } = ALERT_TEMPLATE;
+  const existing = await fetchImpl(graph(`${wabaId}/message_templates?name=${name}&fields=name,status,language,rejected_reason`), { headers: auth })
+    .then((r) => r.json()).catch(() => ({}));
+  const found = (existing.data || []).find((t) => t.name === name && t.language === lang);
+  const statusLine = (st, reason) => ({
+    APPROVED: '✅ תבנית ההתראות מאושרת. התראות על לקוחות חדשים יגיעו אליך תמיד, גם אם לא כתבת לבוט יותר מ-24 שעות.',
+    PENDING: '⏳ תבנית ההתראות נשלחה לאישור של Meta (בדרך כלל כמה דקות). עד אז ההתראות נשלחות כהודעה רגילה.',
+    REJECTED: `❌ Meta דחו את תבנית ההתראות${reason && reason !== 'NONE' ? ` (${reason})` : ''}.`,
+  }[st] || `ℹ️ סטטוס התבנית: ${st}`);
+  if (found) return { ok: found.status === 'APPROVED', wabaId, status: found.status, lines: [statusLine(found.status, found.rejected_reason)] };
+  const body = {
+    name,
+    language: lang,
+    category: 'UTILITY',
+    components: [
+      {
+        type: 'BODY',
+        text: 'לקוח חדש פנה לבוט של SiteUp.\nשם: {{1}}\nמספר: {{2}}\nהודעה ראשונה: {{3}}',
+        example: { body_text: [['ישראל ישראלי', '+972501234567', 'היי']] },
+      },
+      {
+        type: 'BUTTONS',
+        buttons: [
+          { type: 'URL', text: 'לפאנל הניהול', url: adminUrl },
+        ],
+      },
+    ],
+  };
+  const r = await fetchImpl(graph(`${wabaId}/message_templates`), { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) return { ok: false, wabaId, lines: [`❌ יצירת תבנית ההתראות נכשלה: ${d.error?.error_user_msg || d.error?.message || r.status}`] };
+  return { ok: d.status === 'APPROVED', wabaId, status: d.status || 'PENDING', lines: [statusLine(d.status || 'PENDING')] };
 }
