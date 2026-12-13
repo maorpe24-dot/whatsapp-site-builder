@@ -109,10 +109,17 @@ export const ils = (amount, currency) => (currency === 'USD' ? amount * config.u
 export const DEFAULT_EXPENSES = [
   { key: 'server', kind: 'cost', category: 'server', label: 'שרת Hetzner CAX11 (site-bot-2, כולל גיבויים)', amount: 8.99, currency: 'USD', period: 'month', start: '2026-12-06' },
   { key: 'fb-ads-dec10-12', kind: 'cost', category: 'marketing', label: 'קידום פוסטים בפייסבוק 10-12.12 (קבלות Meta)', amount: 6.56, currency: 'USD', period: 'once', start: '2026-12-12' },
-  { key: 'claude-pro', kind: 'cost', category: 'claude', label: 'מנוי Claude Pro (הכלי שבונה את SiteUp, מחושב מתחילת הפרויקט)', amount: 20, currency: 'USD', period: 'month', start: '2026-12-06' },
+  { key: 'claude-max', kind: 'cost', category: 'claude', label: 'מנוי Claude Max (הכלי שבונה את SiteUp, מחושב מתחילת הפרויקט)', amount: 100, currency: 'USD', period: 'month', start: '2026-12-06' },
   { key: 'main-domain', kind: 'cost', category: 'domain', label: 'דומיין siteup.co.il לשנה (LiveDNS, כולל מע"מ)', amount: 92, currency: 'ILS', period: 'year', start: '2026-12-13' },
 ];
+/** Defaults that turned out wrong: removed from servers that already added them. */
+const RETIRED = { 'claude-pro': 'מנוי Claude Pro' }; // the owner pays Claude Max, not Pro
 export function seedDefaults() {
+  for (const [key, prefix] of Object.entries(RETIRED)) {
+    if (!db.getSetting(`costs_seed:${key}`) || db.getSetting(`costs_retired:${key}`)) continue;
+    for (const e of db.listExpenses()) if (e.label.startsWith(prefix)) db.deleteExpense(e.id);
+    db.setSetting(`costs_retired:${key}`, new Date().toISOString());
+  }
   const legacy = db.getSetting('costs_seeded'); // before keys: the server entry was already added
   for (const { key, ...e } of DEFAULT_EXPENSES) {
     if (db.getSetting(`costs_seed:${key}`) || (legacy && key === 'server')) continue;
