@@ -92,3 +92,12 @@ test('servers that already had the first seed get only the new defaults', () => 
   costs.seedDefaults();
   assert.equal(db.listExpenses().length, labels.length);
 });
+
+test('the wrong Claude Pro entry is replaced by Claude Max', () => {
+  db.addExpense({ category: 'claude', label: 'מנוי Claude Pro (הכלי שבונה את SiteUp, מחושב מתחילת הפרויקט)', amount: 20, currency: 'USD', period: 'month', start: '2026-12-06' });
+  db.setSetting('costs_seed:claude-pro', '2026-12-13');
+  costs.seedDefaults();
+  const labels = db.listExpenses().map((e) => e.label);
+  assert.ok(!labels.some((l) => /Claude Pro/.test(l)));
+  assert.equal(labels.filter((l) => /Claude Max/.test(l)).length, 1);
+});
