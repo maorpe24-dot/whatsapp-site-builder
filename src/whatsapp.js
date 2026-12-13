@@ -212,7 +212,7 @@ export async function setupAlertTemplate({ wabaId: saved, adminUrl }, fetchImpl 
   const auth = { Authorization: `Bearer ${token}` };
   let wabaId = '';
   try { wabaId = await findWabaId(fetchImpl, saved); } catch (e) { /* reported below */ }
-  if (!wabaId) return { ok: false, lines: ['❌ לא מצאתי את מזהה חשבון הוואטסאפ העסקי (WABA). הזן אותו ב"חיבור מספר וואטסאפ חדש" ונסה שוב.'] };
+  if (!wabaId) return { ok: false, lines: ['❌ לא מצאתי את מזהה חשבון הוואטסאפ העסקי (WABA). הדבק אותו בתיבה שליד "הפעל התראות" (המספר שאחרי asset_id= בכתובת של WhatsApp Manager) ולחץ שוב.'] };
   const { name, lang } = ALERT_TEMPLATE;
   const existing = await fetchImpl(graph(`${wabaId}/message_templates?name=${name}&fields=name,status,language,rejected_reason`), { headers: auth })
     .then((r) => r.json()).catch(() => ({}));

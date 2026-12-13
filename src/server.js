@@ -209,8 +209,10 @@ export function createApp({ io = whatsappIO } = {}) {
   });
   // New-customer alerts: create the approved WhatsApp template (so alerts arrive even if the owner
   // hasn't written to the bot in 24h), or show its review status if it already exists.
-  app.post('/admin/settings/alert-template', adminAuth, async (req, res) => {
-    const r = await setupAlertTemplate({ wabaId: db.getSetting('whatsapp_waba_id'), adminUrl: `${config.publicUrl}/admin` })
+  app.post('/admin/settings/alert-template', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    const typed = String(req.body?.wabaId || '').replace(/\D/g, '');
+    if (typed && !/^[1-9]\d{12,}$/.test(typed)) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ זה לא מזהה חשבון וואטסאפ (WABA). זה מספר ארוך של 15-16 ספרות, לא מספר טלפון.'));
+    const r = await setupAlertTemplate({ wabaId: typed || db.getSetting('whatsapp_waba_id'), adminUrl: `${config.publicUrl}/admin` })
       .catch((e) => ({ ok: false, lines: [`❌ ${e.message}`] }));
     if (r.wabaId) db.setSetting('whatsapp_waba_id', r.wabaId);
     if (r.status) db.setSetting('alert_template_status', r.status);

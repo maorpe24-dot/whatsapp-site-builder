@@ -301,6 +301,9 @@ test('login page sets a session cookie; settings page saves keys', async () => {
     assert.match(decodeURIComponent(r.headers.get('location')), /לא חיברתי כלום/);
     assert.equal(config.whatsapp.phoneNumberId, pnBefore);
     assert.equal(db.getSetting('whatsapp_waba_id') || '', '');
+    // a phone number typed as WABA id for the alert template is refused before calling Meta
+    r = await fetch(`${base}/admin/settings/alert-template`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ wabaId: '0505556757' }) });
+    assert.match(decodeURIComponent(r.headers.get('location')), /לא מזהה חשבון/);
     // the new-customer alert box is on the settings page
     assert.match(await (await fetch(`${base}/admin/settings`, { headers: { cookie } })).text(), /הפעל התראות/);
   } finally { server.closeAllConnections(); server.close(); }

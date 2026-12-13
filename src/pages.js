@@ -693,8 +693,8 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <a href="/admin/settings/check-claude" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#c2410c;color:#fff;text-decoration:none;font-weight:700">🤖 בדוק Claude</a>
 <a href="/admin/settings/check-studio" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#0f766e;color:#fff;text-decoration:none;font-weight:700">📦 בדוק תמונות סטודיו</a></p>
 <div class="card" style="background:#fff;border:2px solid #1a7f37;border-radius:12px;padding:12px 14px;margin-bottom:12px"><b>🔔 התראה על לקוח חדש</b>
-<p><small>ברגע שמספר חדש כותב לבוט (למשל "היי"), עוד לפני תשלום, תקבל הודעת וואטסאפ עם השם, המספר וההודעה הראשונה שלו. כדי שההתראה תגיע תמיד (גם אם לא כתבת לבוט יותר מ-24 שעות), לחץ פעם אחת על "הפעל התראות": זה יוצר תבנית הודעה ש-Meta מאשרים, בדרך כלל תוך כמה דקות. אפשר ללחוץ שוב כדי לראות אם אושרה.</small></p>
-<form method="post" action="/admin/settings/alert-template" style="display:inline"><button class="green">🔔 הפעל התראות</button></form>
+<p><small>ברגע שמספר חדש כותב לבוט (למשל "היי"), עוד לפני תשלום, תקבל הודעת וואטסאפ עם השם, המספר וההודעה הראשונה שלו. כדי שההתראה תגיע תמיד (גם אם לא כתבת לבוט יותר מ-24 שעות), לחץ פעם אחת על "הפעל התראות": זה יוצר תבנית הודעה ש-Meta מאשרים, בדרך כלל תוך כמה דקות. אפשר ללחוץ שוב כדי לראות אם אושרה. אם מופיעה שגיאה שלא נמצא מזהה WABA, הדבק בתיבה את המספר שמופיע אחרי <code>asset_id=</code> בכתובת של WhatsApp Manager.</small></p>
+<form method="post" action="/admin/settings/alert-template" style="display:inline"><input name="wabaId" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]{12,}" placeholder="WABA ID (אם צריך)" title="מזהה חשבון הוואטסאפ העסקי: המספר שאחרי asset_id= בכתובת של WhatsApp Manager" style="width:190px"> <button class="green">🔔 הפעל התראות</button></form>
 <form method="post" action="/admin/settings/test-alert" style="display:inline"><button>📨 שלח לי התראת בדיקה</button></form>
 </div>
 <p><a href="/admin#customers">👥 מעקב לקוחות עבר ללשונית "לקוחות" בניהול</a></p>
