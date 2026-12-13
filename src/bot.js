@@ -15,6 +15,7 @@ import { editorUrl } from './editor.js';
 import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProductPhoto } from './photoedit.js';
 import { socialUrl } from './generator.js';
 import { missingLegal } from './sitelegal.js';
+import { ALERT_TEMPLATE, templateParam } from './whatsapp.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
@@ -123,7 +124,27 @@ async function readPhoto(msg, io) {
   return io.fetchMedia(msg.mediaId);
 }
 
+/**
+ * Tells the owner right away that a new number wrote to the bot (e.g. "היי"), before payment.
+ * Uses the approved alert template when there is one, because a plain message only reaches the
+ * owner if they wrote to the bot in the last 24 hours. Falls back to a plain message.
+ */
+export async function alertNewContact(io, msg) {
+  const to = config.admin.whatsapp;
+  if (!to || msg.from === to) return;
+  const first = msg.text || (msg.type === 'image' ? '[תמונה]' : `[${msg.type || 'הודעה'}]`);
+  const tmpl = db.getSetting('alert_template_status');
+  if (io.sendTemplate && tmpl && tmpl !== 'REJECTED') {
+    try {
+      return await io.sendTemplate(to, ALERT_TEMPLATE.name, ALERT_TEMPLATE.lang,
+        [templateParam(msg.name || 'לא ידוע', 60), templateParam(`+${msg.from}`, 20), templateParam(first, 120)]);
+    } catch (e) { console.error('alert template failed, sending plain text', e.message); }
+  }
+  await io.sendText(to, `🔔 לקוח חדש פנה לבוט!\n${msg.name ? `שם: ${msg.name}\n` : ''}מספר: +${msg.from}\nהודעה ראשונה: ${first.slice(0, 200)}\n💬 לשיחה איתו: https://wa.me/${msg.from}\n${config.requireApproval ? 'אחרי שישלם, אשר אותו בפאנל: ' : 'בפאנל: '}${config.publicUrl}/admin#customers`).catch((e) => console.error('admin alert failed', e.message));
+}
+
 async function step(msg, io, { ackDelayMs = 2500 } = {}) {
+  const isNew = !db.findUser(msg.from);
   const user = db.getUser(msg.from);
   db.setUserName(msg.from, msg.name);
 
@@ -139,10 +160,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
     if (firstContact) {
       user.state = 'pending';
       db.saveUser(user);
-      if (config.admin.whatsapp) {
-        await io.sendText(config.admin.whatsapp,
-          `🔔 פנייה חדשה מ-+${msg.from}${msg.name ? ` (${msg.name})` : ''}\nאחרי שישלם, אשר אותו בפאנל: ${config.publicUrl}/admin`).catch(() => {});
-      }
+      await alertNewContact(io, msg);
     }
     const bit = (config.brand.bitUrl || '').trim();
     if (firstContact) {
@@ -153,6 +171,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
     return io.sendText(user.phone, T.pendingAgain);
   }
   if (user.state === 'pending') user.state = 'new';
+  else if (isNew) await alertNewContact(io, msg);
 
   const text = (msg.text || '').trim();
   const btn = msg.buttonId;

@@ -699,6 +699,11 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <p><button class="green">שמור</button></p>
 </form>
 <p><small>מפתחות סודיים לא מוצגים אחרי השמירה. אפשר רק להחליף או למחוק אותם.</small></p>
+<div class="card" style="background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:12px"><b>🔔 התראה על לקוח חדש</b>
+<p><small>ברגע שמספר חדש כותב לבוט (למשל "היי"), עוד לפני תשלום, תקבל הודעת וואטסאפ עם השם, המספר וההודעה הראשונה שלו. כדי שההתראה תגיע תמיד (גם אם לא כתבת לבוט יותר מ-24 שעות), לחץ פעם אחת על "הפעל התראות": זה יוצר תבנית הודעה ש-Meta מאשרים, בדרך כלל תוך כמה דקות. אפשר ללחוץ שוב כדי לראות אם אושרה.</small></p>
+<form method="post" action="/admin/settings/alert-template" style="display:inline"><button class="green">🔔 הפעל התראות</button></form>
+<form method="post" action="/admin/settings/test-alert" style="display:inline"><button>📨 שלח לי התראת בדיקה</button></form>
+</div>
 <details class="card" style="background:#fff;border-radius:12px;padding:12px 14px"><summary><b>📱 חיבור מספר וואטסאפ חדש</b></summary>
 <p><small>אחרי שהמספר אומת ב-Meta: מחבר את האפליקציה לחשבון, רושם את המספר (קוד PIN נשמר בשרת) ומעביר את הבוט אליו.</small></p>
 <form method="post" action="/admin/settings/connect">
