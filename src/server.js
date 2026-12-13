@@ -19,6 +19,7 @@ import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithPortfolio, ensureDemoSites } from './demos.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
+import { visitCounter, visitStats, dayOf } from './visits.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -31,6 +32,9 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // Pages must always be re-checked (edits show at once, also in WhatsApp's in-app browser); photos can be cached.
   const SITE_STATIC = { maxAge: '1h', setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); } };
+
+  // Visit counter for the homepage and customer sites (the admin's own visits are not counted).
+  app.use(visitCounter({ skip: (req) => validSession(req) }));
 
   // ---------- serve customer sites by Host header ----------
   app.use((req, res, next) => {
@@ -299,8 +303,9 @@ export function createApp({ io = whatsappIO } = {}) {
     const leads = db.listLeads();
     const users = db.listUsers();
     const customers = new Set(users.map((u) => u.phone));
+    const sites = db.listSites();
     res.set('Cache-Control', 'no-store').json({
-      stats: analytics({ leads, users, sites: db.listSites() }),
+      stats: { ...analytics({ leads, users, sites }), visits: visitStats(db.listVisits(dayOf(Date.now() - 29 * 86400000)), sites) },
       script: db.getSetting('leads:script') || '',
       leads: leads.map((l) => ({ id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0 })),
     });

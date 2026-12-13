@@ -175,9 +175,10 @@ const LEADS_STYLE = `<style>
   .hb .b{position:absolute;inset-block:0;inset-inline-start:0;background:#1f6feb;border-start-end-radius:4px;border-end-end-radius:4px;min-width:3px}
   .hb .b2{position:absolute;inset-block:0;inset-inline-start:0;background:#93b4f5;border-start-end-radius:4px;border-end-end-radius:4px}
   .cols{display:flex;align-items:flex-end;gap:6px;height:130px;padding-top:16px}
-  .cols .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:#666}
+  .cols .c{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:#666}
   .cols .c i{display:block;width:70%;max-width:34px;background:#1f6feb;border-radius:4px 4px 0 0;min-height:2px}
   .cols .c b{font-size:12px;color:#333;font-weight:600}
+  .cols.dense{gap:2px} .cols.dense .c span{font-size:9px;letter-spacing:-.3px} .cols.dense .c b{font-size:10px}
   .legend{display:flex;gap:12px;font-size:12px;color:#555;margin:-4px 0 8px} .legend span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-inline-end:4px;vertical-align:-1px;background:var(--c)}
   .script{white-space:pre-wrap;font-size:14px;line-height:1.6;max-height:60vh;overflow:auto;margin-top:8px}
 </style>`;
@@ -299,15 +300,27 @@ const LEADS_SCRIPT = String.raw`<script>
     return items.map((i) => '<div class="hb" title="' + esc(i.label) + ': ' + i.n + (opt.tip ? opt.tip(i) : '') + '"><span class="l">' + esc(i.label) + '</span><span class="tr">'
       + '<span class="b' + (opt.two ? '2' : '') + '" style="width:' + (i.n / max * 100) + '%"></span>' + (opt.two ? '<span class="b" style="width:' + (opt.two(i) / max * 100) + '%"></span>' : '') + '</span><span class="v">' + (opt.val ? opt.val(i) : i.n) + '</span></div>').join('') || '<div class="muted">אין עדיין נתונים</div>';
   }
-  function cols(items){
+  function cols(items, tip){
     const max = Math.max(1, ...items.map((i) => i.n));
-    return '<div class="cols">' + items.map((i) => '<div class="c" title="שבוע שהסתיים ב-' + esc(i.label) + ': ' + i.n + '"><b>' + (i.n || '') + '</b><i style="height:' + (i.n / max * 100) + '%"></i><span>' + esc(i.label) + '</span></div>').join('') + '</div>';
+    return '<div class="cols' + (items.length > 10 ? ' dense' : '') + '">' + items.map((i) => '<div class="c" title="' + (tip ? tip(i) : 'שבוע שהסתיים ב-' + esc(i.label) + ': ' + i.n) + '"><b>' + (i.n || '') + '</b><i style="height:' + (i.n / max * 100) + '%"></i><span>' + esc(i.label) + '</span></div>').join('') + '</div>';
   }
   const box = (title, body, sub) => '<div class="card chart"><h3>' + title + '</h3>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + body + '</div>';
+  const SRC = { direct: 'ישיר (קישור בוואטסאפ, הודעה, הקלדה)', facebook: 'פייסבוק', instagram: 'אינסטגרם', google: 'גוגל', search: 'מנוע חיפוש אחר', whatsapp: 'וואטסאפ', tiktok: 'טיקטוק', siteup: 'מאתר SiteUp' };
+  function visitsHtml(V){
+    if (!V) return '';
+    const day = (i) => esc(i.label) + ': ' + i.n + ' מבקרים, ' + i.views + ' צפיות';
+    const src = (items) => bars(items.map((i) => ({ label: SRC[i.label] || i.label, n: i.n })));
+    const part = (title, P, extra) => '<div class="sec"><h2>' + title + '</h2></div><div class="tiles">' + tile(P.today.u, 'מבקרים היום') + tile(P.d7.u, 'מבקרים ב-7 ימים') + tile(P.d30.u, 'מבקרים ב-30 יום') + tile(P.d30.v, 'צפיות בדפים ב-30 יום') + '</div>'
+      + '<div class="charts">' + box('מבקרים ביום', cols(P.perDay, day), '14 הימים האחרונים') + box('מאיפה הגיעו', src(P.bySource), '30 הימים האחרונים, לפי מבקרים') + (extra || '') + '</div>';
+    const top = bars(V.topSites, { val: (i) => i.n, tip: (i) => ' מבקרים ב-30 יום · ' + i.d7 + ' ב-7 ימים · ' + i.views + ' צפיות' });
+    return part('👀 כניסות לדף הבית של SiteUp', V.home)
+      + part('👀 כניסות לאתרים של הלקוחות', V.sites, box('האתרים עם הכי הרבה מבקרים', top, '30 הימים האחרונים'))
+      + '<div class="muted" style="margin:-6px 0 14px">' + (V.since ? 'סופרים מ-' + esc(V.since.split('-').reverse().join('.')) + '. ' : 'הספירה מתחילה מעכשיו. ') + 'מבקר = אדם אחד ביום (בלי עוגיות). הכניסות שלך כשאתה מחובר לניהול לא נספרות, וגם לא רובוטים ותצוגות קישור בוואטסאפ.</div>';
+  }
   function renderStats(){
     const L = D.stats.leads, S = D.stats.site;
     const st = STATUS.map(([k, label]) => ({ label: label, n: L.byStatus[k] || 0 }));
-    let h = '<div class="sec"><h2>🌐 SiteUp</h2></div><div class="tiles">' + tile(S.sites, 'אתרים באוויר') + tile(S.users, 'פנו לבוט') + tile(S.approved, 'לקוחות מאושרים (' + pct(S.approved, S.users) + ')') + tile(S.stores, 'חנויות') + tile(S.domains, 'דומיינים פעילים') + '</div>'
+    let h = visitsHtml(D.stats.visits) + '<div class="sec"><h2>🌐 SiteUp</h2></div><div class="tiles">' + tile(S.sites, 'אתרים באוויר') + tile(S.users, 'פנו לבוט') + tile(S.approved, 'לקוחות מאושרים (' + pct(S.approved, S.users) + ')') + tile(S.stores, 'חנויות') + tile(S.domains, 'דומיינים פעילים') + '</div>'
       + '<div class="charts">' + box('אתרים חדשים בשבוע', cols(S.sitesPerWeek), '8 השבועות האחרונים') + box('פניות חדשות לבוט בשבוע', cols(S.usersPerWeek), '8 השבועות האחרונים')
       + box('אתרים לפי תחום', bars(S.byCategory)) + box('אתרים לפי אזור', bars(S.byArea)) + '</div>';
     if (D.leads.length) {

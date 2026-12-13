@@ -1347,3 +1347,46 @@ test('admin data & leads tab: import CSV (re-import keeps progress), update stat
     assert.match(out, /#,אזור,שם העסק/); assert.match(out, /מעוניין,לשלוח דוגמה,2026-12-20/);
   } finally { server.closeAllConnections(); server.close(); }
 });
+
+test('visit counter: homepage and customer sites, people only, sources, admin not counted', async () => {
+  const { visitStats, dayOf } = await import('../src/visits.js');
+  const site = db.listSites().find((s) => !s.domain) || db.createSite({ owner_phone: '972500000001', slug: 'visit-test', business: { name: 'בדיקת כניסות' }, content: {}, photos: [] });
+  writeSite(site);
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  const port = server.address().port;
+  const CHROME = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  // node's fetch won't set Host, so use http.get
+  const get = (host, p, headers = {}) => new Promise((resolve, reject) => http.get({ port, path: p, headers: { host, 'user-agent': CHROME, ...headers } }, (r) => { r.resume(); r.on('end', () => resolve(r.statusCode)); }).on('error', reject));
+  const before = db.listVisits('2000-01-01').length;
+  try {
+    assert.equal(before, 0);
+    const siteHost = `${site.slug}.example.co.il`;
+    await get('example.co.il', '/', { referer: 'https://l.facebook.com/' });
+    await get('example.co.il', '/', { referer: 'https://l.facebook.com/' }); // same person again: view, not a new visitor
+    await get('example.co.il', '/', { 'x-forwarded-for': '10.0.0.9', 'user-agent': CHROME + ' Instagram 300' });
+    await get(siteHost, '/');
+    await get(siteHost, '/', { 'x-forwarded-for': '10.0.0.7', referer: 'https://www.google.com/' });
+    await get(siteHost, '/img/nothing.jpg'); // not a page
+    await get(siteHost, '/', { 'user-agent': 'WhatsApp/2.23.20.0 A' }); // link preview
+    await get(siteHost, '/', { 'user-agent': 'facebookexternalhit/1.1' });
+    await get('example.co.il', '/privacy');
+    // the admin browsing the sites is not counted
+    const login = await fetch(`http://127.0.0.1:${port}/login`, { method: 'POST', body: new URLSearchParams({ password: 'pw' }), redirect: 'manual' });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    await get(siteHost, '/', { cookie, 'x-forwarded-for': '10.0.0.8' });
+    await new Promise((r) => setTimeout(r, 50));
+    const rows = db.listVisits('2000-01-01');
+    const total = (site_) => rows.filter((r) => r.site === site_).reduce((a, r) => ({ v: a.v + r.views, u: a.u + r.uniques }), { v: 0, u: 0 });
+    assert.deepEqual(total('@home'), { v: 3, u: 2 });
+    assert.deepEqual(total(site.slug), { v: 2, u: 2 });
+    const st = visitStats(rows, db.listSites());
+    assert.equal(st.home.today.u, 2); assert.equal(st.home.d30.v, 3);
+    assert.deepEqual(st.home.bySource.map((s) => s.label).sort(), ['facebook', 'instagram']);
+    assert.deepEqual(st.sites.bySource.map((s) => s.label).sort(), ['direct', 'google']);
+    assert.equal(st.topSites[0].slug, site.slug); assert.equal(st.home.perDay.length, 14); assert.equal(st.home.perDay.at(-1).n, 2);
+    assert.equal(st.since, dayOf());
+    const r = await fetch(`http://127.0.0.1:${port}/admin/leads/data`, { headers: { cookie } });
+    assert.equal((await r.json()).stats.visits.sites.d7.u, 2);
+  } finally { server.closeAllConnections(); server.close(); }
+});
