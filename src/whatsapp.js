@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { config } from './config.js';
+import { track, PRICES } from './costs.js';
 
 const graph = (p) => `https://graph.facebook.com/${config.whatsapp.graphVersion}/${p}`;
 
@@ -45,7 +46,7 @@ export const whatsappIO = {
       language: { code: lang },
       ...(params.length && { components: [{ type: 'body', parameters: params.map((t) => ({ type: 'text', text: t })) }] }),
     },
-  }),
+  }).then((r) => { track('whatsapp', PRICES.whatsappTemplate, { who: '' }); return r; }), // templates are paid (Meta, per message)
   // A plain image with a caption (image must be a public https URL).
   sendImage: (to, link, caption) => post({ to, type: 'image', image: { link, caption } }),
   // Buttons message with an image on top (image must be a public https URL).
