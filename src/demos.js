@@ -145,3 +145,47 @@ export function homeWithPortfolio(html) {
   if (!pf) return html;
   return html.replace(/<section id="gallery"[\s\S]*?<\/section>/, () => pf);
 }
+
+/**
+ * "How it works" on the homepage: the reel of a customer building a site with the bot
+ * (assets/home/img/how-it-works.mp4, made from ads/reel-bot-chat/reel.html). Plays muted when it
+ * scrolls into view (not with reduced motion); the controls let visitors pause or turn the sound on.
+ */
+export function howItWorksSection() {
+  const wa = 'https://wa.me/972552669264?text=%D7%94%D7%99%D7%99%2C%20%D7%90%D7%A0%D7%99%20%D7%A8%D7%95%D7%A6%D7%94%20%D7%90%D7%AA%D7%A8%20%D7%9C%D7%A2%D7%A1%D7%A7';
+  return `<section id="how" class="alt"><style>
+  #how .how-grid { display: grid; gap: 34px; align-items: center; justify-items: center; }
+  @media (min-width: 800px) { #how .how-grid { grid-template-columns: 1fr auto; } }
+  #how .how-txt { max-width: 30em; }
+  #how .how-txt ol { margin: 18px 0 26px; padding-inline-start: 1.3em; display: grid; gap: 8px; font-size: 1.1rem; }
+  #how video { width: min(320px, 82vw); aspect-ratio: 9/16; border-radius: 30px; background: #0b1220; display: block; box-shadow: 0 30px 60px -30px rgba(0,0,0,.55); }
+  #how .note { color: #6e6e73; font-size: .85rem; margin-top: 10px; text-align: center; }
+</style><div class="wrap">
+  <div class="center rv"><p class="kick">איך זה עובד</p><h2>ככה בונים אתר בוואטסאפ</h2></div>
+  <div class="how-grid">
+    <div class="how-txt rv">
+      <ol><li>כותבים "היי" לבוט שלנו בוואטסאפ</li><li>עונים על כמה שאלות קצרות על העסק</li><li>בוחרים עיצוב ושולחים תמונות</li><li>מקבלים קישור לאתר מוכן, תוך דקות</li></ol>
+      <a class="btn btn-main" href="${wa}">💬 שלחו "היי" ל-055-2669264</a>
+    </div>
+    <div class="rv"><video id="howVid" src="/home/img/how-it-works.mp4" poster="/home/img/how-it-works.jpg" muted loop playsinline controls preload="none" aria-label="סרטון: לקוחה בונה אתר לחנות הפרחים שלה בשיחה עם הבוט של SiteUp בוואטסאפ"></video>
+    <p class="note">המחשה עם עסק לדוגמה</p></div>
+  </div>
+</div><script>
+(() => {
+  const v = document.getElementById('howVid');
+  if (!v || matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  let touched = false; v.addEventListener('pause', () => { if (!v.dataset.auto) touched = true; delete v.dataset.auto; });
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !touched) v.play().catch(() => {});
+    else if (!e.isIntersecting && !v.paused) { v.dataset.auto = '1'; v.pause(); }
+  }, { threshold: 0.4 }).observe(v);
+})();
+</script></section>`;
+}
+
+/** The homepage HTML with the "how it works" video right after the about section (once). */
+export function homeWithHowItWorks(html) {
+  if (html.includes('id="how"')) return html;
+  return html.replace(/(<section id="about"[\s\S]*?<\/section>)/, (m) => `${m}\n\n${howItWorksSection()}`)
+    .replace('<a href="#about">אודות</a>', '<a href="#about">אודות</a><a href="#how">איך זה עובד</a>');
+}
