@@ -51,7 +51,7 @@ function syncBox(sync = {}) {
   };
   return `<details class="card"${Object.values(sync).some(Boolean) ? '' : ' open'}><summary><b>🔄 עדכון אוטומטי מהספקים</b> <small class="muted">(כל 6 שעות)</small></summary>
   <table style="margin-top:8px">${Object.keys(SOURCES).map(row).join('')}
-  <tr><td>הכנסות מלקוחות</td><td>✅ כשמאשרים לקוח נרשמים דמי ההקמה והמנוי החודשי (המחירים ב<a href="/admin/settings">הגדרות</a>). חסימה עוצרת את המנוי.</td></tr></table>
+  <tr><td>הכנסות מלקוחות</td><td>✅ כשלוחצים "💰 אשר תשלום" ליד לקוח נרשמים דמי ההקמה והמנוי החודשי (המחירים ב<a href="/admin/settings">הגדרות</a>). "הפסיק לשלם" או חסימה עוצרים את המנוי.</td></tr></table>
   <form method="post" action="/admin/costs/sync" style="margin-top:8px"><button class="grey">🔄 עדכן עכשיו</button></form>
   <p class="muted">לא ניתן לעדכן אוטומטית: מנוי Claude Max, דומיינים ב-LiveDNS ותשלומים חד פעמיים. אותם מוסיפים פעם אחת למטה, ומנוי חודשי ממשיך להיספר לבד.</p></details>`;
 }
