@@ -50,6 +50,11 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
       views INTEGER NOT NULL DEFAULT 0, uniques INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (day, site, source)
     );
+    CREATE TABLE IF NOT EXISTS clicks (
+      day TEXT NOT NULL, site TEXT NOT NULL, kind TEXT NOT NULL,
+      clicks INTEGER NOT NULL DEFAULT 0, uniques INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, site, kind)
+    );
     CREATE TABLE IF NOT EXISTS visitors (
       day TEXT NOT NULL, site TEXT NOT NULL, h TEXT NOT NULL,
       PRIMARY KEY (day, site, h)
@@ -279,6 +284,13 @@ export function recordVisit({ day, site, source, h }) {
   db.prepare(`INSERT INTO visits (day, site, source, views, uniques) VALUES (?, ?, ?, 1, ?)
     ON CONFLICT (day, site, source) DO UPDATE SET views = views + 1, uniques = uniques + excluded.uniques`).run(day, site, source, isNew ? 1 : 0);
 }
+/** Counts a click on a contact button (WhatsApp, call...); the first one per visitor, site, kind and day is also a unique. */
+export function recordClick({ day, site, kind, h }) {
+  const isNew = db.prepare('INSERT OR IGNORE INTO visitors (day, site, h) VALUES (?, ?, ?)').run(day, `${site}|${kind}`, h).changes > 0;
+  db.prepare(`INSERT INTO clicks (day, site, kind, clicks, uniques) VALUES (?, ?, ?, 1, ?)
+    ON CONFLICT (day, site, kind) DO UPDATE SET clicks = clicks + 1, uniques = uniques + excluded.uniques`).run(day, site, kind, isNew ? 1 : 0);
+}
+export const listClicks = (sinceDay) => db.prepare('SELECT * FROM clicks WHERE day >= ? ORDER BY day').all(sinceDay);
 /** Visitor hashes are only needed for the current day. */
 export const pruneVisitors = (beforeDay) => db.prepare('DELETE FROM visitors WHERE day < ?').run(beforeDay).changes;
 export const listVisits = (sinceDay) => db.prepare('SELECT * FROM visits WHERE day >= ? ORDER BY day').all(sinceDay);

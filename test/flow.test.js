@@ -1598,3 +1598,46 @@ test('setProfilePicture uploads the logo and saves the handle on the business pr
     assert.equal(JSON.parse(calls[3].opts.body).profile_picture_handle, 'HANDLE');
   } finally { Object.assign(config.whatsapp, saved); }
 });
+
+test('click counter: contact-button clicks on homepage and customer sites are counted, bots and admin are not', async () => {
+  const { visitStats } = await import('../src/visits.js');
+  const site = db.createSite({ owner_phone: '972500000002', slug: 'click-test', business: { name: 'בדיקת לחיצות', phone: '050-1234567' }, content: {}, photos: [] });
+  writeSite(site);
+  assert.match(fs.readFileSync(path.join(tmp, 'sites', 'click-test', 'index.html'), 'utf8'), /__siteupClick/);
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  const port = server.address().port;
+  const CHROME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const beacon = (host, body, headers = {}) => new Promise((resolve, reject) => {
+    const r = http.request({ port, method: 'POST', path: '/_c', headers: { host, 'user-agent': CHROME, 'content-type': 'text/plain', ...headers } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    r.on('error', reject); r.end(body);
+  });
+  try {
+    assert.equal(await beacon('example.co.il', 'whatsapp /'), 204);
+    await beacon('example.co.il', 'whatsapp /'); // same person twice
+    await beacon('example.co.il', 'call /', { 'x-forwarded-for': '10.1.1.1' });
+    await beacon('click-test.example.co.il', 'whatsapp /');
+    await beacon('click-test.example.co.il', 'order /');
+    await beacon('example.co.il', 'whatsapp /s/click-test/');
+    await beacon('example.co.il', 'evil /'); // unknown kind
+    await beacon('example.co.il', 'whatsapp /privacy'); // not a counted page
+    await beacon('click-test.example.co.il', 'whatsapp /', { 'user-agent': 'Googlebot/2.1' });
+    const login = await fetch(`http://127.0.0.1:${port}/login`, { method: 'POST', body: new URLSearchParams({ password: 'pw' }), redirect: 'manual' });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    await beacon('click-test.example.co.il', 'call /', { cookie, 'x-forwarded-for': '10.1.1.2' });
+    const rows = db.listClicks('2000-01-01');
+    const sum = (s, k) => rows.filter((r) => r.site === s && r.kind === k).reduce((a, r) => [a[0] + r.clicks, a[1] + r.uniques], [0, 0]);
+    assert.deepEqual(sum('@home', 'whatsapp'), [2, 1]);
+    assert.deepEqual(sum('@home', 'call'), [1, 1]);
+    assert.deepEqual(sum('click-test', 'whatsapp'), [2, 1]); // own host + preview path, same person
+    assert.deepEqual(sum('click-test', 'order'), [1, 1]);
+    assert.deepEqual(sum('click-test', 'call'), [0, 0]);
+    assert.equal(rows.length, 4);
+    const st = visitStats(db.listVisits('2000-01-01'), db.listSites(), Date.now(), 14, rows);
+    assert.equal(st.home.contact.today, 2);
+    assert.equal(st.sites.byClick.find((k) => k.label === 'whatsapp').clicks, 2);
+    assert.equal(st.topSites.find((t) => t.slug === 'click-test').contact, 2);
+    const home = await new Promise((resolve) => http.get({ port, path: '/', headers: { host: 'example.co.il' } }, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => resolve(b)); }));
+    if (fs.existsSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'assets', 'home', 'index.html'))) assert.match(home, /__siteupClick/);
+  } finally { server.closeAllConnections(); server.close(); }
+});
