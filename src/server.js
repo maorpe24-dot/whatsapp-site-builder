@@ -8,12 +8,13 @@ import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setProfilePicture } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
+import { checkAddress, changeAddress, addressChangedText } from './rename.js';
 import { writeSite, renderSite, savePhotos } from './generator.js';
 import { editorPage, checkToken, sanitizeEdit, editToken } from './editor.js';
-import { geminiOn, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL } from './gemini.js';
+import { geminiKeySet, generateImage, sitePhotoPrompt, SCENES, DEFAULT_IMAGE_MODEL, geminiPause, clearGeminiPause, explainGeminiError } from './gemini.js';
 import { editSitePhoto, photoEditOn, studioOn, availableStyles, STYLE_KEYS, saveProductPhoto, studioProductShot } from './photoedit.js';
 import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
@@ -45,6 +46,11 @@ export function createApp({ io = whatsappIO } = {}) {
     let slug = ourHost(host);
     if (slug === '') return next();
     if (slug === null) slug = db.getSiteByDomain(host)?.slug;
+    if (slug && !db.getSiteBySlug(slug)) {
+      // An old address of a site whose owner changed it: send visitors (and Google) to the new one.
+      const moved = db.getSiteByAlias(slug);
+      if (moved) return res.redirect(301, siteUrl(moved).replace(/\/$/, '') + req.originalUrl);
+    }
     if (!slug || !db.getSiteBySlug(slug)) return next(); // internal host (e.g. Caddy calling /caddy/ask)
     return express.static(path.join(sitesDir(), slug), SITE_STATIC)(req, res, () => res.status(404).send('Not found'));
   });
@@ -53,6 +59,10 @@ export function createApp({ io = whatsappIO } = {}) {
   app.use('/s/:slug', (req, res, next) => {
     const { slug } = req.params;
     if (!/^[a-z0-9-]+$/.test(slug)) return res.status(404).end();
+    if (!db.getSiteBySlug(slug)) {
+      const moved = db.getSiteByAlias(slug);
+      if (moved) return res.redirect(301, `/s/${moved.slug}${req.url === '/' ? '/' : req.url}`);
+    }
     if (req.originalUrl === `/s/${slug}`) return res.redirect(301, `/s/${slug}/`);
     return express.static(path.join(sitesDir(), slug), SITE_STATIC)(req, res, next);
   });
@@ -100,7 +110,7 @@ export function createApp({ io = whatsappIO } = {}) {
     const bare = d.replace(/^www\./, '');
     const ours = ourHost(bare);
     if (ours === '') return res.sendStatus(200);
-    if (ours && db.getSiteBySlug(ours)) return res.sendStatus(200);
+    if (ours && (db.getSiteBySlug(ours) || db.getSiteByAlias(ours))) return res.sendStatus(200);
     const site = db.getSiteByDomain(bare);
     if (site && site.domain_status === 'active') return res.sendStatus(200);
     return res.sendStatus(404);
@@ -190,7 +200,7 @@ export function createApp({ io = whatsappIO } = {}) {
   // Keys (WhatsApp, Claude, Porkbun) are set here instead of editing .env on the server.
   app.get('/admin/settings', adminAuth, (req, res) => res.send(settingsPage({
     fields: EDITABLE.map((f) => ({ ...f, value: getConfigValue(f.key) })),
-    msg: req.query.msg, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken,
+    msg: req.query.msg || (geminiPause() ? `⚠️ שיפור AI ו"רקע שמתאים לעסק" מושבתים זמנית: ${explainGeminiError('quota') }` : ''), webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken,
     users: db.listUsers(),
   })));
   app.get('/admin/settings/check', adminAuth, async (req, res) => {
@@ -199,14 +209,26 @@ export function createApp({ io = whatsappIO } = {}) {
   });
   // New-customer alerts: create the approved WhatsApp template (so alerts arrive even if the owner
   // hasn't written to the bot in 24h), or show its review status if it already exists.
-  app.post('/admin/settings/alert-template', adminAuth, async (req, res) => {
-    const r = await setupAlertTemplate({ wabaId: db.getSetting('whatsapp_waba_id'), adminUrl: `${config.publicUrl}/admin` })
+  app.post('/admin/settings/alert-template', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    const typed = String(req.body?.wabaId || '').replace(/\D/g, '');
+    if (typed && !/^[1-9]\d{12,}$/.test(typed)) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ זה לא מזהה חשבון וואטסאפ (WABA). זה מספר ארוך של 15-16 ספרות, לא מספר טלפון.'));
+    const r = await setupAlertTemplate({ wabaId: typed || db.getSetting('whatsapp_waba_id'), adminUrl: `${config.publicUrl}/admin` })
       .catch((e) => ({ ok: false, lines: [`❌ ${e.message}`] }));
     if (r.wabaId) db.setSetting('whatsapp_waba_id', r.wabaId);
     if (r.status) db.setSetting('alert_template_status', r.status);
     const lines = [...r.lines];
     if (!config.admin.whatsapp) lines.push('⚠️ עדיין לא הוגדר "המספר שלך לקבלת התראות" למעלה. בלי זה לא יגיעו התראות.');
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
+  });
+  // Sets the SiteUp logo (assets/siteup-profile.jpg) as the bot's WhatsApp profile picture.
+  app.post('/admin/settings/profile-picture', adminAuth, async (req, res) => {
+    const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'siteup-profile.jpg');
+    const r = await fs.promises.readFile(file).then((img) => setProfilePicture(img))
+      .catch((e) => ({ ok: false, lines: [`❌ ${e.message}`] }));
+    res.redirect('/admin/settings?msg=' + encodeURIComponent(r.lines.join('\n')));
+  });
+  app.get('/admin/settings/profile-picture.jpg', adminAuth, (req, res) => {
+    res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'siteup-profile.jpg'));
   });
   // Sends the owner a sample "new customer" alert, exactly like a real one.
   app.post('/admin/settings/test-alert', adminAuth, async (req, res) => {
@@ -223,11 +245,16 @@ export function createApp({ io = whatsappIO } = {}) {
     const phoneNumberId = String(req.body.phoneNumberId || '').replace(/\D/g, '');
     const wabaId = String(req.body.wabaId || '').replace(/\D/g, '');
     if (!phoneNumberId) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ חסר Phone number ID'));
+    // Meta ids are long numbers (15-16 digits). A phone number (050..., 972...) here is a common mix-up.
+    const looksLikeId = (v) => /^[1-9]\d{12,}$/.test(v);
+    if (!looksLikeId(phoneNumberId) || (wabaId && !looksLikeId(wabaId))) {
+      return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא חיברתי כלום: הוזן מספר טלפון במקום מזהה של Meta. "Phone number ID" ו-"WhatsApp Business Account ID" הם מספרים ארוכים (15-16 ספרות) מ-WhatsApp Manager, לא מספר הטלפון. הבוט ממשיך לעבוד כרגיל. (את הטופס הזה צריך רק כשמחליפים מספר לבוט.)'));
+    }
     let pin = db.getSetting('whatsapp_pin');
     if (!pin) { pin = String(crypto.randomInt(0, 1e6)).padStart(6, '0'); db.setSetting('whatsapp_pin', pin); }
     const { ok, lines } = await connectNumber({ phoneNumberId, wabaId, pin });
-    if (wabaId) db.setSetting('whatsapp_waba_id', wabaId);
     if (ok) {
+      if (wabaId) db.setSetting('whatsapp_waba_id', wabaId);
       db.setSetting('cfg:whatsapp.phoneNumberId', phoneNumberId);
       applySettings(db.settingsWithPrefix('cfg:'));
       lines.push('✅ הבוט עובר לעבוד מהמספר החדש.');
@@ -252,15 +279,16 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // Test the Gemini (Nano Banana) key: generate one small image and show it.
   app.get('/admin/settings/check-ai', adminAuth, async (req, res) => {
-    if (!geminiOn()) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא הוגדר Gemini API key.'));
+    if (!geminiKeySet()) return res.redirect('/admin/settings?msg=' + encodeURIComponent('❌ לא הוגדר Gemini API key.'));
     try {
       const t0 = Date.now();
-      const { buffer, mime } = await generateImage(sitePhotoPrompt('nail salon manicure', SCENES[2]), { aspectRatio: '4:3' });
+      const { buffer, mime } = await generateImage(sitePhotoPrompt('nail salon manicure', SCENES[2]), { aspectRatio: '4:3', force: true });
       res.send(`<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;max-width:760px;margin:20px auto;padding:0 12px">
 <h2>✅ גוגל (Nano Banana) מחובר</h2><p>נוצרה תמונת בדיקה ב-${((Date.now() - t0) / 1000).toFixed(1)} שניות (${config.gemini.model || DEFAULT_IMAGE_MODEL}).</p>
 <img src="data:${mime};base64,${buffer.toString('base64')}" style="width:100%;border-radius:10px"><p><a href="/admin/settings">חזרה להגדרות</a></p></body></html>`);
     } catch (e) {
-      res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ יצירת תמונה נכשלה: ${e.message}`));
+      const why = explainGeminiError(e.message);
+      res.redirect('/admin/settings?msg=' + encodeURIComponent(`❌ יצירת תמונה נכשלה${why ? `\n${why}` : ''}\n(${e.message.slice(0, 160)})`));
     }
   });
   // Test the product studio shot (rembg on our server): a sample "product" on a messy background.
@@ -314,6 +342,7 @@ export function createApp({ io = whatsappIO } = {}) {
       else if (value || !secret) db.setSetting(`cfg:${key}`, key === 'admin.whatsapp' ? value.replace(/\D/g, '').replace(/^0/, '972') : value);
     }
     applySettings(db.settingsWithPrefix('cfg:'));
+    clearGeminiPause(); // a new key or billing may have fixed it; the next request will tell
     rewriteAllSites();
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו' + note));
   });
@@ -602,7 +631,8 @@ export function createApp({ io = whatsappIO } = {}) {
   // Paid calls made from the editor (AI photo edits, stock photos) are credited to the site's owner.
   app.use('/edit/:slug', (req, res, next) => costs.runAs(db.getSiteBySlug(req.params.slug)?.owner_phone, next));
   const editSite = (req, res) => {
-    const site = db.getSiteBySlug(req.params.slug);
+    // Editor links sent before the owner changed the site's address keep working.
+    const site = db.getSiteBySlug(req.params.slug) || db.getSiteByAlias(req.params.slug);
     const token = req.query.t ?? req.body?.t;
     if (!site || !checkToken(site, token)) { res.status(403).send('הקישור לא תקין. בקש קישור חדש מהבוט: כתוב "ערוך".'); return null; }
     res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex');
@@ -657,8 +687,30 @@ export function createApp({ io = whatsappIO } = {}) {
       res.json({ name: await editSitePhoto(site, photo, style) });
     } catch (e) {
       console.error('photo edit failed', e.message);
-      res.status(e.message === 'limit' ? 429 : 502).json({ error: e.message === 'limit' ? 'limit' : 'failed' });
+      res.status(e.message === 'limit' ? 429 : 502).json({ error: e.message === 'limit' ? 'limit' : /^Gemini|gemini off/.test(e.message) ? 'ai unavailable' : 'failed' });
     }
+  });
+  // Site address (<slug>.siteup.co.il): check while typing, then change it (separately from "publish").
+  app.get('/edit/:slug/address', (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    const c = checkAddress(site, req.query.s);
+    res.json(c.error ? { ok: false, error: c.error } : { ok: true, slug: c.slug, url: c.url, same: !!c.same });
+  });
+  app.post('/edit/:slug/address', express.json({ limit: '10kb' }), (req, res) => {
+    const site = editSite(req, res);
+    if (!site) return;
+    let r;
+    try { r = changeAddress(site, req.body.s); } catch (e) {
+      console.error('address change failed', site.slug, e.message);
+      return res.status(500).json({ ok: false, error: 'השינוי נכשל, נסה שוב עוד רגע.' });
+    }
+    if (r.error) return res.status(400).json({ ok: false, error: r.error });
+    res.json({ ok: true, slug: r.site.slug, url: r.url, editPath: `/edit/${r.site.slug}` });
+    if (r.same) return;
+    const byAdmin = validSession(req);
+    if (byAdmin && req.body.notify === false) return;
+    io.sendText(site.owner_phone, addressChangedText(r)).catch(() => {});
   });
   app.post('/edit/:slug/save', express.json({ limit: '1mb' }), async (req, res) => {
     const site = editSite(req, res);

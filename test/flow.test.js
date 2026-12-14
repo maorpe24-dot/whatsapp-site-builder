@@ -98,6 +98,9 @@ test('new-customer alert: approved template is used (works outside 24h), plain t
     assert.equal(r.status, 'PENDING');
     const body = JSON.parse(calls.find((c) => c.opts.method === 'POST').opts.body);
     assert.equal(body.category, 'UTILITY');
+    // Meta refuses a template that starts or ends with a variable
+    const text = body.components.find((c) => c.type === 'BODY').text;
+    assert.doesNotMatch(text, /^\{\{|\}\}$/);
     assert.match(calls.find((c) => c.opts.method === 'POST').url, /111\/message_templates/);
     r = await setupAlertTemplate({ wabaId: '111', adminUrl: 'https://siteup.co.il/admin' }, fakeFetch);
     assert.equal(r.status, 'APPROVED');
@@ -295,6 +298,17 @@ test('login page sets a session cookie; settings page saves keys', async () => {
     await fetch(`${base}/admin/settings`, { method: 'POST', headers: { cookie }, body: new URLSearchParams({ 'clear:whatsapp.token': 'on', 'whatsapp.phoneNumberId': '' }) });
     assert.equal(config.whatsapp.token, savedToken);
     assert.equal(config.admin.whatsapp, savedAdmin);
+    // "connect new number" refuses a phone number typed where Meta's id belongs, and changes nothing
+    const pnBefore = config.whatsapp.phoneNumberId;
+    r = await fetch(`${base}/admin/settings/connect`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phoneNumberId: '0505556757', wabaId: '972505556757' }) });
+    assert.match(decodeURIComponent(r.headers.get('location')), /לא חיברתי כלום/);
+    assert.equal(config.whatsapp.phoneNumberId, pnBefore);
+    assert.equal(db.getSetting('whatsapp_waba_id') || '', '');
+    // a phone number typed as WABA id for the alert template is refused before calling Meta
+    r = await fetch(`${base}/admin/settings/alert-template`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ wabaId: '0505556757' }) });
+    assert.match(decodeURIComponent(r.headers.get('location')), /לא מזהה חשבון/);
+    // the new-customer alert box is on the settings page
+    assert.match(await (await fetch(`${base}/admin/settings`, { headers: { cookie } })).text(), /הפעל התראות/);
   } finally { server.closeAllConnections(); server.close(); }
 });
 
@@ -850,6 +864,26 @@ test('Gemini: AI photos for the trade and AI enhance, falls back cleanly', async
   const failing = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'bad key' } }) });
   assert.deepEqual(await addStockPhotos('ai-test', 'ציפורניים', 2, { fetchImpl: failing }), []);
   Object.assign(config.gemini, old); config.pixabay.apiKey = oldPx;
+});
+
+test('Gemini billing/quota error pauses AI photo styles instead of failing for every customer', async () => {
+  const g = await import('../src/gemini.js');
+  const { availableStyles } = await import('../src/photoedit.js');
+  const old = { ...config.gemini };
+  config.gemini.apiKey = 'g'; g.clearGeminiPause();
+  assert.ok(availableStyles().includes('ai') && availableStyles().includes('scene'));
+  const quota = async () => ({ ok: false, status: 429, json: async () => ({ error: { message: 'You exceeded your current quota, please check your plan and billing details.' } }) });
+  await assert.rejects(g.generateImage('x', { fetchImpl: quota }), /Gemini 429/);
+  assert.equal(g.geminiOn(), false);
+  assert.ok(g.geminiPause());
+  assert.ok(!availableStyles().includes('ai') && !availableStyles().includes('scene'));
+  assert.match(g.explainGeminiError('Gemini 429: You exceeded your current quota'), /אמצעי תשלום/);
+  // The admin check still tries (force), and a success clears the pause.
+  const png = Buffer.from('x');
+  const ok = async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.toString('base64') } }] } }] }) });
+  await g.generateImage('x', { fetchImpl: ok, force: true });
+  assert.equal(g.geminiOn(), true);
+  g.clearGeminiPause(); Object.assign(config.gemini, old);
 });
 
 test('delivery reports: failed message shows a reason in admin', async () => {
@@ -1540,4 +1574,27 @@ test('bold design: hero photo is a slideshow of the site photos (photo 1 first),
   const one = renderSite({ ...base, photos: ['p1.jpg'] }, { theme: 3 });
   assert.doesNotMatch(one, /heroShow|class="pp"/);
   assert.match(one, /<div class="frame"><img class="on" src="img\/p1\.jpg"/);
+});
+
+test('setProfilePicture uploads the logo and saves the handle on the business profile', async () => {
+  const { setProfilePicture } = await import('../src/whatsapp.js');
+  const saved = { ...config.whatsapp };
+  config.whatsapp.token = 'tok'; config.whatsapp.phoneNumberId = '555';
+  const calls = [];
+  const fake = async (url, opts = {}) => {
+    calls.push({ url, opts });
+    const json = (d) => ({ ok: true, status: 200, json: async () => d });
+    if (url.includes('debug_token')) return json({ data: { app_id: '999' } });
+    if (url.includes('999/uploads')) return json({ id: 'upload:abc' });
+    if (url.includes('upload:abc')) return json({ h: 'HANDLE' });
+    return json({ success: true });
+  };
+  try {
+    const r = await setProfilePicture(Buffer.from('img'), {}, fake);
+    assert.equal(r.ok, true);
+    assert.match(calls[1].url, /999\/uploads\?file_length=3&file_type=image%2Fjpeg/);
+    assert.equal(calls[2].opts.headers.Authorization, 'OAuth tok');
+    assert.match(calls[3].url, /555\/whatsapp_business_profile/);
+    assert.equal(JSON.parse(calls[3].opts.body).profile_picture_handle, 'HANDLE');
+  } finally { Object.assign(config.whatsapp, saved); }
 });

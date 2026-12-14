@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { config, sitesDir } from './config.js';
+import { config, sitesDir, siteUrl } from './config.js';
 import * as db from './db.js';
 import { DESIGNS, SHOWCASE_DESIGNS, STORE_DESIGNS, SECTION_KEYS, SECTION_NAMES, sectionOrder, socialUrl } from './generator.js';
 
@@ -109,6 +109,11 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
   .tools{display:flex;gap:6px;justify-content:flex-end}
   button{cursor:pointer;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-size:.9rem;background:#e9edf2;color:#222;min-height:40px;touch-action:manipulation}
   button:disabled{opacity:.6}
+  .addr{display:flex;align-items:center;gap:0;direction:ltr;border:1px solid #ccd3db;border-radius:10px;background:#fff;overflow:hidden}
+  .addr input{border:0;border-radius:0;margin:0;flex:1;min-width:0}
+  .addr span{padding:0 10px;color:#57606a;white-space:nowrap;font-size:.95rem}
+  #addrMsg{min-height:1.4em;margin:6px 0;font-size:.92rem}
+  #addrMsg.ok{color:#1a7f37} #addrMsg.bad{color:#b42318}
   button.primary{background:#1a7f37;color:#fff;font-size:1.05rem;padding:12px 18px;font-weight:700;min-height:48px}
   button.add,.add{background:#1f6feb;color:#fff}
   .btn-file{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:10px;cursor:pointer;font-size:.95rem;margin:0;color:#fff;background:#1f6feb}
@@ -164,7 +169,7 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
   <h1>✏️ עריכת האתר</h1>
   <p class="hint">שנה מה שתרצה. התצוגה מתעדכנת מיד (בטלפון: כפתור "👁️ תצוגה" למטה), והאתר עצמו משתנה רק אחרי "אישור ופרסום".</p>
   <nav class="jump" aria-label="קפיצה לחלק">
-    <a href="#s-design">🎨 עיצוב</a><a href="#s-texts">✍️ טקסטים</a><a href="#s-photos">📷 תמונות</a><a href="#s-business">📞 פרטי העסק</a><a href="#s-products">🛍️ מוצרים</a><a href="#s-services">🧰 שירותים</a><a href="#s-sections">🧩 חלקי האתר</a><a href="#s-legal">⚖️ משפטי</a>
+    <a href="#s-design">🎨 עיצוב</a><a href="#s-texts">✍️ טקסטים</a><a href="#s-photos">📷 תמונות</a><a href="#s-address">🔗 כתובת האתר</a><a href="#s-business">📞 פרטי העסק</a><a href="#s-products">🛍️ מוצרים</a><a href="#s-services">🧰 שירותים</a><a href="#s-sections">🧩 חלקי האתר</a><a href="#s-legal">⚖️ משפטי</a>
   </nav>
 
   <h2 id="s-design">עיצוב</h2>
@@ -178,6 +183,14 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
   <label>משפט מתחת לכותרת</label><input type="text" data-k="content.tagline">
   <label>טקסט הכפתור</label><input type="text" data-k="content.cta">
   <label>מי אנחנו</label><textarea data-k="content.about"></textarea>
+
+  <h2 id="s-address">כתובת האתר</h2>
+  <p class="hint">הכתובת שבה הלקוחות שלך נכנסים לאתר. עכשיו: <a id="curUrl" href="${esc(siteUrl({ slug: site.slug }))}" target="_blank" dir="ltr">${esc(siteUrl({ slug: site.slug }).replace(/^https?:\/\//, ''))}</a>${site.domain && site.domain_status === 'active' ? `<br>יש לך גם דומיין משלך (<b dir="ltr">${esc(site.domain)}</b>), והוא לא משתנה.` : ''}</p>
+  <label for="addr">כתובת חדשה (אותיות באנגלית, מספרים ומקף)</label>
+  <div class="addr"><input type="text" id="addr" value="${esc(site.slug)}" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="60" inputmode="url"><span>${esc(config.baseDomain === 'localhost' ? '' : `.${config.baseDomain}`)}</span></div>
+  <div id="addrMsg" aria-live="polite"></div>
+  <button class="add" type="button" id="addrSave" disabled>🔗 שנה כתובת</button>
+  <p class="hint">הכתובת הישנה תמשיך לעבוד ותעביר אוטומטית לחדשה, כך שקישורים ששיתפת לא יישברו. שינוי הכתובת נשמר מיד (לא צריך "אישור ופרסום").</p>
 
   <h2 id="s-business">פרטי העסק</h2>
   <label>שם העסק</label><input type="text" data-k="business.name">
@@ -228,7 +241,7 @@ export function editorPage(site, token, { enhance = false, studio = false, stock
   <button class="toggle" id="toggle" type="button">👁️ תצוגה</button></div>
 </div>
 <script>
-const SLUG = ${JSON.stringify(site.slug)}, TOKEN = ${JSON.stringify(token)};
+let SLUG = ${JSON.stringify(site.slug)}; const TOKEN = ${JSON.stringify(token)};
 const NAMES = ${JSON.stringify(SECTION_NAMES)};
 const ENHANCE = ${JSON.stringify({ on: enhance, studio, styles })};
 const data = ${json};
@@ -344,7 +357,13 @@ $('#photos').addEventListener('click', (e) => {
 async function enhance(i, style, btn) {
   btn.disabled = true; btn.textContent = '⏳'; status('משפר את התמונה...');
   const res = await fetch(\`/edit/\${SLUG}/enhance\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, photo: data.photos[i], style }) });
-  if (!res.ok) { status(res.status === 429 ? 'הגעת למספר השיפורים המקסימלי' : 'השיפור נכשל, נסה תמונה אחרת'); renderPhotos(); return; }
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))).error;
+    status(res.status === 429 ? 'הגעת למספר השיפורים המקסימלי'
+      : err === 'ai unavailable' ? 'שיפור ה-AI לא זמין כרגע. אפשר לנסות "רקע לבן נקי" או לנסות שוב מאוחר יותר'
+      : 'השיפור נכשל, נסה תמונה אחרת');
+    renderPhotos(); return;
+  }
   const before = data.photos[i];
   data.photos[i] = (await res.json()).name;
   renderPhotos(); changed();
@@ -423,6 +442,36 @@ const syncBar = () => document.body.style.setProperty('--bar', $('#bar').offsetH
 if (window.ResizeObserver) new ResizeObserver(syncBar).observe($('#bar')); syncBar();
 $('#toggle').onclick = () => { $('#layout').classList.toggle('show-preview'); $('#toggle').textContent = $('#layout').classList.contains('show-preview') ? '✏️ עריכה' : '👁️ תצוגה'; };
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+// Site address: live check while typing, then a separate "change address" button.
+let addrTimer, addrOk = false;
+const addrMsg = (t, cls) => { $('#addrMsg').textContent = t; $('#addrMsg').className = cls || ''; };
+$('#addr').addEventListener('input', () => {
+  addrOk = false; $('#addrSave').disabled = true; clearTimeout(addrTimer);
+  const v = $('#addr').value.trim();
+  if (!v || v === SLUG) return addrMsg('');
+  addrMsg('בודק...');
+  addrTimer = setTimeout(async () => {
+    const res = await fetch(\`/edit/\${SLUG}/address?t=\${encodeURIComponent(TOKEN)}&s=\${encodeURIComponent(v)}\`);
+    const r = await res.json().catch(() => ({}));
+    if ($('#addr').value.trim() !== v) return;
+    if (r.ok && r.same) return addrMsg('זו הכתובת הנוכחית.');
+    if (r.ok) { addrOk = true; $('#addrSave').disabled = false; addrMsg('✓ פנויה: ' + r.url.replace(/^https?:[/][/]/, ''), 'ok'); }
+    else addrMsg(r.error || 'לא הצלחתי לבדוק, נסה שוב', 'bad');
+  }, 400);
+});
+$('#addrSave').onclick = async () => {
+  if (!addrOk) return;
+  $('#addrSave').disabled = true; addrMsg('משנה כתובת...');
+  const notify = document.getElementById('notifyOwner') ? document.getElementById('notifyOwner').checked : true;
+  const res = await fetch(\`/edit/\${SLUG}/address\`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: TOKEN, s: $('#addr').value.trim(), notify }) });
+  const r = await res.json().catch(() => ({}));
+  if (!r.ok) { addrMsg(r.error || 'השינוי נכשל, נסה שוב', 'bad'); return; }
+  SLUG = r.slug; addrOk = false; $('#addr').value = r.slug;
+  history.replaceState(null, '', r.editPath + location.search);
+  $('#curUrl').href = r.url; $('#curUrl').textContent = r.url.replace(/^https?:[/][/]/, '');
+  addrMsg('✅ הכתובת שונתה! הכתובת החדשה: ' + r.url.replace(/^https?:[/][/]/, ''), 'ok');
+  refresh();
+};
 renderProducts(); renderServices(); renderPhotos(); renderSections(); refresh();
 </script></body></html>`;
 }

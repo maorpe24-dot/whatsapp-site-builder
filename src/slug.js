@@ -43,3 +43,27 @@ export function normalizeDomain(input) {
   if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(d)) return null;
   return d;
 }
+
+// Addresses customers can't take: our own hosts, mail/DNS names and the homepage demo sites.
+const RESERVED = new Set(['www', 'admin', 'api', 'app', 'mail', 'email', 'smtp', 'imap', 'pop', 'ftp', 'ns1', 'ns2', 'dns',
+  'webmail', 'cpanel', 'siteup', 'help', 'support', 'status', 'blog', 'shop', 'store', 'login', 'edit', 'setup', 'static',
+  'cdn', 'assets', 'img', 'home', 'test', 'dev', 'staging', 'webhook', 'caddy', 'billing', 'pay', 'payment', 'secure']);
+
+/**
+ * What the customer typed as a new site address ("pizza-moshe", "https://Pizza.siteup.co.il", or Hebrew
+ * "פיצה משה") -> { slug } or { error } with a Hebrew reason. Uniqueness is checked by the caller.
+ */
+export function parseSlug(input, baseDomains = []) {
+  let s = String(input || '').trim().toLowerCase().replace(/^["'“”״]+|["'“”״.!]+$/g, '');
+  s = s.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  for (const d of baseDomains) if (d && s.endsWith(`.${d}`)) s = s.slice(0, -d.length - 1);
+  if (/[֐-׿]/.test(s)) s = slugify(s); // Hebrew -> Latin letters, like the address we built first
+  else s = s.replace(/[\s_.]+/g, '-');
+  if (!s) return { error: 'לא כתבת כתובת.' };
+  if (/[^a-z0-9-]/.test(s)) return { error: 'בכתובת אפשר להשתמש רק באותיות באנגלית, מספרים ומקף (-).' };
+  s = s.replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
+  if (s.length < 3) return { error: 'הכתובת קצרה מדי. צריך לפחות 3 תווים.' };
+  if (s.length > 40) return { error: 'הכתובת ארוכה מדי. עד 40 תווים.' };
+  if (RESERVED.has(s) || s.startsWith('demo') || s.startsWith('xn--')) return { error: 'הכתובת הזו שמורה. נסה כתובת אחרת.' };
+  return { slug: s };
+}

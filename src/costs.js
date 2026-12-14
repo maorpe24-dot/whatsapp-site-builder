@@ -102,19 +102,34 @@ export function accrued(e, at = new Date()) {
 /** An entry's amount in ₪ (entries in $ use the exchange rate from the settings). */
 export const ils = (amount, currency) => (currency === 'USD' ? amount * config.usdToIls : amount);
 
-/** Suggested entries the first time the page opens (the owner can edit or delete them). */
+/**
+ * Known costs added once each (the owner can edit or delete them; a deleted one does not come back).
+ * key: remembered in the settings so each entry is added only one time.
+ */
 export const DEFAULT_EXPENSES = [
-  { kind: 'cost', category: 'server', label: 'שרת Hetzner CAX11 (site-bot-2, כולל גיבויים)', amount: 8.99, currency: 'USD', period: 'month', start: '2026-12-06' },
+  { key: 'server', kind: 'cost', category: 'server', label: 'שרת Hetzner CAX11 (site-bot-2, כולל גיבויים)', amount: 8.99, currency: 'USD', period: 'month', start: '2026-12-06' },
+  { key: 'fb-ads-dec10-12', kind: 'cost', category: 'marketing', label: 'קידום פוסטים בפייסבוק 10-12.12 (קבלות Meta)', amount: 6.56, currency: 'USD', period: 'once', start: '2026-12-12' },
+  { key: 'claude-max', kind: 'cost', category: 'claude', label: 'מנוי Claude Max (הכלי שבונה את SiteUp, מחושב מתחילת הפרויקט)', amount: 100, currency: 'USD', period: 'month', start: '2026-12-06' },
+  { key: 'main-domain', kind: 'cost', category: 'domain', label: 'דומיין siteup.co.il לשנה (LiveDNS, כולל מע"מ)', amount: 92, currency: 'ILS', period: 'year', start: '2026-12-13' },
 ];
+/** Defaults that turned out wrong: removed from servers that already added them. */
+const RETIRED = { 'claude-pro': 'מנוי Claude Pro' }; // the owner pays Claude Max, not Pro
 export function seedDefaults() {
-  if (db.getSetting('costs_seeded')) return;
-  for (const e of DEFAULT_EXPENSES) db.addExpense(e);
-  db.setSetting('costs_seeded', new Date().toISOString());
+  for (const [key, prefix] of Object.entries(RETIRED)) {
+    if (!db.getSetting(`costs_seed:${key}`) || db.getSetting(`costs_retired:${key}`)) continue;
+    for (const e of db.listExpenses()) if (e.label.startsWith(prefix)) db.deleteExpense(e.id);
+    db.setSetting(`costs_retired:${key}`, new Date().toISOString());
+  }
+  const legacy = db.getSetting('costs_seeded'); // before keys: the server entry was already added
+  for (const { key, ...e } of DEFAULT_EXPENSES) {
+    if (db.getSetting(`costs_seed:${key}`) || (legacy && key === 'server')) continue;
+    db.addExpense(e);
+    db.setSetting(`costs_seed:${key}`, new Date().toISOString());
+  }
 }
 
 /** Shortcuts in the add form for costs the code can't see. */
 export const SUGGESTIONS = [
-  { category: 'domain', label: 'דומיין siteup.co.il (LiveDNS)', period: 'year', currency: 'ILS' },
   { category: 'claude', label: 'Claude לפני שהמעקב התחיל (מה שנוצל מהקרדיט)', period: 'once', currency: 'USD' },
   { category: 'gemini', label: 'Gemini לפני שהמעקב התחיל', period: 'once', currency: 'USD' },
   { category: 'whatsapp', label: 'חיובי Meta לפני שהמעקב התחיל', period: 'once', currency: 'USD' },
