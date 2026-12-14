@@ -116,6 +116,7 @@ export const DEFAULT_EXPENSES = [
   { key: 'fb-ads-dec10-12', kind: 'cost', category: 'marketing', label: 'קידום פוסטים בפייסבוק 10-12.12 (קבלות Meta)', amount: 6.56, currency: 'USD', period: 'once', start: '2026-12-12' },
   { key: 'claude-max', kind: 'cost', category: 'claude', label: 'מנוי Claude Max (הכלי שבונה את SiteUp, מחושב מתחילת הפרויקט)', amount: 100, currency: 'USD', period: 'month', start: '2026-12-06' },
   { key: 'main-domain', kind: 'cost', category: 'domain', label: 'דומיין siteup.co.il לשנה (LiveDNS, כולל מע"מ)', amount: 92, currency: 'ILS', period: 'year', start: '2026-12-13' },
+  { key: 'tiktok-ads-dec14', kind: 'cost', category: 'marketing', label: 'קידום בטיקטוק (14.12)', amount: 118, currency: 'ILS', period: 'once', start: '2026-12-14' },
 ];
 /** Defaults that turned out wrong: removed from servers that already added them. */
 const RETIRED = { 'claude-pro': 'מנוי Claude Pro' }; // the owner pays Claude Max, not Pro
@@ -205,10 +206,11 @@ export function summary({ now = new Date(), customers = {} } = {}) {
   };
 }
 
-// ---------- income from customers (recorded when the admin approves / blocks them) ----------
+// ---------- income from customers (recorded when the admin confirms the payment) ----------
 /**
- * A customer was approved (= paid, by the business rule): record the setup fee once and the monthly
- * fee from today. Prices come from the settings. Safe to call again: each row is added only once.
+ * The admin confirmed this customer paid: record the setup fee once and the monthly fee from today.
+ * Prices come from the settings. Safe to call again: each row is added only once, and a stopped
+ * monthly fee starts again.
  */
 export function recordCustomerIncome(phone, name = '', day = today()) {
   const who = name ? `${name} (+${phone})` : `+${phone}`;
@@ -222,7 +224,12 @@ export function recordCustomerIncome(phone, name = '', day = today()) {
     db.addExpense({ kind: 'income', category: 'other', label: `מנוי חודשי – ${who}`, amount: monthly, currency: 'ILS', period: 'month', start: day, ref: `income-monthly:${phone}` });
   } else if (m?.end) db.updateExpense(m.id, { ...m, end: null }); // approved again after a block
 }
-/** A customer was blocked: their monthly fee stops today. */
+/** What the costs tab knows about a customer's payments, for the buttons in the customers list. */
+export function customerPayment(phone) {
+  const m = db.findExpenseByRef(`income-monthly:${phone}`);
+  return { setup: !!db.findExpenseByRef(`income-setup:${phone}`), monthly: !!m && !m.end };
+}
+/** A customer was blocked or stopped paying: their monthly fee stops today. */
 export function stopCustomerIncome(phone, day = today()) {
   const m = db.findExpenseByRef(`income-monthly:${phone}`);
   if (m && !m.end) db.updateExpense(m.id, { ...m, end: day });

@@ -131,6 +131,14 @@ function siteCard(s, { siteUrl, serverIp, porkbunReady }) {
 </div></div>`;
 }
 
+/** "Confirm payment": income goes into the costs tab only after the admin presses it. */
+function paymentBtn(u) {
+  const p = u.payment || {};
+  const form = (action, cls, label, ask) => `<form class="inline" method="post" action="/admin/users/payment"${ask ? ` onsubmit="return confirm('${ask}')"` : ''}><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="${cls}" name="action" value="${action}">${label}</button></form>`;
+  if (p.monthly) return `<small style="color:#1a7f37">💰 משלם</small> ${form('stop', 'grey', '⏹ הפסיק לשלם', 'להפסיק את המנוי החודשי שלו בעלויות מהיום?')}`;
+  return form('paid', 'blue', p.setup ? '💰 חזר לשלם' : '💰 אשר תשלום', `לאשר שהלקוח שילם? דמי ההקמה והמנוי החודשי יירשמו כהכנסה.`);
+}
+
 function customerCard({ u, c }) {
   const deliv = u.delivery ? `<br><small style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : '';
   const search = [u.phone, phoneIL(u.phone), phoneIL(u.phone).replace('-', ''), u.name, u.note, c.business, c.category].join(' ').toLowerCase();
@@ -139,7 +147,8 @@ function customerCard({ u, c }) {
     <small>${STATUS_LABEL[c.status]} · ${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` (שלב ${c.step}/${c.total})`} · ${esc(c.ago)}</small>
     ${u.name && c.business ? `<br><small>בוואטסאפ: ${esc(u.name)}</small>` : ''}${u.note ? `<br><small>📝 ${esc(u.note)}</small>` : ''}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}${deliv}</div>
   <div class="acts">
-    ${u.approved ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ שילם, אשר</button></form>`}
+    ${u.approved ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ אשר</button></form>`}
+    ${paymentBtn(u)}
     ${journeyBtn(u.phone)}
   </div>
   ${u.approved ? `<details class="more"><summary>⋯ עוד פעולות</summary><div class="box">
@@ -637,7 +646,7 @@ ${NAV}
   <small>פעילות אחרונה: ${esc(c.ago)} (${esc(c.when)})</small></div>
 </div>
 <h2>📍 איפה ${built ? 'הוא עומד' : 'הוא נעצר'}: ${esc(c.label)}</h2>
-${user.approved ? '' : '<p style="color:#5b5bd6;font-weight:700">⏳ הלקוח עוד לא אושר, ולכן לא יכול להתחיל. אחרי תשלום: אשר אותו בניהול.</p>'}
+${user.approved ? '' : '<p style="color:#5b5bd6;font-weight:700">⏳ הלקוח עוד לא אושר, ולכן לא יכול להתחיל. אחרי תשלום: אשר אותו בניהול ולחץ "אשר תשלום".</p>'}
 <div class="path">${steps.map(node).join('')}</div>
 <div class="card"><h3 style="margin-top:0">מה הוא כבר מסר</h3>${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p>עדיין כלום.</p>'}
 ${site ? `<p style="margin-bottom:0"><a href="${esc(siteUrl(site))}" target="_blank">🌐 לאתר שלו</a> · <a href="/admin/sites/${site.id}/edit" target="_blank">✏️ ערוך את האתר בשבילו</a></p>` : ''}</div>

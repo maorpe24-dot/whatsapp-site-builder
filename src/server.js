@@ -381,7 +381,7 @@ export function createApp({ io = whatsappIO } = {}) {
     back(e.kind === 'income' ? '✅ ההכנסה נוספה' : '✅ ההוצאה נוספה');
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), payment: costs.customerPayment(u.phone) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
 
   // ---------- data analytics + potential customers (leads) ----------
   // The tab loads this once when opened (about 2,000 leads is too much to put in the admin page itself).
@@ -457,7 +457,20 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin?msg=' + encodeURIComponent(`השיחה עם +${phone} אופסה. ההודעה הבאה שלו תתחיל מההתחלה.`));
   });
 
-  // Approve / block a customer's number (after they paid).
+  // The admin confirms a customer really paid: setup fee + monthly fee go into the costs tab as income.
+  // action=stop: the customer stopped paying, so the monthly fee ends today.
+  app.post('/admin/users/payment', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    if (!db.findUser(phone)) return res.redirect('/admin?msg=' + encodeURIComponent('לקוח לא נמצא'));
+    if (req.body.action === 'stop') {
+      costs.stopCustomerIncome(phone);
+      return res.redirect('/admin?msg=' + encodeURIComponent(`המנוי החודשי של +${phone} הופסק בעלויות מהיום.`));
+    }
+    costs.recordCustomerIncome(phone, db.findUser(phone)?.name || '');
+    res.redirect('/admin?msg=' + encodeURIComponent(`התשלום של +${phone} אושר ונרשם כהכנסה (דמי הקמה + מנוי חודשי).`));
+  });
+
+  // Approve / block a customer's number.
   app.post('/admin/users', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
     let phone = String(req.body.phone || '').replace(/\D/g, '');
     if (phone.startsWith('0')) phone = `972${phone.slice(1)}`;
@@ -465,8 +478,8 @@ export function createApp({ io = whatsappIO } = {}) {
     const before = db.findUser(phone);
     const approve = req.body.action !== 'block';
     db.setApproved(phone, approve, req.body.note || null);
-    // Approved = paid: the setup fee and the monthly fee go into the costs tab as income.
-    if (approve && !before?.approved) costs.recordCustomerIncome(phone, db.findUser(phone)?.name || '');
+    // Income is recorded only when the admin presses "confirm payment" (POST /admin/users/payment).
+    // A blocked customer stops paying the monthly fee.
     if (!approve && before?.approved) costs.stopCustomerIncome(phone);
     let msg = approve ? `+${phone} אושר` : `+${phone} נחסם`;
     if (approve && !before?.approved) {
