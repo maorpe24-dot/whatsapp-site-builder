@@ -38,13 +38,19 @@ export const whatsappIO = {
     },
   }),
   // An approved message template (works even outside the 24-hour window).
-  sendTemplate: (to, name, lang, params = []) => post({
+  // quickReplies: payloads for the template's quick-reply buttons, in order (they come back as buttonId).
+  sendTemplate: (to, name, lang, params = [], quickReplies = []) => post({
     to,
     type: 'template',
     template: {
       name,
       language: { code: lang },
-      ...(params.length && { components: [{ type: 'body', parameters: params.map((t) => ({ type: 'text', text: t })) }] }),
+      ...((params.length || quickReplies.length) && {
+        components: [
+          ...(params.length ? [{ type: 'body', parameters: params.map((t) => ({ type: 'text', text: t })) }] : []),
+          ...quickReplies.map((payload, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload }] })),
+        ],
+      }),
     },
   }).then((r) => { track('whatsapp', PRICES.whatsappTemplate, { who: '' }); return r; }), // templates are paid (Meta, per message)
   // A plain image with a caption (image must be a public https URL).
@@ -202,49 +208,77 @@ async function findWabaId(fetchImpl, saved) {
 }
 
 /**
- * Creates (once) the "new customer" alert template in the WhatsApp Business Account, or reports
- * its review status if it already exists. Meta reviews it, usually within minutes.
+ * Creates (once) a message template in the WhatsApp Business Account, or reports its review
+ * status if it already exists. Meta reviews it, usually within minutes.
+ * `def` = { name, lang, components, label } (label: Hebrew name for the result lines, e.g. "תבנית ההתראות").
  * Returns { ok, wabaId, status, lines } in Hebrew.
  */
-export async function setupAlertTemplate({ wabaId: saved, adminUrl }, fetchImpl = fetch) {
+async function ensureTemplate({ wabaId: saved, def, approvedLine, pendingLine }, fetchImpl = fetch) {
   const { token } = config.whatsapp;
   if (!token) return { ok: false, lines: ['❌ לא הוגדר טוקן של WhatsApp.'] };
   const auth = { Authorization: `Bearer ${token}` };
   let wabaId = '';
   try { wabaId = await findWabaId(fetchImpl, saved); } catch (e) { /* reported below */ }
   if (!wabaId) return { ok: false, lines: ['❌ לא מצאתי את מזהה חשבון הוואטסאפ העסקי (WABA). הדבק אותו בתיבה שליד "הפעל התראות" (המספר שאחרי asset_id= בכתובת של WhatsApp Manager) ולחץ שוב.'] };
-  const { name, lang } = ALERT_TEMPLATE;
+  const { name, lang, label } = def;
   const existing = await fetchImpl(graph(`${wabaId}/message_templates?name=${name}&fields=name,status,language,rejected_reason`), { headers: auth })
     .then((r) => r.json()).catch(() => ({}));
   const found = (existing.data || []).find((t) => t.name === name && t.language === lang);
   const statusLine = (st, reason) => ({
-    APPROVED: '✅ תבנית ההתראות מאושרת. התראות על לקוחות חדשים יגיעו אליך תמיד, גם אם לא כתבת לבוט יותר מ-24 שעות.',
-    PENDING: '⏳ תבנית ההתראות נשלחה לאישור של Meta (בדרך כלל כמה דקות). עד אז ההתראות נשלחות כהודעה רגילה.',
-    REJECTED: `❌ Meta דחו את תבנית ההתראות${reason && reason !== 'NONE' ? ` (${reason})` : ''}.`,
-  }[st] || `ℹ️ סטטוס התבנית: ${st}`);
+    APPROVED: approvedLine,
+    PENDING: pendingLine,
+    REJECTED: `❌ Meta דחו את ${label}${reason && reason !== 'NONE' ? ` (${reason})` : ''}.`,
+  }[st] || `ℹ️ סטטוס ${label}: ${st}`);
   if (found) return { ok: found.status === 'APPROVED', wabaId, status: found.status, lines: [statusLine(found.status, found.rejected_reason)] };
-  const body = {
-    name,
-    language: lang,
-    category: 'UTILITY',
-    components: [
-      {
-        type: 'BODY',
-        text: 'לקוח חדש פנה לבוט של SiteUp.\nשם: {{1}}\nמספר: {{2}}\nהודעה ראשונה: {{3}}\nכדאי לחזור אליו בהקדם.',
-        example: { body_text: [['ישראל ישראלי', '+972501234567', 'היי']] },
-      },
-      {
-        type: 'BUTTONS',
-        buttons: [
-          { type: 'URL', text: 'לפאנל הניהול', url: adminUrl },
-        ],
-      },
-    ],
-  };
+  const body = { name, language: lang, category: 'UTILITY', components: def.components };
   const r = await fetchImpl(graph(`${wabaId}/message_templates`), { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) return { ok: false, wabaId, lines: [`❌ יצירת תבנית ההתראות נכשלה: ${d.error?.error_user_msg || d.error?.message || r.status}`] };
+  if (!r.ok) return { ok: false, wabaId, lines: [`❌ יצירת ${label} נכשלה: ${d.error?.error_user_msg || d.error?.message || r.status}`] };
   return { ok: d.status === 'APPROVED', wabaId, status: d.status || 'PENDING', lines: [statusLine(d.status || 'PENDING')] };
+}
+
+/** The "new customer" alert template to the owner. */
+export function setupAlertTemplate({ wabaId, adminUrl }, fetchImpl = fetch) {
+  return ensureTemplate({
+    wabaId,
+    def: {
+      ...ALERT_TEMPLATE,
+      label: 'תבנית ההתראות',
+      components: [
+        {
+          type: 'BODY',
+          text: 'לקוח חדש פנה לבוט של SiteUp.\nשם: {{1}}\nמספר: {{2}}\nהודעה ראשונה: {{3}}\nכדאי לחזור אליו בהקדם.',
+          example: { body_text: [['ישראל ישראלי', '+972501234567', 'היי']] },
+        },
+        { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'לפאנל הניהול', url: adminUrl }] },
+      ],
+    },
+    approvedLine: '✅ תבנית ההתראות מאושרת. התראות על לקוחות חדשים יגיעו אליך תמיד, גם אם לא כתבת לבוט יותר מ-24 שעות.',
+    pendingLine: '⏳ תבנית ההתראות נשלחה לאישור של Meta (בדרך כלל כמה דקות). עד אז ההתראות נשלחות כהודעה רגילה.',
+  }, fetchImpl);
+}
+
+/** The monthly payment reminder to customers (see billing.js). The quick reply comes back as buttonId "pay_claimed". */
+export const PAY_TEMPLATE = { name: 'siteup_payment_reminder', lang: 'he' };
+export const PAY_TEMPLATE_TEXT = 'שלום {{1}}, תזכורת ידידותית מ-SiteUp 😊\nהגיע מועד התשלום החודשי על האתר שלך ({{2}}): {{3}} ₪, לתאריך {{4}}.\nאפשר לשלם בביט: {{5}}\nאחרי התשלום לחצו על "שילמתי" ונעדכן. תודה!';
+export function setupPayTemplate({ wabaId }, fetchImpl = fetch) {
+  return ensureTemplate({
+    wabaId,
+    def: {
+      ...PAY_TEMPLATE,
+      label: 'תבנית תזכורת התשלום',
+      components: [
+        {
+          type: 'BODY',
+          text: PAY_TEMPLATE_TEXT,
+          example: { body_text: [['ישראל', 'pizza-moshe.siteup.co.il', '39', '14.01', 'https://www.bitpay.co.il/app/me/XXXX']] },
+        },
+        { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'שילמתי' }] },
+      ],
+    },
+    approvedLine: '✅ תבנית תזכורת התשלום מאושרת. התזכורות יגיעו ללקוחות תמיד, גם אם לא כתבו לבוט זמן רב.',
+    pendingLine: '⏳ תבנית תזכורת התשלום נשלחה לאישור של Meta (בדרך כלל כמה דקות). אפשר ללחוץ שוב כדי לראות אם אושרה.',
+  }, fetchImpl);
 }
 
 /**
