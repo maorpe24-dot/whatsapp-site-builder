@@ -82,6 +82,8 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
   if (!cols.includes('approved')) db.exec('ALTER TABLE users ADD COLUMN approved INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('name')) db.exec('ALTER TABLE users ADD COLUMN name TEXT');
   if (!cols.includes('note')) db.exec('ALTER TABLE users ADD COLUMN note TEXT');
+  // Rows added by the code (e.g. a customer's income) carry a ref so they can be found again.
+  if (!db.prepare('PRAGMA table_info(expenses)').all().some((c) => c.name === 'ref')) db.exec('ALTER TABLE expenses ADD COLUMN ref TEXT');
   return db;
 }
 
@@ -275,12 +277,18 @@ export function addUsageCost({ day, kind, who = '', units = 1, costUsd }) {
   db.prepare(`INSERT INTO usage_costs (day, kind, who, units, cost_usd) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (day, kind, who) DO UPDATE SET units = units + excluded.units, cost_usd = cost_usd + excluded.cost_usd`).run(day, kind, who, units, costUsd);
 }
+/** Sets a day's total for a kind (for numbers pulled from a provider, which replace the earlier pull). */
+export function setUsageCost({ day, kind, who = '', units = 1, costUsd }) {
+  db.prepare(`INSERT INTO usage_costs (day, kind, who, units, cost_usd) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (day, kind, who) DO UPDATE SET units = excluded.units, cost_usd = excluded.cost_usd`).run(day, kind, who, units, costUsd);
+}
 export const listUsageCosts = (sinceDay = '') => db.prepare('SELECT * FROM usage_costs WHERE day >= ? ORDER BY day').all(sinceDay);
 export const listExpenses = () => db.prepare('SELECT * FROM expenses ORDER BY kind, start').all();
-export function addExpense({ kind = 'cost', category, label, amount, currency = 'ILS', period = 'once', start, end = null }) {
-  return Number(db.prepare('INSERT INTO expenses (kind, category, label, amount, currency, period, start, end) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(kind, category, label, amount, currency, period, start, end || null).lastInsertRowid);
+export function addExpense({ kind = 'cost', category, label, amount, currency = 'ILS', period = 'once', start, end = null, ref = null }) {
+  return Number(db.prepare('INSERT INTO expenses (kind, category, label, amount, currency, period, start, end, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(kind, category, label, amount, currency, period, start, end || null, ref).lastInsertRowid);
 }
+export const findExpenseByRef = (ref) => db.prepare('SELECT * FROM expenses WHERE ref = ?').get(ref) || null;
 export function updateExpense(id, { kind = 'cost', category, label, amount, currency, period, start, end = null }) {
   db.prepare('UPDATE expenses SET kind = ?, category = ?, label = ?, amount = ?, currency = ?, period = ?, start = ?, end = ? WHERE id = ?')
     .run(kind, category, label, amount, currency, period, start, end || null, id);

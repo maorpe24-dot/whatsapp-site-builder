@@ -55,6 +55,16 @@ export const config = {
   server: { ip: env.SERVER_IP || '', domain: env.MAIN_DOMAIN || '' },
   home: { sites: env.HOME_SITES || '' },
   legacyDomains: [],
+  // Running costs pulled automatically from the providers (see costsync.js). All optional.
+  costs: {
+    anthropicAdminKey: env.ANTHROPIC_ADMIN_KEY || '',
+    metaAdAccount: env.META_AD_ACCOUNT || '',
+    metaAdsToken: env.META_ADS_TOKEN || '',
+    hetznerToken: env.HETZNER_API_TOKEN || '',
+  },
+  // What a customer pays (₪ incl. VAT). Recorded as income when the admin approves a customer.
+  pricing: { setup: env.PRICE_SETUP_ILS || '300', monthly: env.PRICE_MONTHLY_ILS || '39' },
+  eurToUsd: Number(env.EUR_TO_USD || 1.17),
   domainMarkupIls: Number(env.DOMAIN_MARKUP_ILS || 40),
   usdToIls: Number(env.USD_TO_ILS || 3.7),
   // Only numbers the admin approved (after payment) can use the bot.
@@ -99,6 +109,12 @@ export const EDITABLE = [
   { key: 'server.ip', label: 'כתובת IP של השרת (לחיבור דומיינים; ריק = אוטומטי)' },
   { key: 'porkbun.apiKey', label: 'Porkbun API key', secret: true },
   { key: 'porkbun.secretKey', label: 'Porkbun secret key', secret: true },
+  { key: 'pricing.setup', label: '💰 דמי הקמה ללקוח (₪). נרשם אוטומטית כהכנסה כשמאשרים לקוח (ריק = 300)' },
+  { key: 'pricing.monthly', label: '💰 מנוי חודשי ללקוח (₪). נרשם כהכנסה חודשית מיום האישור עד שחוסמים אותו (ריק = 39, 0 = לא לרשום)' },
+  { key: 'costs.anthropicAdminKey', label: '💰 Anthropic Admin API key (sk-ant-admin...) – החיוב האמיתי של Claude API מתעדכן לבד בלשונית העלויות', secret: true },
+  { key: 'costs.metaAdAccount', label: '💰 מספר חשבון המודעות בפייסבוק (Ad account ID) – הוצאות הפרסום מתעדכנות לבד' },
+  { key: 'costs.metaAdsToken', label: '💰 טוקן Meta עם הרשאת ads_read לחשבון המודעות (ריק = טוקן הוואטסאפ)', secret: true },
+  { key: 'costs.hetznerToken', label: '💰 Hetzner Cloud API token (Read) – מחיר השרתים מתעדכן לבד', secret: true },
 ];
 
 const envDefaults = Object.fromEntries(EDITABLE.map(({ key }) => [key, getPath(key)]));

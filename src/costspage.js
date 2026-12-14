@@ -36,6 +36,26 @@ function expenseForm(e = {}, action = 'add') {
   </form>`;
 }
 
+const SOURCES = {
+  anthropic: { name: 'Claude API (החיוב האמיתי מ-Anthropic)', key: 'Anthropic Admin API key' },
+  meta: { name: 'פרסום בפייסבוק ובאינסטגרם', key: 'מספר חשבון המודעות + טוקן ads_read' },
+  hetzner: { name: 'שרתי Hetzner', key: 'Hetzner Cloud API token' },
+};
+function syncBox(sync = {}) {
+  const row = (k) => {
+    const st = sync[k];
+    const when = st ? new Date(st.at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const state = !st ? `<span class="muted">לא מחובר · צריך ${esc(SOURCES[k].key)} ב<a href="/admin/settings">הגדרות</a></span>`
+      : st.ok ? `✅ עודכן ${when}` : `⚠️ נכשל ${when}: <small>${esc(st.msg)}</small>`;
+    return `<tr><td>${esc(SOURCES[k].name)}</td><td>${state}</td></tr>`;
+  };
+  return `<details class="card"${Object.values(sync).some(Boolean) ? '' : ' open'}><summary><b>🔄 עדכון אוטומטי מהספקים</b> <small class="muted">(כל 6 שעות)</small></summary>
+  <table style="margin-top:8px">${Object.keys(SOURCES).map(row).join('')}
+  <tr><td>הכנסות מלקוחות</td><td>✅ כשמאשרים לקוח נרשמים דמי ההקמה והמנוי החודשי (המחירים ב<a href="/admin/settings">הגדרות</a>). חסימה עוצרת את המנוי.</td></tr></table>
+  <form method="post" action="/admin/costs/sync" style="margin-top:8px"><button class="grey">🔄 עדכן עכשיו</button></form>
+  <p class="muted">לא ניתן לעדכן אוטומטית: מנוי Claude Max, דומיינים ב-LiveDNS ותשלומים חד פעמיים. אותם מוסיפים פעם אחת למטה, ומנוי חודשי ממשיך להיספר לבד.</p></details>`;
+}
+
 export function costsPane(s) {
   if (!s) return '<section class="pane" id="p-costs"><div class="empty">אין נתונים</div></section>';
   const max = Math.max(1, ...s.categories.map((c) => c.total));
@@ -68,6 +88,8 @@ ${s.categories.map((c) => `<tr><td>${esc(c.label)}${c.units ? `<br><small class=
   <td><div class="cbar" style="width:${Math.round((c.total / max) * 100)}%"></div></td></tr>`).join('')}
 </table></div>` : '<div class="empty">עדיין אין עלויות</div>'}
 <p class="muted">🔄 שימוש ב-Claude, תמונות AI (Gemini), Photoroom, הודעות תבנית בוואטסאפ וקניית דומיינים ב-Porkbun נספרים לבד מכל פעולה${s.trackingSince ? ` (מאז ${dmy(s.trackingSince)})` : ' (מרגע העדכון הזה)'}, לפי המחירון הרשמי. זו הערכה: החיוב המדויק נמצא אצל כל ספק. הודעות רגילות בוואטסאפ (תשובות תוך 24 שעות) חינם. דולר = ₪${s.rate}.</p>
+
+${syncBox(s.sync)}
 
 <div class="sec"><h2>🧾 הוצאות קבועות וחד פעמיות</h2><span class="cnt">${costRows.length}</span></div>
 <p class="muted">מה שהמערכת לא יכולה לספור לבד: שרת, דומיין ראשי, פרסום, ומה שהוצאת לפני שהמעקב התחיל. חודשי מחושב לפי ימים, שנתי נספר מראש בתחילת כל שנה.</p>
