@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>העסק שלך | משפט קצר שמסביר מה העסק נותן</title>
+<title>העסק שלך | השירות שלך בהעיר שלך</title>
 <meta name="description" content="כאן יופיע טקסט על העסק שלך: מי אתם, כמה שנים אתם בתחום ולמה כדאי לבחור בכם. את הטקסט נכתוב בשבילך.">
 <meta property="og:title" content="העסק שלך">
 <meta property="og:description" content="משפט קצר שמסביר מה העסק נותן">
 <meta property="og:image" content="img/s1.jpg">
+
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700&family=Assistant:wght@400;600;700&display=swap">
 <style>
@@ -64,6 +65,23 @@
   html.a11y-readable body, html.a11y-readable body * { font-family: Arial, Helvetica, sans-serif !important; letter-spacing: .02em; }
   html.a11y-still *, html.a11y-still *::before, html.a11y-still *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+  .zoomable { cursor: zoom-in; }
+  .zoomable:focus-visible { outline: 3px solid var(--p); outline-offset: 3px; }
+  .lb { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.95); display: none; align-items: center; justify-content: center; touch-action: pan-y pinch-zoom; font-family: system-ui, Arial, sans-serif; }
+  .lb.open { display: flex; animation: lbin .18s ease-out; }
+  @keyframes lbin { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .lb.open { animation: none; } }
+  .lb figure { margin: 0; max-width: 100vw; max-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+  .lb img { max-width: 96vw; max-height: 86vh; object-fit: contain; border-radius: 6px; user-select: none; -webkit-user-drag: none; }
+  .lb figcaption { color: #eee; font-size: .9rem; margin-top: 10px; min-height: 1.2em; text-align: center; }
+  .lb button { position: absolute; border: 0; border-radius: 50%; width: 48px; height: 48px; background: rgba(255,255,255,.16); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .lb button:hover, .lb button:focus-visible { background: rgba(255,255,255,.32); outline: 2px solid #fff; }
+  .lb .lb-x { top: 14px; left: 14px; }
+  .lb .lb-prev { right: 12px; top: 50%; transform: translateY(-50%); }
+  .lb .lb-next { left: 12px; top: 50%; transform: translateY(-50%); }
+  .lb.single .lb-prev, .lb.single .lb-next { display: none; }
+  @media (max-width: 640px) { .lb .lb-prev, .lb .lb-next { top: auto; bottom: 16px; transform: none; } .lb img { max-height: 78vh; } }
 
   body { font-family: "Assistant", system-ui, Arial, sans-serif; background: #f7f3ec; color: #2a2520; }
   h1, h2, h3, .serif { font-family: "Frank Ruhl Libre", "David Libre", David, Georgia, serif; font-weight: 500; }
@@ -154,6 +172,67 @@
 <footer>© 2026 העסק שלך<div class="legal-links"><a href="accessibility.html">הצהרת נגישות</a> · <a href="privacy.html">מדיניות פרטיות</a> · <a href="terms.html">תקנון</a></div><div class="credit">נבנה עם אתר בוואטסאפ</div></footer>
 
 <a class="float-wa" href="https://wa.me/972500000000?text=%D7%94%D7%99%D7%99%2C%20%D7%94%D7%92%D7%A2%D7%AA%D7%99%20%D7%9E%D7%94%D7%90%D7%AA%D7%A8%20%D7%A9%D7%9C%20%D7%94%D7%A2%D7%A1%D7%A7%20%D7%A9%D7%9C%D7%9A" aria-label="שליחת הודעת וואטסאפ לעסק" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M16 3C9 3 3.3 8.6 3.3 15.6c0 2.2.6 4.4 1.7 6.3L3.2 29l7.3-1.9c1.8 1 3.9 1.5 5.9 1.5 7 0 12.7-5.7 12.7-12.6C29.1 8.6 23 3 16 3zm0 23.1c-1.9 0-3.7-.5-5.3-1.4l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1-1.6-1.5-3.5-1.5-5.4 0-5.8 4.8-10.5 10.6-10.5s10.6 4.7 10.6 10.5S21.8 26.1 16 26.1zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7.1c-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.6-1.8-1.7-2.1s0-.5.1-.6l.5-.6c.2-.2.2-.4.3-.6s0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4s-1.2 1.1-1.2 2.7 1.2 3.1 1.4 3.3 2.4 3.6 5.7 5c.8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5s.3-1.4.2-1.5c-.1-.2-.3-.3-.7-.4z"/></svg></a>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="תצוגת תמונה מוגדלת" hidden>
+  <figure><img id="lbImg" alt=""><figcaption id="lbCap" aria-live="polite"></figcaption></figure>
+  <button type="button" class="lb-x" id="lbX" aria-label="סגירה">✕</button>
+  <button type="button" class="lb-prev" id="lbPrev" aria-label="התמונה הקודמת">›</button>
+  <button type="button" class="lb-next" id="lbNext" aria-label="התמונה הבאה">‹</button>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), lb = $('lb'), big = $('lbImg'), cap = $('lbCap');
+  const imgs = [...document.querySelectorAll('main img[src^="img/"]')].filter((i) => !i.closest('a,button,label,.lb'));
+  if (!imgs.length) { lb.remove(); return; }
+  let group = [], at = 0, opener = null;
+  const show = (n) => {
+    at = (n + group.length) % group.length;
+    const src = group[at];
+    big.src = src.currentSrc || src.src; big.alt = src.alt || '';
+    cap.textContent = group.length > 1 ? (at + 1) + ' / ' + group.length : '';
+  };
+  const open = (el) => {
+    const box = el.closest('section') || document.body;
+    group = imgs.filter((i) => box.contains(i));
+    opener = el; lb.hidden = false; lb.classList.add('open'); lb.classList.toggle('single', group.length < 2);
+    document.documentElement.style.overflow = 'hidden';
+    show(group.indexOf(el)); $('lbX').focus();
+  };
+  const close = () => {
+    lb.classList.remove('open'); lb.hidden = true; big.removeAttribute('src');
+    document.documentElement.style.overflow = '';
+    if (opener) opener.focus({ preventScroll: true });
+  };
+  imgs.forEach((i) => {
+    i.classList.add('zoomable'); i.tabIndex = 0; i.setAttribute('role', 'button');
+    i.setAttribute('aria-label', 'הגדלת התמונה' + (i.alt ? ': ' + i.alt : ''));
+    i.addEventListener('click', () => open(i));
+    i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i); } });
+  });
+  $('lbX').onclick = close;
+  $('lbPrev').onclick = () => show(at - 1);
+  $('lbNext').onclick = () => show(at + 1);
+  lb.addEventListener('click', (e) => { if (e.target === lb || e.target.tagName === 'FIGURE') close(); });
+  document.addEventListener('keydown', (e) => {
+    if (lb.hidden) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft') show(at + 1); // RTL: left moves forward
+    else if (e.key === 'ArrowRight') show(at - 1);
+    else if (e.key === 'Tab') { // keep focus inside the viewer
+      const f = [...lb.querySelectorAll('button')].filter((b) => b.offsetParent);
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    }
+  });
+  let sx = null, sy = 0;
+  lb.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } else sx = null; }, { passive: true });
+  lb.addEventListener('touchend', (e) => {
+    if (sx == null || group.length < 2) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) show(at + (dx > 0 ? 1 : -1)); // RTL: swipe right = next
+  });
+})();
+</script>
 <button class="a11y-btn" id="a11yBtn" aria-label="תפריט נגישות" aria-expanded="false" aria-controls="a11yPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm9 7h-6v13h-2v-6h-2v6H9V9H3V7h18v2z"/></svg></button>
 <div class="a11y-panel" id="a11yPanel" role="dialog" aria-label="הגדרות נגישות" hidden>
   <h2>נגישות</h2>

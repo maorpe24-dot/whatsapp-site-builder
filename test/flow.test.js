@@ -1561,6 +1561,21 @@ test('visit counter: homepage and customer sites, people only, sources, admin no
   } finally { server.closeAllConnections(); server.close(); }
 });
 
+test('bold design: hero photo is a slideshow of the site photos (photo 1 first), with pause button; one photo = plain frame', async () => {
+  const { renderSite } = await import('../src/generator.js');
+  const base = { slug: 'show', business: { name: 'עסק', phone: '050-1234567', siteType: 'showcase' }, content: { headline: 'h', tagline: 't', cta: 'c', about: 'a', services: [], primaryColor: '#123456', accentColor: '#f59e0b', theme: 3 } };
+  const many = renderSite({ ...base, photos: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }, { theme: 3 });
+  const hero = many.slice(many.indexOf('id="heroShow"'), many.indexOf('</header>'));
+  assert.deepEqual([...hero.matchAll(/src="img\/([^"]+)"/g)].map((m) => m[1]), ['p1.jpg', 'p2.jpg', 'p3.jpg']);
+  assert.match(hero, /class="on" src="img\/p1\.jpg" alt="עסק - תמונה 1 מתוך 3"/);
+  assert.match(hero, /aria-label="עצירת המצגת"/);
+  assert.equal((hero.match(/class="dot"/g) || []).length, 3);
+  assert.match(many, /prefers-reduced-motion: reduce\)'\)\.matches/);
+  const one = renderSite({ ...base, photos: ['p1.jpg'] }, { theme: 3 });
+  assert.doesNotMatch(one, /heroShow|class="pp"/);
+  assert.match(one, /<div class="frame"><img class="on" src="img\/p1\.jpg"/);
+});
+
 test('setProfilePicture uploads the logo and saves the handle on the business profile', async () => {
   const { setProfilePicture } = await import('../src/whatsapp.js');
   const saved = { ...config.whatsapp };
