@@ -82,6 +82,10 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
   if (!cols.includes('approved')) db.exec('ALTER TABLE users ADD COLUMN approved INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('name')) db.exec('ALTER TABLE users ADD COLUMN name TEXT');
   if (!cols.includes('note')) db.exec('ALTER TABLE users ADD COLUMN note TEXT');
+  // Monthly payment reminders (billing.js).
+  for (const [c, t] of [['paid_until', 'TEXT'], ['reminded_for', 'TEXT'], ['reminders', 'INTEGER NOT NULL DEFAULT 0'], ['reminded_at', 'TEXT'], ['remind_error', 'TEXT'], ['pay_claimed', 'TEXT']]) {
+    if (!cols.includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${t}`);
+  }
   // Rows added by the code (e.g. a customer's income) carry a ref so they can be found again.
   if (!db.prepare('PRAGMA table_info(expenses)').all().some((c) => c.name === 'ref')) db.exec('ALTER TABLE expenses ADD COLUMN ref TEXT');
   return db;
@@ -115,6 +119,14 @@ export function setApproved(phone, approved, note) {
   db.prepare(`UPDATE users SET approved = ?, note = COALESCE(?, note), updated_at = datetime('now') WHERE phone = ?`)
     .run(approved ? 1 : 0, note ?? null, phone);
   return findUser(phone);
+}
+
+const BILLING_COLS = ['paid_until', 'reminded_for', 'reminders', 'reminded_at', 'remind_error', 'pay_claimed'];
+/** Updates a customer's monthly-payment fields (see billing.js). */
+export function setBilling(phone, fields) {
+  const keys = Object.keys(fields).filter((k) => BILLING_COLS.includes(k));
+  if (!keys.length) return;
+  db.prepare(`UPDATE users SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE phone = ?`).run(...keys.map((k) => fields[k] ?? null), phone);
 }
 
 export function setUserName(phone, name) {

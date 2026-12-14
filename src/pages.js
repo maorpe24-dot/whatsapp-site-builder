@@ -131,6 +131,18 @@ function siteCard(s, { siteUrl, serverIp, porkbunReady }) {
 </div></div>`;
 }
 
+const shortDay = (d) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : '');
+/** "Paid until" / "late since" line on an approved customer's card (monthly subscription). */
+function billingLine(b) {
+  if (!b) return '';
+  if (!b.due) return `<br><small style="color:#1a7f37">💳 המנוי שולם עד ${esc(shortDay(b.paidUntil))}</small>`;
+  const parts = [`💳 <b>המנוי לא שולם</b> מ-${esc(shortDay(b.paidUntil))}${b.daysLate ? ` (${b.daysLate} ימים)` : ''}`];
+  if (b.claimed) parts.push('<b style="color:#1a7f37">הלקוח כתב ששילם: בדוק בביט ולחץ "✅ שולם"</b>');
+  else if (b.reminders) parts.push(`נשלחו ${b.reminders} תזכורות`);
+  if (b.error) parts.push(`⚠️ תזכורת לא נשלחה: ${esc(b.error.slice(0, 120))}`);
+  return `<br><small style="color:#b45309">${parts.join(' · ')}</small>`;
+}
+
 /** "Confirm payment": income goes into the costs tab only after the admin presses it. */
 function paymentBtn(u) {
   const p = u.payment || {};
@@ -145,15 +157,18 @@ function customerCard({ u, c }) {
   return `<div class="card cust" data-q="${esc(search)}" data-status="${c.status}" style="border-inline-start:5px solid ${EDGE[c.status]}"><div class="row">
   <div class="main"><div class="t">${esc(c.business || u.name || '')} <small dir="ltr">${esc(phoneIL(u.phone))}</small></div>
     <small>${STATUS_LABEL[c.status]} · ${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` (שלב ${c.step}/${c.total})`} · ${esc(c.ago)}</small>
-    ${u.name && c.business ? `<br><small>בוואטסאפ: ${esc(u.name)}</small>` : ''}${u.note ? `<br><small>📝 ${esc(u.note)}</small>` : ''}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}${deliv}</div>
+    ${u.name && c.business ? `<br><small>בוואטסאפ: ${esc(u.name)}</small>` : ''}${u.note ? `<br><small>📝 ${esc(u.note)}</small>` : ''}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}${billingLine(u.billing)}${deliv}</div>
   <div class="acts">
     ${u.approved ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ אשר</button></form>`}
     ${paymentBtn(u)}
+    ${u.billing?.due ? `<form class="inline" method="post" action="/admin/users/paid" onsubmit="return confirm('לרשום ש-+${esc(u.phone)} שילם את המנוי ל-${esc(shortDay(u.billing.paidUntil))}?')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green">✅ שולם</button></form>` : ''}
     ${journeyBtn(u.phone)}
   </div>
   ${u.approved ? `<details class="more"><summary>⋯ עוד פעולות</summary><div class="box">
     <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
       <b>✉️ שלח הודעה</b><textarea name="text" rows="3" style="width:100%" required></textarea><br><label style="font-size:12px"><input type="checkbox" name="service" value="1"> הודעת שירות (לא פרסומת)</label><br><small style="color:#666">פרסומת: רק למי שהסכים מראש, לכתוב בהתחלה "פרסומת" ובסוף "להסרה השב הסר".</small><br><button class="green">שלח</button></form>
+    ${u.billing ? `<div><form class="inline" method="post" action="/admin/users/remind"><input type="hidden" name="phone" value="${esc(u.phone)}"><button title="שולח ללקוח עכשיו תזכורת לשלם את המנוי החודשי">📨 שלח תזכורת תשלום</button></form>
+    ${u.billing.due ? '' : `<form class="inline" method="post" action="/admin/users/paid" onsubmit="return confirm('לרשום תשלום מראש? התשלום הבא יזוז בחודש.')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey">💳 שילם מראש לחודש הבא</button></form>`}</div>` : ''}
     <div><form class="inline" method="post" action="/admin/users/reset"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" title="ההודעה הבאה שלו תתחיל מההתחלה">🔄 התחל מחדש</button></form>
     <form class="inline" method="post" action="/admin/users" onsubmit="return confirm('לחסום את +${esc(u.phone)}? הוא לא יוכל להשתמש בבוט.')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="red" name="action" value="block">חסום</button></form></div>
   </div></details>` : ''}
@@ -383,6 +398,7 @@ export function adminPage({ costs = null, sites, users, siteUrl, msg, requireApp
   rows.sort((a, b) => ORDER[a.c.status] - ORDER[b.c.status] || a.c.hours - b.c.hours);
   const pending = rows.filter((r) => !r.u.approved);
   const stuck = rows.filter((r) => r.c.status === 'stuck');
+  const unpaid = rows.filter((r) => r.u.billing?.due);
   const domainTodo = sites.filter(DOMAIN_NEEDS);
   const failedIn = incoming.filter((e) => e.error).length;
   const tile = (n, label, tab, filter, hot) => `<a class="tile${hot && n ? ' hot' : ''}" href="#${tab}" data-go="${tab}" data-filter="${filter || ''}"><b>${n}</b><span>${label}</span></a>`;
@@ -423,6 +439,7 @@ ${requireApproval ? '' : '<p>⚠️ אישור לקוחות כבוי (REQUIRE_AP
 </div>
 <div class="sec"><h2>⏳ ממתינים לאישור</h2><span class="cnt">${pending.length}</span></div>
 ${pending.map(customerCard).join('') || '<div class="empty">אין ממתינים 🎉</div>'}
+${unpaid.length ? `<div class="sec"><h2>💳 לא שילמו את המנוי החודשי</h2><span class="cnt hot">${unpaid.length}</span></div>${unpaid.map(customerCard).join('')}` : ''}
 ${stuck.length ? `<div class="sec"><h2>🔴 נתקעו באמצע</h2><span class="cnt">${stuck.length}</span></div>${stuck.slice(0, 5).map(customerCard).join('')}${stuck.length > 5 ? `<p><a href="#customers" data-go="customers" data-filter="stuck">לכל ${stuck.length} הלקוחות שנתקעו ←</a></p>` : ''}` : ''}
 ${domainTodo.length ? `<div class="sec"><h2>🌐 דומיינים שמחכים לטיפול</h2><span class="cnt">${domainTodo.length}</span></div>${domainTodo.map((s) => siteCard(s, { siteUrl, serverIp, porkbunReady })).join('')}` : ''}
 </section>
@@ -685,7 +702,7 @@ ${rows.map(({ u, c }) => `<tr style="background:${COLOR[c.status]}">
 </table></div>`;
 }
 
-export function settingsPage({ fields, msg, webhookUrl, verifyToken, users = [] }) {
+export function settingsPage({ fields, msg, webhookUrl, verifyToken, users = [], billing = {} }) {
   const row = (f) => `<tr><td><label for="${esc(f.key)}">${esc(f.label)}</label></td><td>
     ${f.secret
       ? `<input type="password" id="${esc(f.key)}" name="${esc(f.key)}" autocomplete="off" dir="ltr" style="width:100%" placeholder="${f.value ? 'מוגדר ✓ (השאר ריק כדי לא לשנות)' : 'לא מוגדר'}">
@@ -705,6 +722,11 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <p><small>ברגע שמספר חדש כותב לבוט (למשל "היי"), עוד לפני תשלום, תקבל הודעת וואטסאפ עם השם, המספר וההודעה הראשונה שלו. כדי שההתראה תגיע תמיד (גם אם לא כתבת לבוט יותר מ-24 שעות), לחץ פעם אחת על "הפעל התראות": זה יוצר תבנית הודעה ש-Meta מאשרים, בדרך כלל תוך כמה דקות. אפשר ללחוץ שוב כדי לראות אם אושרה. אם מופיעה שגיאה שלא נמצא מזהה WABA, הדבק בתיבה את המספר שמופיע אחרי <code>asset_id=</code> בכתובת של WhatsApp Manager.</small></p>
 <form method="post" action="/admin/settings/alert-template" style="display:inline"><input name="wabaId" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]{12,}" placeholder="WABA ID (אם צריך)" title="מזהה חשבון הוואטסאפ העסקי: המספר שאחרי asset_id= בכתובת של WhatsApp Manager" style="width:190px"> <button class="green">🔔 הפעל התראות</button></form>
 <form method="post" action="/admin/settings/test-alert" style="display:inline"><button>📨 שלח לי התראת בדיקה</button></form>
+</div>
+<div class="card" style="background:#fff;border:2px solid #b45309;border-radius:12px;padding:12px 14px;margin-bottom:12px"><b>💳 תזכורת תשלום חודשית ללקוחות</b> ${billing.on ? '<span style="color:#1a7f37;font-weight:700">פועלת</span>' : '<span style="color:#666">כבויה</span>'}${billing.template ? ` <small>(תבנית: ${esc({ APPROVED: 'מאושרת ✅', PENDING: 'ממתינה לאישור של Meta ⏳', REJECTED: 'נדחתה ❌' }[billing.template] || billing.template)})</small>` : ''}
+<p><small>בכל חודש, באותו יום שבו לחצת "💰 אשר תשלום" אצל הלקוח, הבוט שולח לו בוואטסאפ תזכורת לשלם ${esc(String(billing.price ?? 39))} ₪ בביט${billing.bit ? ` (<span dir="ltr">${esc(billing.bit)}</span>)` : ' (<b>צריך למלא קישור או מספר ביט בטבלה למטה</b>)'}, עם כפתור "שילמתי". אם לא שילם, תזכורת נוספת אחרי 3 ימים, ואז אתה מקבל הודעה. כשהלקוח לוחץ "שילמתי" אתה מקבל הודעה, ובלשונית "לקוחות" לוחצים "✅ שולם" כדי לרשום את התשלום. נשלח רק בימים א'-ה' 10:00-19:00 (ושישי עד 13:00). הלחיצה על "הפעל" יוצרת תבנית הודעה ש-Meta מאשרים, כדי שהתזכורת תגיע גם ללקוח שלא כתב לבוט זמן רב.</small></p>
+<form method="post" action="/admin/settings/pay-reminders" style="display:inline"><button class="green">💳 ${billing.on ? 'בדוק סטטוס תבנית' : 'הפעל תזכורות תשלום'}</button></form>
+${billing.on ? '<form method="post" action="/admin/settings/pay-reminders" style="display:inline"><button class="grey" name="action" value="off">⏸️ כבה</button></form>' : ''}
 </div>
 <div class="card" style="background:#fff;border:2px solid #25D366;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img src="/admin/settings/profile-picture.jpg" alt="לוגו SiteUp" width="64" height="64" style="border-radius:50%">
 <div style="flex:1;min-width:200px"><b>🖼️ תמונת הפרופיל של הבוט</b><br><small>מגדיר את הלוגו של SiteUp כתמונה העגולה שלקוחות רואים בצ'אט עם הבוט.</small></div>

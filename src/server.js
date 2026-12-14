@@ -8,7 +8,7 @@ import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setProfilePicture } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupPayTemplate, setProfilePicture } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { checkAddress, changeAddress, addressChangedText } from './rename.js';
@@ -23,6 +23,7 @@ import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
 import { visitCounter, visitStats, dayOf } from './visits.js';
 import * as costs from './costs.js';
+import * as billing from './billing.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
@@ -203,6 +204,7 @@ export function createApp({ io = whatsappIO } = {}) {
     fields: EDITABLE.map((f) => ({ ...f, value: getConfigValue(f.key) })),
     msg: req.query.msg || (geminiPause() ? `⚠️ שיפור AI ו"רקע שמתאים לעסק" מושבתים זמנית: ${explainGeminiError('quota') }` : ''), webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken,
     users: db.listUsers(),
+    billing: { on: billing.remindersOn(), template: db.getSetting('pay_template_status') || '', price: billing.monthlyPrice(), bit: String(config.brand.bitUrl || '').trim() },
   })));
   app.get('/admin/settings/check', adminAuth, async (req, res) => {
     const { lines } = await checkWhatsApp();
@@ -219,6 +221,21 @@ export function createApp({ io = whatsappIO } = {}) {
     if (r.status) db.setSetting('alert_template_status', r.status);
     const lines = [...r.lines];
     if (!config.admin.whatsapp) lines.push('⚠️ עדיין לא הוגדר "המספר שלך לקבלת התראות" למעלה. בלי זה לא יגיעו התראות.');
+    res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
+  });
+  // Monthly payment reminders: turn on (creates / checks the WhatsApp template) or off.
+  app.post('/admin/settings/pay-reminders', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    if (req.body.action === 'off') {
+      db.setSetting('billing_on', '0');
+      return res.redirect('/admin/settings?msg=' + encodeURIComponent('⏸️ תזכורות התשלום כובו.'));
+    }
+    const r = await setupPayTemplate({ wabaId: db.getSetting('whatsapp_waba_id') }).catch((e) => ({ ok: false, lines: [`❌ ${e.message}`] }));
+    if (r.wabaId) db.setSetting('whatsapp_waba_id', r.wabaId);
+    if (r.status) db.setSetting('pay_template_status', r.status);
+    db.setSetting('billing_on', '1');
+    const lines = ['✅ תזכורות התשלום החודשיות פועלות.', ...r.lines];
+    if (!String(config.brand.bitUrl || '').trim()) lines.push('⚠️ לא הוגדר קישור או מספר ביט (בטבלה למטה). בלי זה התזכורת לא תגיד ללקוח איך לשלם.');
+    if (!billing.monthlyPrice()) lines.push('⚠️ המנוי החודשי מוגדר 0 ₪, ולכן לא יישלחו תזכורות.');
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
   });
   // Sets the SiteUp logo (assets/siteup-profile.jpg) as the bot's WhatsApp profile picture.
@@ -381,7 +398,7 @@ export function createApp({ io = whatsappIO } = {}) {
     back(e.kind === 'income' ? '✅ ההכנסה נוספה' : '✅ ההוצאה נוספה');
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), payment: costs.customerPayment(u.phone) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), payment: costs.customerPayment(u.phone), billing: billing.status(u) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
 
   // ---------- data analytics + potential customers (leads) ----------
   // The tab loads this once when opened (about 2,000 leads is too much to put in the admin page itself).
@@ -463,10 +480,11 @@ export function createApp({ io = whatsappIO } = {}) {
     const phone = String(req.body.phone || '').replace(/\D/g, '');
     if (!db.findUser(phone)) return res.redirect('/admin?msg=' + encodeURIComponent('לקוח לא נמצא'));
     if (req.body.action === 'stop') {
-      costs.stopCustomerIncome(phone);
+      costs.stopCustomerIncome(phone); // no more payment reminders either (billing.status needs an active monthly fee)
       return res.redirect('/admin?msg=' + encodeURIComponent(`המנוי החודשי של +${phone} הופסק בעלויות מהיום.`));
     }
     costs.recordCustomerIncome(phone, db.findUser(phone)?.name || '');
+    billing.onApprove(phone); // this month is paid: the next payment reminder goes out in a month
     res.redirect('/admin?msg=' + encodeURIComponent(`התשלום של +${phone} אושר ונרשם כהכנסה (דמי הקמה + מנוי חודשי).`));
   });
 
@@ -492,6 +510,20 @@ export function createApp({ io = whatsappIO } = {}) {
       }
     }
     res.redirect('/admin?msg=' + encodeURIComponent(msg));
+  });
+
+  // Monthly payment: the admin confirms this month was paid (moves "paid until" a month ahead),
+  // or sends a reminder now.
+  app.post('/admin/users/paid', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    const next = billing.markPaid(phone);
+    res.redirect('/admin?msg=' + encodeURIComponent(next ? `✅ התשלום של +${phone} נרשם. התשלום הבא: ${billing.shortDate(next)}` : 'לקוח לא נמצא') + '#customers');
+  });
+  app.post('/admin/users/remind', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    const u = db.findUser(phone);
+    const err = u ? await billing.sendReminder(io, u) : 'לקוח לא נמצא';
+    res.redirect('/admin?msg=' + encodeURIComponent(err ? `❌ התזכורת לא נשלחה: ${err}` : `📨 נשלחה תזכורת תשלום ל-+${phone}`) + '#customers');
   });
 
   // Deleting moves the site's files to data/deleted-sites (recoverable by hand) and removes it from the DB.
@@ -624,6 +656,8 @@ export function createApp({ io = whatsappIO } = {}) {
     // Real costs from Anthropic / Meta ads / Hetzner (when their keys are set): now and every 6 hours.
     setTimeout(() => syncCosts().catch(() => {}), 20_000).unref();
     setInterval(() => syncCosts().catch(() => {}), 6 * 3600 * 1000).unref();
+    // Monthly payment reminders (only when turned on in the settings, at reasonable hours).
+    setInterval(() => billing.runReminders(io).catch((e) => console.error('pay reminders', e.message)), 3600 * 1000).unref();
     setInterval(async () => {
       for (const site of db.listSites().filter((x) => x.domain && x.domain_status === 'dns_pending')) {
         try { if ((await dnsStatus(site.domain)).root) await activateDomain(site); } catch (e) { console.error('dns check', site.domain, e.message); }

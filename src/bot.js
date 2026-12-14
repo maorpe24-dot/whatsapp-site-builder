@@ -17,6 +17,7 @@ import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProd
 import { socialUrl } from './generator.js';
 import { missingLegal } from './sitelegal.js';
 import { ALERT_TEMPLATE, templateParam } from './whatsapp.js';
+import * as billing from './billing.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
@@ -176,6 +177,9 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   }
   if (user.state === 'pending') user.state = 'new';
   else if (isNew) await alertNewContact(io, msg);
+
+  // ----- monthly payment: the customer answered a reminder with "שילמתי" -----
+  if (user.approved && billing.isPayClaim(user, msg)) return billing.claimPaid(io, user);
 
   const text = (msg.text || '').trim();
   const btn = msg.buttonId;
