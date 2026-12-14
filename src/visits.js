@@ -19,8 +19,12 @@ const isPage = (p) => p === '/' || p.endsWith('/') || p.endsWith('.html') || !/\
 /** Which counter a request belongs to: HOME, a site slug, or null (not a page we count). */
 export function visitSite(req) {
   if (req.method !== 'GET') return null;
-  const p = req.path || '/';
-  const host = String(req.hostname || '').toLowerCase().replace(/^www\./, '');
+  return pageSite(req.hostname, req.path || '/');
+}
+
+/** The counter for a page at host + path: HOME, a site slug, or null. */
+export function pageSite(hostname, p) {
+  const host = String(hostname || '').toLowerCase().replace(/^www\./, '');
   const preview = p.match(/^\/s\/([a-z0-9-]+)(\/.*)?$/);
   let slug = null;
   const ours = host && host !== 'localhost' ? ourHost(host) : '';
@@ -58,6 +62,33 @@ export function visitSource(req) {
   if (has(ref, 'tiktok.com')) return 'tiktok';
   if (ourHost(ref) !== null) return 'siteup';
   return ref.slice(0, 60);
+}
+
+export const CLICK_KINDS = ['whatsapp', 'call', 'email', 'map', 'facebook', 'instagram', 'tiktok', 'order'];
+
+/**
+ * Tiny script added to the homepage and every customer site: a click on a contact link
+ * (WhatsApp, phone, map, social) sends one beacon to /_c with the kind of link. Nothing else is sent.
+ */
+export const CLICK_SCRIPT = `<script>(function(){function k(h){h=h||'';if(/wa\\.me|whatsapp\\.com/i.test(h))return'whatsapp';if(/^tel:/i.test(h))return'call';if(/^mailto:/i.test(h))return'email';if(/waze\\.com|maps\\.app|google\\.[a-z.]+\\/maps|maps\\.google|goo\\.gl\\/maps/i.test(h))return'map';if(/facebook\\.com|fb\\.com|fb\\.me/i.test(h))return'facebook';if(/instagram\\.com/i.test(h))return'instagram';if(/tiktok\\.com/i.test(h))return'tiktok';return''}
+function s(x){try{navigator.sendBeacon('/_c',new Blob([x+' '+location.pathname],{type:'text/plain'}))}catch(e){}}
+window.__siteupClick=s;document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var x=k(a.getAttribute('href'));if(x)s(x)},true)})();</script>`;
+
+/** Adds the click script before </body> (once). */
+export const withClickScript = (html) => (html.includes('__siteupClick') ? html : html.replace(/<\/body>/i, `${CLICK_SCRIPT}\n</body>`));
+
+/** Beacon from CLICK_SCRIPT: "<kind> <page path>". Returns true when counted. */
+export function countClick(req, now = Date.now()) {
+  const ua = req.get('user-agent') || '';
+  if (!ua || BOT.test(ua)) return false;
+  const [kind, pagePath = '/'] = String(req.body || '').trim().split(/\s+/);
+  if (!CLICK_KINDS.includes(kind)) return false;
+  const site = pageSite(req.hostname, pagePath.startsWith('/') ? pagePath : '/');
+  if (!site) return false;
+  const day = dayOf(now);
+  const h = crypto.createHash('sha256').update(`${daySalt(day)}|${req.ip}|${ua}`).digest('hex').slice(0, 20);
+  db.recordClick({ day, site, kind, h });
+  return true;
 }
 
 function daySalt(day) {
@@ -100,12 +131,16 @@ export function visitCounter({ skip = () => false } = {}) {
 }
 
 /** Numbers for the admin "data" tab: today / 7 / 30 days, a daily chart, sources and top sites. */
-export function visitStats(rows, sites, now = Date.now(), days = 14) {
+export function visitStats(rows, sites, now = Date.now(), days = 14, clickRows = []) {
   const today = dayOf(now);
   const dayList = Array.from({ length: 30 }, (_, i) => dayOf(now - (29 - i) * 86400000));
   const since7 = dayList[23];
   const part = (filter) => {
     const r = rows.filter(filter);
+    const c = clickRows.filter(filter);
+    const csum = (from, kinds) => c.filter((x) => x.day >= from && (!kinds || kinds.includes(x.kind))).reduce((a, x) => a + x.uniques, 0);
+    const kinds = new Map();
+    for (const x of c) { const k = kinds.get(x.kind) || { n: 0, clicks: 0 }; k.n += x.uniques; k.clicks += x.clicks; kinds.set(x.kind, k); }
     const sum = (from, k) => r.filter((x) => x.day >= from).reduce((a, x) => a + x[k], 0);
     const perDay = dayList.slice(-days).map((d) => {
       const [, m, dd] = d.split('-');
@@ -119,6 +154,8 @@ export function visitStats(rows, sites, now = Date.now(), days = 14) {
       d7: { u: sum(since7, 'uniques'), v: sum(since7, 'views') },
       d30: { u: sum(dayList[0], 'uniques'), v: sum(dayList[0], 'views') },
       perDay,
+      contact: { today: csum(today, ['whatsapp', 'call']), d7: csum(since7, ['whatsapp', 'call']), d30: csum(dayList[0], ['whatsapp', 'call']) },
+      byClick: [...kinds.entries()].sort((a, b) => b[1].n - a[1].n).map(([label, k]) => ({ label, n: k.n, clicks: k.clicks })),
       bySource: [...src.entries()].filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([label, n]) => ({ label, n })),
     };
   };
@@ -130,14 +167,21 @@ export function visitStats(rows, sites, now = Date.now(), days = 14) {
     p.u += x.uniques; p.v += x.views; if (x.day >= since7) p.d7 += x.uniques;
     per.set(x.site, p);
   }
+  for (const x of clickRows) {
+    if (x.site === HOME || !['whatsapp', 'call', 'order'].includes(x.kind)) continue;
+    const p = per.get(x.site) || { u: 0, v: 0, d7: 0 };
+    p.contact = (p.contact || 0) + x.uniques;
+    per.set(x.site, p);
+  }
   const topSites = [...per.entries()].sort((a, b) => b[1].u - a[1].u).slice(0, 20).map(([slug, p]) => {
     const s = bySlug.get(slug);
-    return { label: (s?.business?.name || slug) + (s?.business?.demo ? ' (דוגמה)' : ''), slug, n: p.u, views: p.v, d7: p.d7 };
+    return { label: (s?.business?.name || slug) + (s?.business?.demo ? ' (דוגמה)' : ''), slug, n: p.u, views: p.v, d7: p.d7, contact: p.contact || 0 };
   });
   return {
     home: part((x) => x.site === HOME),
     sites: part((x) => x.site !== HOME),
     topSites,
     since: rows[0]?.day || null,
+    clicksSince: clickRows[0]?.day || null,
   };
 }

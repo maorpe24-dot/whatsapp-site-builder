@@ -5,6 +5,7 @@ import { config, sitesDir, siteUrl } from './config.js';
 import { homeUrl, siteHeadTags, siteRobotsTxt } from './seo.js';
 import { SHOWCASE_DESIGNS, designsFor, templateFor, isPremium } from './templates.js';
 import { PROMO, promoReady, schedulePromo } from './video.js';
+import { CLICK_SCRIPT } from './visits.js';
 import { A11Y_CSS, a11yWidget, legalLinks, accessibilityPage, privacyPage, termsPage, LEGAL_FILES, readableColor } from './sitelegal.js';
 export { readableColor };
 
@@ -169,6 +170,7 @@ function cartHtml(products, business, phone) {
     const lines = items.map(([i, q]) => q + ' × ' + P[i].name + (P[i].price != null ? ' (' + fmt(P[i].price * q) + ')' : ''));
     const text = 'היי, אני רוצה להזמין מהאתר:\\n' + lines.join('\\n') + '\\nסה"כ: ' + $('cartTotal').textContent
       + ($('cName').value ? '\\nשם: ' + $('cName').value : '') + ($('cNote').value ? '\\nהערות: ' + $('cNote').value : '');
+    if (window.__siteupClick) window.__siteupClick('order');
     window.open('https://wa.me/${phone}?text=' + encodeURIComponent(text), '_blank');
     cart = {}; save(); $('cart').classList.remove('open');
   };
@@ -374,6 +376,7 @@ ${isStore && products.length ? cartHtml(products, business, phone) : ''}
 <a class="float-wa" href="${esc(x.wa)}" aria-label="שליחת הודעת וואטסאפ לעסק" target="_blank" rel="noopener">${WA_SVG}</a>
 ${LIGHTBOX_HTML}
 ${a11yWidget()}
+${preview ? '' : CLICK_SCRIPT}
 </body>
 </html>
 `;

@@ -335,12 +335,16 @@ const LEADS_SCRIPT = String.raw`<script>
     if (!V) return '';
     const day = (i) => esc(i.label) + ': ' + i.n + ' מבקרים, ' + i.views + ' צפיות';
     const src = (items) => bars(items.map((i) => ({ label: SRC[i.label] || i.label, n: i.n })));
-    const part = (title, P, extra) => '<div class="sec"><h2>' + title + '</h2></div><div class="tiles">' + tile(P.today.u, 'מבקרים היום') + tile(P.d7.u, 'מבקרים ב-7 ימים') + tile(P.d30.u, 'מבקרים ב-30 יום') + tile(P.d30.v, 'צפיות בדפים ב-30 יום') + '</div>'
-      + '<div class="charts">' + box('מבקרים ביום', cols(P.perDay, day), '14 הימים האחרונים') + box('מאיפה הגיעו', src(P.bySource), '30 הימים האחרונים, לפי מבקרים') + (extra || '') + '</div>';
-    const top = bars(V.topSites, { val: (i) => i.n, tip: (i) => ' מבקרים ב-30 יום · ' + i.d7 + ' ב-7 ימים · ' + i.views + ' צפיות' });
+    const CK = { whatsapp: '💬 וואטסאפ', call: '📞 חיוג', order: '🛒 הזמנה בוואטסאפ', email: '✉️ מייל', map: '📍 מפה / ווייז', facebook: 'פייסבוק', instagram: 'אינסטגרם', tiktok: 'טיקטוק' };
+    const clicks = (P) => P.byClick && P.byClick.length ? bars(P.byClick.map((i) => ({ label: CK[i.label] || i.label, n: i.n, clicks: i.clicks })), { tip: (i) => ' אנשים · ' + i.clicks + ' לחיצות' }) : '<div class="muted">עדיין אף אחד לא לחץ</div>';
+    const part = (title, P, extra) => '<div class="sec"><h2>' + title + '</h2></div><div class="tiles">' + tile(P.today.u, 'מבקרים היום') + tile(P.d7.u, 'מבקרים ב-7 ימים') + tile(P.d30.u, 'מבקרים ב-30 יום') + tile(P.d30.v, 'צפיות בדפים ב-30 יום')
+      + (P.contact ? tile(P.contact.today, 'לחצו וואטסאפ / חיוג היום', true) + tile(P.contact.d7, 'לחצו וואטסאפ / חיוג ב-7 ימים') : '') + '</div>'
+      + '<div class="charts">' + box('מבקרים ביום', cols(P.perDay, day), '14 הימים האחרונים') + box('מאיפה הגיעו', src(P.bySource), '30 הימים האחרונים, לפי מבקרים')
+      + box('על מה לחצו', clicks(P), 'כמה אנשים לחצו על כל כפתור, 30 יום' + (V.clicksSince ? '' : '. הספירה מתחילה מעכשיו')) + (extra || '') + '</div>';
+    const top = bars(V.topSites, { val: (i) => i.n + (i.contact ? ' · 💬' + i.contact : ''), tip: (i) => ' מבקרים ב-30 יום · ' + i.d7 + ' ב-7 ימים · ' + i.views + ' צפיות · ' + (i.contact || 0) + ' לחצו וואטסאפ/חיוג' });
     return part('👀 כניסות לדף הבית של SiteUp', V.home)
       + part('👀 כניסות לאתרים של הלקוחות', V.sites, box('האתרים עם הכי הרבה מבקרים', top, '30 הימים האחרונים'))
-      + '<div class="muted" style="margin:-6px 0 14px">' + (V.since ? 'סופרים מ-' + esc(V.since.split('-').reverse().join('.')) + '. ' : 'הספירה מתחילה מעכשיו. ') + 'מבקר = אדם אחד ביום (בלי עוגיות). הכניסות שלך כשאתה מחובר לניהול לא נספרות, וגם לא רובוטים ותצוגות קישור בוואטסאפ.</div>';
+      + '<div class="muted" style="margin:-6px 0 14px">' + (V.since ? 'סופרים מ-' + esc(V.since.split('-').reverse().join('.')) + '. ' : 'הספירה מתחילה מעכשיו. ') + 'מבקר = אדם אחד ביום (בלי עוגיות). 💬 ליד אתר = כמה אנשים לחצו בו על וואטסאפ או חיוג. הכניסות שלך כשאתה מחובר לניהול לא נספרות, וגם לא רובוטים ותצוגות קישור בוואטסאפ.</div>';
   }
   function renderStats(){
     const L = D.stats.leads, S = D.stats.site;

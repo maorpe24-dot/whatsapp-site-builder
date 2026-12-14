@@ -21,7 +21,7 @@ import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithPortfolio, homeWithHowItWorks, ensureDemoSites } from './demos.js';
 import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
-import { visitCounter, visitStats, dayOf } from './visits.js';
+import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
 import * as billing from './billing.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
@@ -40,6 +40,11 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // Visit counter for the homepage and customer sites (the admin's own visits are not counted).
   app.use(visitCounter({ skip: (req) => validSession(req) }));
+  // Clicks on contact buttons (WhatsApp, call, map, social), sent by the small script in every page.
+  app.post('/_c', express.text({ type: () => true, limit: '300b' }), (req, res) => {
+    try { if (!validSession(req)) countClick(req); } catch (e) { console.error('click count failed', e.message); }
+    res.status(204).end();
+  });
 
   // ---------- serve customer sites by Host header ----------
   app.use((req, res, next) => {
@@ -408,7 +413,7 @@ export function createApp({ io = whatsappIO } = {}) {
     const customers = new Set(users.map((u) => u.phone));
     const sites = db.listSites();
     res.set('Cache-Control', 'no-store').json({
-      stats: { ...analytics({ leads, users, sites }), visits: visitStats(db.listVisits(dayOf(Date.now() - 29 * 86400000)), sites) },
+      stats: { ...analytics({ leads, users, sites }), visits: visitStats(db.listVisits(dayOf(Date.now() - 29 * 86400000)), sites, Date.now(), 14, db.listClicks(dayOf(Date.now() - 29 * 86400000))) },
       script: db.getSetting('leads:script') || '',
       leads: leads.map((l) => ({ id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0 })),
     });
@@ -794,7 +799,7 @@ export function createApp({ io = whatsappIO } = {}) {
   const HOME = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'home');
   app.use('/home', express.static(HOME, { maxAge: '1d', index: false }));
   app.get('/', (req, res, next) => (fs.existsSync(path.join(HOME, 'index.html'))
-    ? res.set('Cache-Control', 'no-cache').type('html').send(homeSeo(homeWithHowItWorks(homeWithPortfolio(fs.readFileSync(path.join(HOME, 'index.html'), 'utf8'))))) : next()));
+    ? res.set('Cache-Control', 'no-cache').type('html').send(withClickScript(homeSeo(homeWithHowItWorks(homeWithPortfolio(fs.readFileSync(path.join(HOME, 'index.html'), 'utf8')))))) : next()));
   app.get('/', (req, res) => res.send('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>בונה אתרים בוואטסאפ</title><body style="font-family:system-ui;text-align:center;padding:60px"><h1>אתר לעסק שלך, ישר מהוואטסאפ</h1><p>שלחו לנו הודעה ונבנה לכם אתר תוך דקות.</p><p style="margin-top:40px;font-size:.9rem"><a href="/privacy">מדיניות פרטיות</a> · <a href="/terms">תנאי שימוש</a> · <a href="/data-deletion">מחיקת מידע</a> · <a href="/accessibility">הצהרת נגישות</a></p></body></html>'));
   // Search engines: what to crawl on the main domain, and a list of every page to index (incl. customer sites).
   app.get('/robots.txt', (req, res) => res.type('text/plain').set('Cache-Control', 'max-age=3600').send(robotsTxt()));
