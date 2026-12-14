@@ -246,3 +246,41 @@ export async function setupAlertTemplate({ wabaId: saved, adminUrl }, fetchImpl 
   if (!r.ok) return { ok: false, wabaId, lines: [`❌ יצירת תבנית ההתראות נכשלה: ${d.error?.error_user_msg || d.error?.message || r.status}`] };
   return { ok: d.status === 'APPROVED', wabaId, status: d.status || 'PENDING', lines: [statusLine(d.status || 'PENDING')] };
 }
+
+/**
+ * Sets the bot's WhatsApp profile picture (the round photo customers see next to "SiteUp").
+ * Meta flow: open a resumable upload session on the app, send the image bytes to get a handle,
+ * then save that handle on the number's business profile. Returns Hebrew result lines.
+ */
+export async function setProfilePicture(image, { type = 'image/jpeg' } = {}, fetchImpl = fetch) {
+  const { token, phoneNumberId } = config.whatsapp;
+  if (!token) return { ok: false, lines: ['❌ לא הוגדר טוקן של WhatsApp.'] };
+  if (!phoneNumberId) return { ok: false, lines: ['❌ לא הוגדר Phone number ID.'] };
+  const json = (r) => r.json().catch(() => ({}));
+  const why = (d, r) => d.error?.error_user_msg || d.error?.message || r.status;
+  try {
+    const dbg = await fetchImpl(graph(`debug_token?input_token=${encodeURIComponent(token)}`), { headers: { Authorization: `Bearer ${token}` } });
+    const appId = (await json(dbg)).data?.app_id;
+    if (!appId) return { ok: false, lines: ['❌ לא הצלחתי לזהות את אפליקציית Meta של הטוקן.'] };
+    let r = await fetchImpl(graph(`${appId}/uploads?file_length=${image.length}&file_type=${encodeURIComponent(type)}`), {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` },
+    });
+    let d = await json(r);
+    if (!r.ok || !d.id) return { ok: false, lines: [`❌ פתיחת העלאה ב-Meta נכשלה: ${why(d, r)}`] };
+    r = await fetchImpl(graph(d.id), {
+      method: 'POST', headers: { Authorization: `OAuth ${token}`, file_offset: '0' }, body: image,
+    });
+    d = await json(r);
+    if (!r.ok || !d.h) return { ok: false, lines: [`❌ העלאת התמונה ל-Meta נכשלה: ${why(d, r)}`] };
+    r = await fetchImpl(graph(`${phoneNumberId}/whatsapp_business_profile`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', profile_picture_handle: d.h }),
+    });
+    d = await json(r);
+    if (!r.ok) return { ok: false, lines: [`❌ שמירת תמונת הפרופיל נכשלה: ${why(d, r)}`] };
+    return { ok: true, lines: ['✅ הלוגו של SiteUp הוגדר כתמונת הפרופיל של הבוט בוואטסאפ. אצל לקוחות זה יכול להתעדכן תוך כמה דקות.'] };
+  } catch (e) {
+    return { ok: false, lines: [`❌ לא הצלחתי להתחבר ל-Meta (${e.message}).`] };
+  }
+}

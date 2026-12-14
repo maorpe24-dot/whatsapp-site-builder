@@ -1560,3 +1560,26 @@ test('visit counter: homepage and customer sites, people only, sources, admin no
     assert.equal((await r.json()).stats.visits.sites.d7.u, 2);
   } finally { server.closeAllConnections(); server.close(); }
 });
+
+test('setProfilePicture uploads the logo and saves the handle on the business profile', async () => {
+  const { setProfilePicture } = await import('../src/whatsapp.js');
+  const saved = { ...config.whatsapp };
+  config.whatsapp.token = 'tok'; config.whatsapp.phoneNumberId = '555';
+  const calls = [];
+  const fake = async (url, opts = {}) => {
+    calls.push({ url, opts });
+    const json = (d) => ({ ok: true, status: 200, json: async () => d });
+    if (url.includes('debug_token')) return json({ data: { app_id: '999' } });
+    if (url.includes('999/uploads')) return json({ id: 'upload:abc' });
+    if (url.includes('upload:abc')) return json({ h: 'HANDLE' });
+    return json({ success: true });
+  };
+  try {
+    const r = await setProfilePicture(Buffer.from('img'), {}, fake);
+    assert.equal(r.ok, true);
+    assert.match(calls[1].url, /999\/uploads\?file_length=3&file_type=image%2Fjpeg/);
+    assert.equal(calls[2].opts.headers.Authorization, 'OAuth tok');
+    assert.match(calls[3].url, /555\/whatsapp_business_profile/);
+    assert.equal(JSON.parse(calls[3].opts.body).profile_picture_handle, 'HANDLE');
+  } finally { Object.assign(config.whatsapp, saved); }
+});

@@ -8,7 +8,7 @@ import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setProfilePicture } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { checkAddress, changeAddress, addressChangedText } from './rename.js';
@@ -219,6 +219,16 @@ export function createApp({ io = whatsappIO } = {}) {
     const lines = [...r.lines];
     if (!config.admin.whatsapp) lines.push('⚠️ עדיין לא הוגדר "המספר שלך לקבלת התראות" למעלה. בלי זה לא יגיעו התראות.');
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
+  });
+  // Sets the SiteUp logo (assets/siteup-profile.jpg) as the bot's WhatsApp profile picture.
+  app.post('/admin/settings/profile-picture', adminAuth, async (req, res) => {
+    const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'siteup-profile.jpg');
+    const r = await fs.promises.readFile(file).then((img) => setProfilePicture(img))
+      .catch((e) => ({ ok: false, lines: [`❌ ${e.message}`] }));
+    res.redirect('/admin/settings?msg=' + encodeURIComponent(r.lines.join('\n')));
+  });
+  app.get('/admin/settings/profile-picture.jpg', adminAuth, (req, res) => {
+    res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'siteup-profile.jpg'));
   });
   // Sends the owner a sample "new customer" alert, exactly like a real one.
   app.post('/admin/settings/test-alert', adminAuth, async (req, res) => {
