@@ -101,3 +101,77 @@ test('the wrong Claude Pro entry is replaced by Claude Max', () => {
   assert.ok(!labels.some((l) => /Claude Pro/.test(l)));
   assert.equal(labels.filter((l) => /Claude Max/.test(l)).length, 1);
 });
+
+const sync = await import('../src/costsync.js');
+const { config } = await import('../src/config.js');
+const jsonRes = (body, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => body });
+
+test('real Claude bill from Anthropic replaces the estimate for its days', async () => {
+  db.setUsageCost({ day: '2026-12-07', kind: 'claude', costUsd: 1 });
+  config.costs.anthropicAdminKey = 'sk-ant-admin-x';
+  const urls = [];
+  const fake = async (url, opts) => {
+    urls.push(url); assert.equal(opts.headers['x-api-key'], 'sk-ant-admin-x');
+    return jsonRes(url.includes('page=') ? { data: [{ starting_at: '2026-12-08T00:00:00Z', results: [{ amount: '50' }] }], has_more: false }
+      : { data: [{ starting_at: '2026-12-07T00:00:00Z', results: [{ amount: '250.5' }, { amount: '49.5' }] }], has_more: true, next_page: 'p2' });
+  };
+  assert.equal(await sync.syncAnthropic(fake), 2);
+  assert.equal(urls.length, 2);
+  const rows = db.listUsageCosts().filter((r) => r.kind === 'claude_actual');
+  assert.deepEqual(rows.map((r) => [r.day, r.cost_usd]), [['2026-12-07', 3], ['2026-12-08', 0.5]]);
+  await sync.syncAnthropic(fake); // pulling again replaces, never adds
+  assert.equal(db.listUsageCosts().filter((r) => r.kind === 'claude_actual').reduce((s, r) => s + r.cost_usd, 0), 3.5);
+  const now = new Date('2026-12-20T00:00:00Z');
+  const before = costs.summary({ now }).categories.find((c) => c.key === 'claude').total;
+  db.setUsageCost({ day: '2026-12-07', kind: 'claude', costUsd: 100 }); // estimate on a day with a real bill: ignored
+  assert.equal(costs.summary({ now }).categories.find((c) => c.key === 'claude').total, before);
+  config.costs.anthropicAdminKey = '';
+});
+
+test('Meta ad spend is pulled per day and replaces the hand-entered boosts', async () => {
+  db.addExpense({ category: 'marketing', label: 'קידום פוסטים בפייסבוק 10-12.12 (קבלות Meta)', amount: 6.56, currency: 'USD', period: 'once', start: '2026-12-12' });
+  config.costs.metaAdAccount = 'act_28010186';
+  config.costs.metaAdsToken = 'tok';
+  const fake = async (url) => jsonRes(url.includes('/insights') ? { data: [{ date_start: '2026-12-10', spend: '1.62' }, { date_start: '2026-12-11', spend: '3.10' }] } : { currency: 'USD' });
+  assert.equal(await sync.syncMetaAds(fake), 2);
+  const m = costs.summary().categories.find((c) => c.key === 'marketing');
+  assert.ok(Math.abs(m.total - 4.72 * 4) < 1e-9);
+  assert.ok(!db.listExpenses().some((e) => e.label.startsWith('קידום פוסטים')));
+  config.costs.metaAdAccount = '';
+});
+
+test('Hetzner price change closes the old server line and starts a new one', async () => {
+  for (const e of db.listExpenses()) db.deleteExpense(e.id);
+  db.addExpense({ category: 'server', label: 'שרת', amount: 8.99, currency: 'USD', period: 'month', start: '2026-12-06' });
+  config.costs.hetznerToken = 'h';
+  const servers = [{ name: 'site-bot-2', backup_window: '22-02', datacenter: { location: { name: 'nbg1' } }, server_type: { prices: [{ location: 'nbg1', price_monthly: { gross: '7.4900' } }] } }];
+  const fake = async (url) => jsonRes(url.includes('pricing') ? { pricing: { currency: 'USD', server_backup: { percentage: '20.0' } } } : { servers });
+  assert.equal(await sync.syncHetzner(fake), 8.99);
+  let rows = db.listExpenses().filter((e) => e.category === 'server');
+  assert.equal(rows.length, 2);
+  assert.ok(rows.find((e) => e.label === 'שרת').end);
+  assert.equal(rows.find((e) => /אוטומטית/.test(e.label)).amount, 8.99);
+  await sync.syncHetzner(fake); // same price: nothing changes
+  assert.equal(db.listExpenses().filter((e) => e.category === 'server').length, 2);
+  config.costs.hetznerToken = '';
+});
+
+test('approving a customer records setup + monthly income once; blocking stops the monthly fee', async () => {
+  const server = createApp({ io: { sendText: async () => {}, sendButtons: async () => {} } }).listen(0);
+  const base = `http://localhost:${server.address().port}`;
+  try {
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: 'pw' }) });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const post = (action) => fetch(`${base}/admin/users`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phone: '0507777777', action }) });
+    await post('approve'); await post('approve');
+    const inc = () => db.listExpenses().filter((e) => e.kind === 'income' && /972507777777/.test(e.label));
+    assert.equal(inc().length, 2);
+    assert.equal(inc().find((e) => e.period === 'once').amount, 300);
+    assert.equal(inc().find((e) => e.period === 'month').amount, 39);
+    await post('block');
+    assert.ok(inc().find((e) => e.period === 'month').end);
+    await post('approve');
+    assert.equal(inc().find((e) => e.period === 'month').end, null);
+    assert.equal(inc().length, 2);
+  } finally { server.close(); }
+});

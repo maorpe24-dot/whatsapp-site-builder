@@ -14,6 +14,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from './config.js';
 import * as db from './db.js';
 
+/** The day SiteUp started (first server). Synced provider costs are counted from here. */
+export const PROJECT_START = '2026-12-06';
+
 // ---------- price list (USD) ----------
 /** Claude prices per million tokens [input, output] (platform.claude.com/docs/en/about-claude/pricing). */
 export const CLAUDE_PRICES = {
@@ -47,6 +50,8 @@ export const CATEGORIES = {
   marketing: '📣 פרסום ושיווק',
   other: '📦 אחר',
 };
+/** Usage kinds that belong to another category (synced from the providers). */
+const KIND_CAT = { claude_actual: 'claude', ads: 'marketing' };
 export const PERIODS = { month: 'כל חודש', year: 'כל שנה', once: 'חד פעמי' };
 
 // ---------- who is this cost for ----------
@@ -148,16 +153,22 @@ export function summary({ now = new Date(), customers = {} } = {}) {
   const m0 = monthStart(now);
   const mDay = today(m0);
   const cats = Object.fromEntries(Object.keys(CATEGORIES).map((k) => [k, { total: 0, month: 0, auto: 0, units: 0 }]));
-  const cat = (k) => cats[k] || cats.other;
+  const cat = (k) => cats[KIND_CAT[k] || k] || cats.other;
   const usage = db.listUsageCosts();
+  // Days with the real Claude bill (from Anthropic) replace our own estimate for those days.
+  const actualDays = new Set(usage.filter((r) => r.kind === 'claude_actual').map((r) => r.day));
   const perWho = {};
   let firstDay = null;
   for (const r of usage) {
     const v = r.cost_usd * rate;
     const c = cat(r.kind);
-    c.total += v; c.auto += v; c.units += r.units;
-    if (r.day >= mDay) c.month += v;
-    if (r.who) {
+    const estimateReplaced = r.kind === 'claude' && actualDays.has(r.day);
+    if (!estimateReplaced) {
+      c.total += v; c.auto += v;
+      if (r.day >= mDay) c.month += v;
+    }
+    if (r.kind !== 'claude_actual' && r.kind !== 'ads') c.units += r.units;
+    if (r.who && !KIND_CAT[r.kind]) {
       const p = (perWho[r.who] ||= { who: r.who, name: customers[r.who] || '', total: 0, month: 0, kinds: {} });
       p.total += v; if (r.day >= mDay) p.month += v;
       p.kinds[r.kind] = (p.kinds[r.kind] || 0) + v;
@@ -181,7 +192,7 @@ export function summary({ now = new Date(), customers = {} } = {}) {
   const month = Object.values(cats).reduce((s, c) => s + c.month, 0);
   // Usage this month so far, as a pace for the whole month.
   const dayOfMonth = (now - m0) / DAY;
-  const autoMonth = usage.filter((r) => r.day >= mDay && r.kind !== 'domain') // a domain purchase is not a monthly pace
+  const autoMonth = usage.filter((r) => r.day >= mDay && r.kind !== 'domain' && !(r.kind === 'claude' && actualDays.has(r.day))) // a domain purchase is not a monthly pace
     .reduce((s, r) => s + r.cost_usd * rate, 0);
   const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
   const monthForecast = monthlyFixed + (dayOfMonth >= 1 ? autoMonth / dayOfMonth * daysInMonth : autoMonth);
@@ -192,4 +203,27 @@ export function summary({ now = new Date(), customers = {} } = {}) {
     perCustomer: Object.values(perWho).sort((a, b) => b.total - a.total),
     expenses, trackingSince: firstDay, recent,
   };
+}
+
+// ---------- income from customers (recorded when the admin approves / blocks them) ----------
+/**
+ * A customer was approved (= paid, by the business rule): record the setup fee once and the monthly
+ * fee from today. Prices come from the settings. Safe to call again: each row is added only once.
+ */
+export function recordCustomerIncome(phone, name = '', day = today()) {
+  const who = name ? `${name} (+${phone})` : `+${phone}`;
+  const setup = Number(config.pricing.setup || 300);
+  const monthly = Number(config.pricing.monthly ?? 39);
+  if (setup > 0 && !db.findExpenseByRef(`income-setup:${phone}`)) {
+    db.addExpense({ kind: 'income', category: 'other', label: `דמי הקמה – ${who}`, amount: setup, currency: 'ILS', period: 'once', start: day, ref: `income-setup:${phone}` });
+  }
+  const m = db.findExpenseByRef(`income-monthly:${phone}`);
+  if (monthly > 0 && !m) {
+    db.addExpense({ kind: 'income', category: 'other', label: `מנוי חודשי – ${who}`, amount: monthly, currency: 'ILS', period: 'month', start: day, ref: `income-monthly:${phone}` });
+  } else if (m?.end) db.updateExpense(m.id, { ...m, end: null }); // approved again after a block
+}
+/** A customer was blocked: their monthly fee stops today. */
+export function stopCustomerIncome(phone, day = today()) {
+  const m = db.findExpenseByRef(`income-monthly:${phone}`);
+  if (m && !m.end) db.updateExpense(m.id, { ...m, end: day });
 }

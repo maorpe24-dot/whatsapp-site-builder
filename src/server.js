@@ -23,6 +23,7 @@ import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
 import { visitCounter, visitStats, dayOf } from './visits.js';
 import * as costs from './costs.js';
+import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -353,8 +354,13 @@ export function createApp({ io = whatsappIO } = {}) {
     const customers = {};
     for (const u of db.listUsers()) customers[u.phone] = u.name || '';
     for (const s of db.listSites()) customers[s.owner_phone] = s.business?.name || customers[s.owner_phone] || '';
-    return costs.summary({ customers });
+    return { ...costs.summary({ customers }), sync: syncStatus() };
   }
+  app.post('/admin/costs/sync', adminAuth, async (req, res) => {
+    await syncCosts();
+    const bad = Object.entries(syncStatus()).filter(([, v]) => v && !v.ok).map(([k, v]) => `${k}: ${v.msg}`);
+    res.redirect(`/admin?msg=${encodeURIComponent(bad.length ? `⚠️ ${bad.join('\n')}` : '🔄 העלויות עודכנו מהספקים')}#costs`);
+  });
   app.post('/admin/costs', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
     const b = req.body;
     const back = (m) => res.redirect(`/admin?msg=${encodeURIComponent(m)}#costs`);
@@ -459,6 +465,9 @@ export function createApp({ io = whatsappIO } = {}) {
     const before = db.findUser(phone);
     const approve = req.body.action !== 'block';
     db.setApproved(phone, approve, req.body.note || null);
+    // Approved = paid: the setup fee and the monthly fee go into the costs tab as income.
+    if (approve && !before?.approved) costs.recordCustomerIncome(phone, db.findUser(phone)?.name || '');
+    if (!approve && before?.approved) costs.stopCustomerIncome(phone);
     let msg = approve ? `+${phone} אושר` : `+${phone} נחסם`;
     if (approve && !before?.approved) {
       try {
@@ -599,6 +608,9 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // Domains waiting for DNS: check every 5 minutes and switch them on by themselves.
   if (!process.env.NODE_TEST_CONTEXT) {
+    // Real costs from Anthropic / Meta ads / Hetzner (when their keys are set): now and every 6 hours.
+    setTimeout(() => syncCosts().catch(() => {}), 20_000).unref();
+    setInterval(() => syncCosts().catch(() => {}), 6 * 3600 * 1000).unref();
     setInterval(async () => {
       for (const site of db.listSites().filter((x) => x.domain && x.domain_status === 'dns_pending')) {
         try { if ((await dnsStatus(site.domain)).root) await activateDomain(site); } catch (e) { console.error('dns check', site.domain, e.message); }
