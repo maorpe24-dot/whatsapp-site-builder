@@ -10,6 +10,7 @@ process.env.ADMIN_WHATSAPP = '972599999999';
 
 const db = await import('../src/db.js');
 const billing = await import('../src/billing.js');
+const costs = await import('../src/costs.js');
 const { config } = await import('../src/config.js');
 const { handleIncoming } = await import('../src/bot.js');
 const { createApp } = await import('../src/server.js');
@@ -25,6 +26,8 @@ function fakeIO() {
     sendTemplate: async (to, name, lang, params, quick) => sent.push({ to, name, params, quick }),
   };
 }
+// The admin approved the number and pressed "💰 אשר תשלום" on that day.
+const pay = (phone, day) => { db.setApproved(phone, true); costs.recordCustomerIncome(phone, '', day); billing.onApprove(phone, day); };
 // Tuesday 11:00 in Israel
 const TUE = (day) => new Date(`${day}T09:00:00Z`);
 
@@ -43,9 +46,9 @@ test('only at reasonable hours: weekdays 10-19, Friday until 13, never Shabbat',
 
 test('approval covers a month; on the due day a reminder goes out, again 3 days later, then the owner is told', async () => {
   const phone = '972501110001';
-  db.setApproved(phone, true);
+  pay(phone, '2026-12-15');
   db.setUserName(phone, 'דנה כהן');
-  billing.onApprove(phone, '2026-12-15');
+
   const io = fakeIO();
   db.setSetting('billing_on', '1');
 
@@ -82,8 +85,8 @@ test('approval covers a month; on the due day a reminder goes out, again 3 days 
 
 test('turned off, or the template is not approved: plain message with a "שילמתי" button', async () => {
   const phone = '972501110002';
-  db.setApproved(phone, true);
-  billing.onApprove(phone, '2026-12-15');
+  pay(phone, '2026-12-15');
+
   const io = fakeIO();
   db.setSetting('billing_on', '0');
   assert.equal(await billing.runReminders(io, new Date('2027-01-15T09:00:00Z')), 0);
@@ -100,8 +103,8 @@ test('turned off, or the template is not approved: plain message with a "שיל�
 
 test('a failed send is kept for the admin and retried the next day', async () => {
   const phone = '972501110003';
-  db.setApproved(phone, true);
-  billing.onApprove(phone, '2026-12-15');
+  pay(phone, '2026-12-15');
+
   db.setSetting('billing_on', '1');
   const bad = { sendText: async () => {}, sendButtons: async () => { throw new Error('131047 re-engagement'); } };
   await billing.runReminders(bad, new Date('2027-01-15T09:00:00Z'));
@@ -120,8 +123,8 @@ test('a failed send is kept for the admin and retried the next day', async () =>
 
 test('customer presses "שילמתי": thanked, owner told, no more reminders this month', async () => {
   const phone = '972501110004';
-  db.setApproved(phone, true);
-  billing.onApprove(phone, '2026-11-01');
+  pay(phone, '2026-11-01');
+
   const io = fakeIO();
   // "שילמתי" typed when nothing is due goes to the normal bot flow, not the payment handler
   db.setBilling(phone, { paid_until: '2099-01-01' });
@@ -145,7 +148,7 @@ test('a customer approved before this feature gets the next date counted from ap
 
 test('admin: unpaid customer shows on the card with "✅ שולם", which moves the date; settings turn reminders on', async () => {
   const phone = '972501110006';
-  db.setApproved(phone, true);
+  pay(phone, '2025-12-01');
   db.setBilling(phone, { paid_until: '2026-01-01' });
   const server = createApp({ io: fakeIO() }).listen(0);
   const base = `http://localhost:${server.address().port}`;
@@ -158,6 +161,12 @@ test('admin: unpaid customer shows on the card with "✅ שולם", which moves 
     r = await fetch(`${base}/admin/users/paid`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phone }) });
     assert.match(decodeURIComponent(r.headers.get('location')), /התשלום הבא: 01\.02/);
     assert.equal(db.findUser(phone).paid_until, '2026-02-01');
+    // "💰 אשר תשלום" starts the monthly cycle; "⏹ הפסיק לשלם" ends the reminders
+    db.setApproved('972501110008', true);
+    await fetch(`${base}/admin/users/payment`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phone: '972501110008', action: 'paid' }) });
+    assert.ok(db.findUser('972501110008').paid_until > new Date().toISOString().slice(0, 10));
+    await fetch(`${base}/admin/users/payment`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phone: '972501110008', action: 'stop' }) });
+    assert.equal(billing.status(db.findUser('972501110008')), null);
     html = await (await fetch(`${base}/admin/settings`, { headers: { cookie } })).text();
     assert.match(html, /תזכורת תשלום חודשית/);
     r = await fetch(`${base}/admin/settings/pay-reminders`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({}) });
@@ -165,6 +174,17 @@ test('admin: unpaid customer shows on the card with "✅ שולם", which moves 
     r = await fetch(`${base}/admin/settings/pay-reminders`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ action: 'off' }) });
     assert.equal(db.getSetting('billing_on'), '0');
   } finally { server.close(); }
+});
+
+test('no reminders for an approved customer whose payment was never confirmed, or who stopped paying', () => {
+  const phone = '972501110007';
+  db.setApproved(phone, true);
+  assert.equal(billing.status(db.findUser(phone)), null);
+  pay(phone, '2026-10-01');
+  assert.equal(billing.status(db.findUser(phone), '2026-12-14').due, true);
+  costs.stopCustomerIncome(phone, '2026-12-14');
+  assert.equal(billing.status(db.findUser(phone), '2026-12-14'), null);
+  assert.equal(billing.dueCustomers('2026-12-14').some((x) => x.phone === phone), false);
 });
 
 test('payment template: utility, does not start or end with a variable, quick reply "שילמתי"', async () => {

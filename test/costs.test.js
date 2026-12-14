@@ -129,6 +129,7 @@ test('real Claude bill from Anthropic replaces the estimate for its days', async
 });
 
 test('Meta ad spend is pulled per day and replaces the hand-entered boosts', async () => {
+  for (const e of db.listExpenses().filter((x) => x.category === 'marketing')) db.deleteExpense(e.id);
   db.addExpense({ category: 'marketing', label: 'קידום פוסטים בפייסבוק 10-12.12 (קבלות Meta)', amount: 6.56, currency: 'USD', period: 'once', start: '2026-12-12' });
   config.costs.metaAdAccount = 'act_28010186';
   config.costs.metaAdsToken = 'tok';
@@ -156,22 +157,30 @@ test('Hetzner price change closes the old server line and starts a new one', asy
   config.costs.hetznerToken = '';
 });
 
-test('approving a customer records setup + monthly income once; blocking stops the monthly fee', async () => {
+test('income is recorded only after "confirm payment"; blocking or "stopped paying" ends the monthly fee', async () => {
   const server = createApp({ io: { sendText: async () => {}, sendButtons: async () => {} } }).listen(0);
   const base = `http://localhost:${server.address().port}`;
   try {
     const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: 'pw' }) });
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const post = (action) => fetch(`${base}/admin/users`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phone: '0507777777', action }) });
-    await post('approve'); await post('approve');
+    const pay = (action) => fetch(`${base}/admin/users/payment`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phone: '972507777777', action }) });
     const inc = () => db.listExpenses().filter((e) => e.kind === 'income' && /972507777777/.test(e.label));
+    await post('approve');
+    assert.equal(inc().length, 0); // approving alone records nothing
+    assert.match(await (await fetch(`${base}/admin`, { headers: { cookie } })).text(), /אשר תשלום/);
+    await pay('paid'); await pay('paid');
     assert.equal(inc().length, 2);
     assert.equal(inc().find((e) => e.period === 'once').amount, 300);
     assert.equal(inc().find((e) => e.period === 'month').amount, 39);
     await post('block');
     assert.ok(inc().find((e) => e.period === 'month').end);
     await post('approve');
+    assert.ok(inc().find((e) => e.period === 'month').end); // re-approving doesn't restart the fee
+    await pay('paid');
     assert.equal(inc().find((e) => e.period === 'month').end, null);
+    await pay('stop');
+    assert.ok(inc().find((e) => e.period === 'month').end);
     assert.equal(inc().length, 2);
   } finally { server.close(); }
 });

@@ -143,6 +143,14 @@ function billingLine(b) {
   return `<br><small style="color:#b45309">${parts.join(' · ')}</small>`;
 }
 
+/** "Confirm payment": income goes into the costs tab only after the admin presses it. */
+function paymentBtn(u) {
+  const p = u.payment || {};
+  const form = (action, cls, label, ask) => `<form class="inline" method="post" action="/admin/users/payment"${ask ? ` onsubmit="return confirm('${ask}')"` : ''}><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="${cls}" name="action" value="${action}">${label}</button></form>`;
+  if (p.monthly) return `<small style="color:#1a7f37">💰 משלם</small> ${form('stop', 'grey', '⏹ הפסיק לשלם', 'להפסיק את המנוי החודשי שלו בעלויות מהיום?')}`;
+  return form('paid', 'blue', p.setup ? '💰 חזר לשלם' : '💰 אשר תשלום', `לאשר שהלקוח שילם? דמי ההקמה והמנוי החודשי יירשמו כהכנסה.`);
+}
+
 function customerCard({ u, c }) {
   const deliv = u.delivery ? `<br><small style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : '';
   const search = [u.phone, phoneIL(u.phone), phoneIL(u.phone).replace('-', ''), u.name, u.note, c.business, c.category].join(' ').toLowerCase();
@@ -151,7 +159,8 @@ function customerCard({ u, c }) {
     <small>${STATUS_LABEL[c.status]} · ${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` (שלב ${c.step}/${c.total})`} · ${esc(c.ago)}</small>
     ${u.name && c.business ? `<br><small>בוואטסאפ: ${esc(u.name)}</small>` : ''}${u.note ? `<br><small>📝 ${esc(u.note)}</small>` : ''}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}${billingLine(u.billing)}${deliv}</div>
   <div class="acts">
-    ${u.approved ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ שילם, אשר</button></form>`}
+    ${u.approved ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ אשר</button></form>`}
+    ${paymentBtn(u)}
     ${u.billing?.due ? `<form class="inline" method="post" action="/admin/users/paid" onsubmit="return confirm('לרשום ש-+${esc(u.phone)} שילם את המנוי ל-${esc(shortDay(u.billing.paidUntil))}?')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green">✅ שולם</button></form>` : ''}
     ${journeyBtn(u.phone)}
   </div>
@@ -654,7 +663,7 @@ ${NAV}
   <small>פעילות אחרונה: ${esc(c.ago)} (${esc(c.when)})</small></div>
 </div>
 <h2>📍 איפה ${built ? 'הוא עומד' : 'הוא נעצר'}: ${esc(c.label)}</h2>
-${user.approved ? '' : '<p style="color:#5b5bd6;font-weight:700">⏳ הלקוח עוד לא אושר, ולכן לא יכול להתחיל. אחרי תשלום: אשר אותו בניהול.</p>'}
+${user.approved ? '' : '<p style="color:#5b5bd6;font-weight:700">⏳ הלקוח עוד לא אושר, ולכן לא יכול להתחיל. אחרי תשלום: אשר אותו בניהול ולחץ "אשר תשלום".</p>'}
 <div class="path">${steps.map(node).join('')}</div>
 <div class="card"><h3 style="margin-top:0">מה הוא כבר מסר</h3>${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p>עדיין כלום.</p>'}
 ${site ? `<p style="margin-bottom:0"><a href="${esc(siteUrl(site))}" target="_blank">🌐 לאתר שלו</a> · <a href="/admin/sites/${site.id}/edit" target="_blank">✏️ ערוך את האתר בשבילו</a></p>` : ''}</div>
@@ -715,7 +724,7 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 <form method="post" action="/admin/settings/test-alert" style="display:inline"><button>📨 שלח לי התראת בדיקה</button></form>
 </div>
 <div class="card" style="background:#fff;border:2px solid #b45309;border-radius:12px;padding:12px 14px;margin-bottom:12px"><b>💳 תזכורת תשלום חודשית ללקוחות</b> ${billing.on ? '<span style="color:#1a7f37;font-weight:700">פועלת</span>' : '<span style="color:#666">כבויה</span>'}${billing.template ? ` <small>(תבנית: ${esc({ APPROVED: 'מאושרת ✅', PENDING: 'ממתינה לאישור של Meta ⏳', REJECTED: 'נדחתה ❌' }[billing.template] || billing.template)})</small>` : ''}
-<p><small>בכל חודש, ביום שבו הלקוח אושר, הבוט שולח לו בוואטסאפ תזכורת לשלם ${esc(String(billing.price ?? 39))} ₪ בביט${billing.bit ? ` (<span dir="ltr">${esc(billing.bit)}</span>)` : ' (<b>צריך למלא קישור או מספר ביט בטבלה למטה</b>)'}, עם כפתור "שילמתי". אם לא שילם, תזכורת נוספת אחרי 3 ימים, ואז אתה מקבל הודעה. כשהלקוח לוחץ "שילמתי" אתה מקבל הודעה, ובלשונית "לקוחות" לוחצים "✅ שולם" כדי לרשום את התשלום. נשלח רק בימים א'-ה' 10:00-19:00 (ושישי עד 13:00). הלחיצה על "הפעל" יוצרת תבנית הודעה ש-Meta מאשרים, כדי שהתזכורת תגיע גם ללקוח שלא כתב לבוט זמן רב.</small></p>
+<p><small>בכל חודש, באותו יום שבו לחצת "💰 אשר תשלום" אצל הלקוח, הבוט שולח לו בוואטסאפ תזכורת לשלם ${esc(String(billing.price ?? 39))} ₪ בביט${billing.bit ? ` (<span dir="ltr">${esc(billing.bit)}</span>)` : ' (<b>צריך למלא קישור או מספר ביט בטבלה למטה</b>)'}, עם כפתור "שילמתי". אם לא שילם, תזכורת נוספת אחרי 3 ימים, ואז אתה מקבל הודעה. כשהלקוח לוחץ "שילמתי" אתה מקבל הודעה, ובלשונית "לקוחות" לוחצים "✅ שולם" כדי לרשום את התשלום. נשלח רק בימים א'-ה' 10:00-19:00 (ושישי עד 13:00). הלחיצה על "הפעל" יוצרת תבנית הודעה ש-Meta מאשרים, כדי שהתזכורת תגיע גם ללקוח שלא כתב לבוט זמן רב.</small></p>
 <form method="post" action="/admin/settings/pay-reminders" style="display:inline"><button class="green">💳 ${billing.on ? 'בדוק סטטוס תבנית' : 'הפעל תזכורות תשלום'}</button></form>
 ${billing.on ? '<form method="post" action="/admin/settings/pay-reminders" style="display:inline"><button class="grey" name="action" value="off">⏸️ כבה</button></form>' : ''}
 </div>

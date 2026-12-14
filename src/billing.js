@@ -1,8 +1,8 @@
 /**
  * Monthly payment reminders for the SiteUp subscription (pricing.monthly ₪, paid in Bit).
  *
- * Every approved customer has a "paid until" date (users.paid_until). Approval covers the first
- * month. On the due day the bot sends the customer a WhatsApp reminder with the amount and the Bit
+ * Every paying customer (the admin pressed "💰 אשר תשלום", see costs.recordCustomerIncome) has a
+ * "paid until" date (users.paid_until). That first payment covers a month. On the due day the bot sends the customer a WhatsApp reminder with the amount and the Bit
  * details. It uses the approved utility template (works outside the 24-hour window), else a plain
  * message (only reaches customers who wrote in the last 24 hours). If still unpaid, one more
  * reminder goes out REMIND_AGAIN_DAYS later, and the owner is told.
@@ -16,6 +16,7 @@
 import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { PAY_TEMPLATE, templateParam } from './whatsapp.js';
+import { customerPayment } from './costs.js';
 
 export const REMIND_AGAIN_DAYS = 3;
 export const MAX_REMINDERS = 2;
@@ -48,7 +49,7 @@ export function paidUntil(u, today = todayIL()) {
   return next;
 }
 
-/** Approved (= paid the setup fee and the first month): the next payment is a month from today. */
+/** The admin confirmed the first payment (or the customer came back): the next payment is a month from today. */
 export function onApprove(phone, today = todayIL()) {
   const u = db.findUser(phone);
   if (u?.paid_until && u.paid_until > today) return;
@@ -66,7 +67,8 @@ export function markPaid(phone, today = todayIL()) {
 
 /** What the admin sees on a customer card. */
 export function status(u, today = todayIL()) {
-  if (!u.approved || !monthlyPrice()) return null;
+  // only customers whose monthly fee is running ("💰 אשר תשלום" pressed, not "⏹ הפסיק לשלם")
+  if (!u.approved || !monthlyPrice() || !customerPayment(u.phone).monthly) return null;
   const until = paidUntil(u, today);
   const due = until <= today;
   return {
