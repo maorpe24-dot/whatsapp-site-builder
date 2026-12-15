@@ -217,7 +217,7 @@ export function createApp({ io = whatsappIO } = {}) {
     const names = Object.fromEntries(db.listCallers().map((c) => [c.id, c.name]));
     const who = (id) => (id ? names[id] || 'נציג שנמחק' : '');
     return { id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0,
-      ub: who(l.updated_by), ua: l.updated_at, cb: l.closed_by || 0, cbn: who(l.closed_by), ca: l.closed_at, cm: l.commission, cp: l.commission_paid };
+      ub: who(l.updated_by), ua: l.updated_at, cb: l.closed_by || 0, cbn: who(l.closed_by), ca: l.closed_at, cm: l.commission, cp: l.commission_paid, cpct: l.commission_pct, da: l.deal_amount };
   };
   // Status / note / follow-up of a lead, from the admin (by = null) or a rep.
   const saveLead = (req, res, by) => {
@@ -226,13 +226,14 @@ export function createApp({ io = whatsappIO } = {}) {
     if (b.status !== undefined) { if (!LEAD_STATUS_KEYS.includes(b.status)) return res.status(400).json({ error: 'bad status' }); fields.status = b.status; }
     if (typeof b.call_note === 'string') fields.call_note = b.call_note.slice(0, 2000);
     if (typeof b.follow_up === 'string') { if (b.follow_up && !/^\d{4}-\d{2}-\d{2}$/.test(b.follow_up)) return res.status(400).json({ error: 'bad date' }); fields.follow_up = b.follow_up; }
+    if (b.deal_amount !== undefined) { const a = b.deal_amount === '' || b.deal_amount === null ? null : Number(b.deal_amount); if (a !== null && !(a >= 0 && a <= 1e6)) return res.status(400).json({ error: 'סכום לא תקין' }); fields.deal_amount = a; }
     const before = db.getLead(Number(req.params.id));
     if (!before) return res.status(404).json({ error: 'not found' });
-    if (by && before.commission_paid && fields.status !== undefined && fields.status !== before.status) return res.status(400).json({ error: 'העמלה על העסקה הזו כבר שולמה, אי אפשר לשנות את הסטטוס' });
+    if (by && before.commission_paid && ((fields.status !== undefined && fields.status !== before.status) || fields.deal_amount !== undefined)) return res.status(400).json({ error: 'העמלה על העסקה הזו כבר שולמה, אי אפשר לשנות אותה' });
     const l = db.updateLead(before.id, fields, by);
     // Tell the owner on WhatsApp when a rep closes a deal (best effort: works inside the 24h window).
     if (by && l.status === 'closed' && before.status !== 'closed' && config.admin.whatsapp) {
-      io.sendText(config.admin.whatsapp, `🎉 עסקה נסגרה ע"י ${by.name}!\n${l.name} (${l.phone})${l.city ? `, ${l.city}` : ''}\nעמלה: ${l.commission || 0} ₪\nבפאנל: ${config.publicUrl}/admin#data`).catch((e) => console.error('deal alert failed', e.message));
+      io.sendText(config.admin.whatsapp, `🎉 עסקה נסגרה ע"י ${by.name}!\n${l.name} (${l.phone})${l.city ? `, ${l.city}` : ''}\n${l.commission != null ? `עמלה: ${l.commission} ₪` : `עמלה: ${l.commission_pct}% מסכום העסקה (עוד לא נרשם סכום)`}\nבפאנל: ${config.publicUrl}/admin#data`).catch((e) => console.error('deal alert failed', e.message));
     }
     res.json(leadOut(l, new Set(db.listUsers().map((u) => u.phone))));
   };
@@ -263,7 +264,7 @@ export function createApp({ io = whatsappIO } = {}) {
     const mine = leads.filter((l) => l.closed_by === req.caller.id);
     res.set('Cache-Control', 'no-store').json({
       script: db.getSetting('leads:script') || '',
-      me: { name: req.caller.name, commission: req.caller.commission, deals: mine.length,
+      me: { id: req.caller.id, name: req.caller.name, commission: req.caller.commission, kind: req.caller.kind, deals: mine.length,
         earned: mine.reduce((a, l) => a + (l.commission || 0), 0), paid: mine.filter((l) => l.commission_paid).reduce((a, l) => a + (l.commission || 0), 0) },
       leads: leads.map((l) => leadOut(l, customers)),
     });
@@ -505,7 +506,7 @@ export function createApp({ io = whatsappIO } = {}) {
     res.set('Cache-Control', 'no-store').json({
       stats: { ...analytics({ leads, users, sites }), visits: visitStats(db.listVisits(dayOf(Date.now() - 29 * 86400000)), sites, Date.now(), 14, db.listClicks(dayOf(Date.now() - 29 * 86400000))) },
       script: db.getSetting('leads:script') || '',
-      callers: callers.map((c) => ({ id: c.id, name: c.name, commission: c.commission, active: !!c.active, created: c.created_at })),
+      callers: callers.map((c) => ({ id: c.id, name: c.name, commission: c.commission, kind: c.kind, active: !!c.active, created: c.created_at })),
       callsUrl: `${config.publicUrl}/calls`,
       leads: leads.map((l) => leadOut(l, customers)),
     });
@@ -544,19 +545,21 @@ export function createApp({ io = whatsappIO } = {}) {
     const name = String(b.name || '').trim().slice(0, 60);
     const pass = b.password === undefined ? undefined : String(b.password);
     const commission = b.commission === undefined || b.commission === '' ? undefined : Number(b.commission);
+    const kind = b.kind === undefined ? undefined : b.kind === 'fixed' ? 'fixed' : 'pct';
     if (commission !== undefined && !(commission >= 0 && commission <= 100000)) return res.status(400).json({ error: 'עמלה לא תקינה' });
+    if (commission !== undefined && (kind ?? db.getCaller(Number(b.id))?.kind ?? 'pct') === 'pct' && commission > 100) return res.status(400).json({ error: 'אחוז העמלה צריך להיות בין 0 ל-100' });
     if (pass !== undefined && pass.length < 8) return res.status(400).json({ error: 'הסיסמה צריכה להיות לפחות 8 תווים' });
     if (pass !== undefined && db.listCallers().some((c) => c.id !== Number(b.id) && checkHash(pass, c.pass_hash))) return res.status(400).json({ error: 'הסיסמה כבר בשימוש אצל נציג אחר. בחר סיסמה אחרת.' });
     if (pass !== undefined && checkPassword(pass)) return res.status(400).json({ error: 'זו סיסמת הניהול שלך. בחר לנציג סיסמה אחרת.' });
     if (b.action === 'add') {
       if (!name || !pass) return res.status(400).json({ error: 'צריך שם וסיסמה' });
-      db.addCaller({ name, pass_hash: hashPassword(pass), commission: commission || 0 });
+      db.addCaller({ name, pass_hash: hashPassword(pass), commission: commission || 0, kind: kind || 'pct' });
     } else if (b.action === 'update') {
-      if (!db.updateCaller(Number(b.id), { name: name || undefined, pass_hash: pass ? hashPassword(pass) : undefined, commission, active: b.active === undefined ? undefined : !!b.active })) return res.status(404).json({ error: 'not found' });
+      if (!db.updateCaller(Number(b.id), { name: name || undefined, pass_hash: pass ? hashPassword(pass) : undefined, commission, kind, active: b.active === undefined ? undefined : !!b.active })) return res.status(404).json({ error: 'not found' });
     } else if (b.action === 'delete') {
       db.deleteCaller(Number(b.id));
     } else return res.status(400).json({ error: 'bad action' });
-    res.json({ callers: db.listCallers().map((c) => ({ id: c.id, name: c.name, commission: c.commission, active: !!c.active, created: c.created_at })) });
+    res.json({ callers: db.listCallers().map((c) => ({ id: c.id, name: c.name, commission: c.commission, kind: c.kind, active: !!c.active, created: c.created_at })) });
   });
 
   app.get('/admin/leads/export.csv', adminAuth, (req, res) => {

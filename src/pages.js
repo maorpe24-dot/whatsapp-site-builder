@@ -316,16 +316,22 @@ const LEADS_SCRIPT = String.raw`<script>
       + '<label class="muted">מעקב <input type="date" data-k="follow_up" value="' + esc(l.f || '') + '"></label><span class="saved">✓ נשמר</span></div>' + commission(l) + '</div>';
   }
   // Commission line of a closed deal.
+  const rate = (c) => c.kind === 'fixed' ? nis(c.commission) : c.commission + '%';
+  // Deal amount box: the commission is a percent of it.
+  const dealBox = (l, locked) => locked ? 'סכום העסקה: <b>' + (l.da == null ? '—' : nis(l.da)) + '</b> · '
+    : '<label>סכום העסקה <input type="number" min="0" step="1" data-k="deal_amount" value="' + esc(l.da == null ? '' : l.da) + '" placeholder="כמה שילם"> ₪</label> · ';
   function commission(l){
     if (REP) {
-      if (!l.cb) return '';
+      if (!l.cb) return l.s === 'closed' ? '<div class="cm">' + dealBox(l, false) + '</div>' : '';
       if (l.cb !== D.me.id) return '<div class="cm">נסגר ע"י ' + esc(l.cbn) + '</div>';
-      return '<div class="cm">💰 העמלה שלך: <b>' + nis(l.cm) + '</b> ' + (l.cp ? '<span class="pill paid">✅ שולמה ' + esc(dmy(l.cp)) + '</span>' : '<span class="pill owe">ממתינה לתשלום</span>') + '</div>';
+      return '<div class="cm">' + dealBox(l, !!l.cp) + '💰 העמלה שלך: '
+        + (l.cm == null ? '<b>' + esc(l.cpct) + '% מהסכום</b> <span class="muted">(רשמי את סכום העסקה)</span>' : '<b>' + nis(l.cm) + '</b>' + (l.cpct != null ? ' <span class="muted">(' + esc(l.cpct) + '%)</span>' : ''))
+        + ' ' + (l.cp ? '<span class="pill paid">✅ שולמה ' + esc(dmy(l.cp)) + '</span>' : '<span class="pill owe">ממתינה לתשלום</span>') + '</div>';
     }
     const reps = D.callers || [];
-    if (!l.cb && (l.s !== 'closed' || !reps.length)) return '';
-    if (!l.cb) return '<div class="cm">💰 לזכות נציג בעמלה: <select data-cm="caller_id"><option value="">בחר נציג</option>' + reps.map((c) => '<option value="' + c.id + '">' + esc(c.name) + ' (' + nis(c.commission) + ')</option>').join('') + '</select></div>';
-    return '<div class="cm">💰 עמלה ל' + esc(l.cbn) + ': <input type="number" min="0" step="1" data-cm="amount" value="' + esc(l.cm == null ? '' : l.cm) + '" aria-label="סכום העמלה"> ₪'
+    if (!l.cb && (l.s !== 'closed' || !reps.length)) return l.s === 'closed' ? '<div class="cm">' + dealBox(l, false) + '</div>' : '';
+    if (!l.cb) return '<div class="cm">' + dealBox(l, false) + '💰 לזכות נציג בעמלה: <select data-cm="caller_id"><option value="">בחר נציג</option>' + reps.map((c) => '<option value="' + c.id + '">' + esc(c.name) + ' (' + rate(c) + ')</option>').join('') + '</select></div>';
+    return '<div class="cm">' + dealBox(l, !!l.cp) + '💰 עמלה ל' + esc(l.cbn) + (l.cpct != null ? ' (' + esc(l.cpct) + '%)' : '') + ': <input type="number" min="0" step="1" data-cm="amount" value="' + esc(l.cm == null ? '' : l.cm) + '" placeholder="אחרי שנרשם סכום" aria-label="סכום העמלה"> ₪'
       + (l.cp ? ' <span class="pill paid">✅ שולמה ' + esc(dmy(l.cp)) + '</span> <button type="button" class="grey" data-cm="paid" data-v="0">בטל סימון</button>'
         : ' <span class="pill owe">לא שולמה</span> <button type="button" class="green" data-cm="paid" data-v="1">✓ סמן ששולמה</button>')
       + (l.cu ? ' <span class="pill cu">✅ הפך ללקוח בבוט</span>' : ' <span class="muted">עדיין לא מופיע כלקוח בבוט</span>')
@@ -344,31 +350,32 @@ const LEADS_SCRIPT = String.raw`<script>
     const reps = D.callers || [];
     const deals = D.leads.filter((l) => l.cb);
     const sum = (a) => a.reduce((t, l) => t + (Number(l.cm) || 0), 0);
-    let h = '<div class="card"><h3 style="margin-top:0">👩‍💼 נציגי מכירות</h3><p class="muted">לכל נציג יש סיסמה משלו. הוא נכנס בכתובת <a href="' + esc(D.callsUrl) + '" target="_blank" rel="noopener" dir="ltr">' + esc(D.callsUrl) + '</a>, רואה רק את הלידים ותסריט השיחה (בלי לקוחות, עלויות והגדרות), מתקשר ומעדכן סטטוס והערות. כל עדכון שלו מופיע כאן מיד. כשהוא מסמן "נסגר 🎉" נרשמת לו העמלה, ואתה מקבל הודעה בוואטסאפ.</p>';
+    let h = '<div class="card"><h3 style="margin-top:0">👩‍💼 נציגי מכירות</h3><p class="muted">לכל נציג יש סיסמה משלו. הוא נכנס בכתובת <a href="' + esc(D.callsUrl) + '" target="_blank" rel="noopener" dir="ltr">' + esc(D.callsUrl) + '</a>, רואה רק את הלידים ותסריט השיחה (בלי לקוחות, עלויות והגדרות), מתקשר ומעדכן סטטוס והערות. כל עדכון שלו מופיע כאן מיד. כשהוא מסמן "נסגר 🎉" נרשמת לו העמלה (באחוזים: מסכום העסקה שנרשם בליד), ואתה מקבל הודעה בוואטסאפ.</p>';
     h += reps.map((c) => { const mine = deals.filter((l) => l.cb === c.id), paid = mine.filter((l) => l.cp);
       return '<div class="card" data-rep="' + c.id + '"><div class="rep"><b>' + esc(c.name) + '</b>' + (c.active ? '' : ' <span class="pill">מושבת</span>')
         + '<span class="muted">' + mine.length + ' עסקאות · הרוויח ' + nis(sum(mine)) + ' · שולם ' + nis(sum(paid)) + ' · <b>נשאר לשלם ' + nis(sum(mine) - sum(paid)) + '</b></span></div>'
-        + '<div class="rep" style="margin-top:8px"><label class="muted">עמלה לעסקה <input type="number" min="0" step="1" data-r="commission" value="' + esc(c.commission) + '"> ₪</label>'
+        + '<div class="rep" style="margin-top:8px"><label class="muted">עמלה לעסקה <input type="number" min="0" step="1" data-r="commission" value="' + esc(c.commission) + '"></label>' + kindSel(c.kind)
         + '<label class="muted">סיסמה חדשה <input type="text" data-r="password" placeholder="השאר ריק" autocomplete="off"></label>'
         + '<button type="button" data-ra="update">שמור</button><button type="button" class="grey" data-ra="toggle">' + (c.active ? 'השבת כניסה' : 'הפעל כניסה') + '</button>'
         + '<button type="button" class="red" data-ra="delete">מחק</button><span class="muted" data-r="msg"></span></div></div>'; }).join('');
     h += '<div class="card" data-rep="new"><b>➕ נציג חדש</b><div class="rep" style="margin-top:8px"><input type="text" data-r="name" placeholder="שם (למשל ארין)">'
-      + '<input type="text" data-r="password" placeholder="סיסמה (8 תווים לפחות)" autocomplete="off"><label class="muted">עמלה לעסקה <input type="number" min="0" step="1" data-r="commission" placeholder="0"> ₪</label>'
+      + '<input type="text" data-r="password" placeholder="סיסמה (8 תווים לפחות)" autocomplete="off"><label class="muted">עמלה לעסקה <input type="number" min="0" step="1" data-r="commission" placeholder="80"></label>' + kindSel('pct')
       + '<button type="button" class="green" data-ra="add">הוסף</button><span class="muted" data-r="msg"></span></div></div></div>';
     if (deals.length) {
-      h += '<div class="card"><h3 style="margin-top:0">💰 עסקאות ועמלות</h3><table><tr><th>עסק</th><th>נציג</th><th>נסגר</th><th>עמלה</th><th>מצב</th></tr>'
-        + deals.sort((a, b) => String(b.ca).localeCompare(String(a.ca))).map((l) => '<tr><td><a href="#data" data-goto="' + l.id + '">' + esc(l.n) + '</a>' + (l.cu ? ' ✅' : '') + '</td><td>' + esc(l.cbn) + '</td><td>' + esc(dmy(l.ca)) + '</td><td>' + nis(l.cm) + '</td><td>' + (l.cp ? '✅ שולם ' + esc(dmy(l.cp)) : '⏳ לא שולם') + '</td></tr>').join('')
+      h += '<div class="card"><h3 style="margin-top:0">💰 עסקאות ועמלות</h3><table><tr><th>עסק</th><th>נציג</th><th>נסגר</th><th>סכום עסקה</th><th>עמלה</th><th>מצב</th></tr>'
+        + deals.sort((a, b) => String(b.ca).localeCompare(String(a.ca))).map((l) => '<tr><td><a href="#data" data-goto="' + l.id + '">' + esc(l.n) + '</a>' + (l.cu ? ' ✅' : '') + '</td><td>' + esc(l.cbn) + '</td><td>' + esc(dmy(l.ca)) + '</td><td>' + (l.da == null ? '—' : nis(l.da)) + '</td><td>' + (l.cm == null ? (l.cpct != null ? l.cpct + '% · חסר סכום' : '—') : nis(l.cm)) + '</td><td>' + (l.cp ? '✅ שולם ' + esc(dmy(l.cp)) : '⏳ לא שולם') + '</td></tr>').join('')
         + '</table><p class="muted">✅ ליד השם = העסק כבר מופיע כלקוח בבוט. לחיצה על שם פותחת את הליד, ושם מסמנים ששולם או משנים סכום.</p></div>';
     }
     $('v-team').innerHTML = h;
   }
+  function kindSel(k){ return '<select data-r="kind" aria-label="סוג העמלה"><option value="pct"' + (k !== 'fixed' ? ' selected' : '') + '>% מסכום העסקה</option><option value="fixed"' + (k === 'fixed' ? ' selected' : '') + '>₪ קבוע לעסקה</option></select>'; }
   function repAction(btn){
     const box = btn.closest('[data-rep]'), id = box.dataset.rep, a = btn.dataset.ra;
     const val = (k) => { const e = box.querySelector('[data-r="' + k + '"]'); return e ? e.value.trim() : undefined; };
     const c = (D.callers || []).find((x) => String(x.id) === id);
     if (a === 'delete' && !confirm('למחוק את ' + c.name + '? העסקאות והעמלות שלו יישארו בהיסטוריה.')) return;
-    const body = a === 'add' ? { action: 'add', name: val('name'), password: val('password'), commission: val('commission') }
-      : a === 'update' ? { action: 'update', id: id, commission: val('commission'), password: val('password') || undefined }
+    const body = a === 'add' ? { action: 'add', name: val('name'), password: val('password'), commission: val('commission'), kind: val('kind') }
+      : a === 'update' ? { action: 'update', id: id, commission: val('commission'), kind: val('kind'), password: val('password') || undefined }
       : a === 'toggle' ? { action: 'update', id: id, active: !c.active } : { action: 'delete', id: id };
     fetch('/admin/callers', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'נכשל'); return j; }))
@@ -465,6 +472,7 @@ const LEADS_SCRIPT = String.raw`<script>
     const cm = e.target.dataset && e.target.matches('select[data-cm],input[data-cm]') && e.target.dataset.cm;
     if (cm) { if (e.target.value !== '') saveCm(e.target, { [cm]: e.target.value }); return; }
     const k = e.target.dataset && e.target.dataset.k;
+    if (k === 'deal_amount') { const c = e.target.closest('.lead'); const id = Number(c.dataset.id); save(e.target, { deal_amount: e.target.value }).then((u) => { if (!u) return; c.outerHTML = card(u); const n = document.querySelector('.lead[data-id="' + id + '"]'); if (n) flash(n); }); return; }
     if (k) { const c = e.target.closest('.lead'); save(e.target, { [k]: e.target.value }).then((u) => { if (u) flash(c); }); }
   });
   $('lq').oninput = () => { filt.q = $('lq').value.trim().toLowerCase(); shown = PAGE; list(); };
