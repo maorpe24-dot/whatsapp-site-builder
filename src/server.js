@@ -20,6 +20,7 @@ import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithPortfolio, homeWithHowItWorks, ensureDemoSites } from './demos.js';
 import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
+import { buildGiftSite, giftMessage, giftWaLink, giftForLead } from './gifts.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
@@ -412,10 +413,12 @@ export function createApp({ io = whatsappIO } = {}) {
     const users = db.listUsers();
     const customers = new Set(users.map((u) => u.phone));
     const sites = db.listSites();
+    const gifts = {};
+    for (const s of sites) if (s.business?.gift?.leadId) gifts[s.business.gift.leadId] = giftJson(s);
     res.set('Cache-Control', 'no-store').json({
       stats: { ...analytics({ leads, users, sites }), visits: visitStats(db.listVisits(dayOf(Date.now() - 29 * 86400000)), sites, Date.now(), 14, db.listClicks(dayOf(Date.now() - 29 * 86400000))) },
       script: db.getSetting('leads:script') || '',
-      leads: leads.map((l) => ({ id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0 })),
+      leads: leads.map((l) => ({ id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0, g: gifts[l.id] || null })),
     });
   });
 
@@ -441,6 +444,26 @@ export function createApp({ io = whatsappIO } = {}) {
     const l = db.updateLead(Number(req.params.id), fields);
     if (!l) return res.status(404).json({ error: 'not found' });
     res.json({ id: l.id, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call });
+  });
+
+  // Gift site: a ready site we build for a lead, so the admin can send "I made you a site" (gifts.js).
+  // Nothing is sent to the business from here; the admin sends the message from their own WhatsApp.
+  const giftJson = (s) => ({ url: siteUrl(s), slug: s.slug, msg: giftMessage(s), wa: giftWaLink(s) });
+  const giftBusy = new Set();
+  app.post('/admin/leads/:id/gift', adminAuth, express.json(), async (req, res) => {
+    const lead = db.getLead(Number(req.params.id));
+    if (!lead) return res.status(404).json({ error: 'לא נמצא' });
+    const have = giftForLead(lead.id);
+    if (have) return res.json(giftJson(have));
+    if (giftBusy.has(lead.id)) return res.status(409).json({ error: 'האתר כבר בבנייה, רגע...' });
+    giftBusy.add(lead.id);
+    try {
+      const site = await costs.runAs('gifts', () => buildGiftSite(lead, { theme: req.body?.theme }));
+      res.json(giftJson(site));
+    } catch (e) {
+      console.error('gift site failed', lead.id, e.message);
+      res.status(500).json({ error: e.message });
+    } finally { giftBusy.delete(lead.id); }
   });
 
   app.get('/admin/leads/export.csv', adminAuth, (req, res) => {

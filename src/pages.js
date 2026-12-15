@@ -115,7 +115,7 @@ function siteCard(s, { siteUrl, serverIp, porkbunReady }) {
   const stock = (s.content.stock || []).length;
   return `<div class="card site" data-q="${esc(search)}" data-domain="${domainState}" data-kind="${esc(kind)}"><div class="row">
   <input type="checkbox" class="pick" form="bulkDel" name="ids" value="${s.id}" aria-label="סמן למחיקה">
-  <div class="main"><div class="t">${esc(s.business.name)} ${s.domain ? `<span class="badge ${esc(s.domain_status)}" dir="ltr">${esc(s.domain)}</span>` : ''}</div>
+  <div class="main"><div class="t">${esc(s.business.name)} ${s.business.gift ? '<span class="badge pending">🎁 אתר מתנה, עוד לא נמסר</span> ' : ''}${s.domain ? `<span class="badge ${esc(s.domain_status)}" dir="ltr">${esc(s.domain)}</span>` : ''}</div>
     <small>${esc(s.business.category)}${s.business.category ? ' · ' : ''}<span dir="ltr">${esc(phoneIL(s.owner_phone))}</span> · עודכן ${esc(String(s.updated_at || '').slice(0, 10))}</small></div>
   <div class="acts">
     <a class="btn blue" href="/admin/sites/${s.id}/edit" target="_blank">✏️ ערוך</a>
@@ -189,6 +189,8 @@ const LEADS_STYLE = `<style>
   .lead .ed input[type=date]{padding:6px;border:1px solid #d9dce1;border-radius:8px;font-size:13px}
   .lead .saved{color:#1a7f37;font-size:12px;opacity:0;transition:opacity .3s} .lead .saved.on{opacity:1}
   .lead.due{border-inline-start:5px solid #e0a100}
+  .lead .gift{margin-top:8px;padding:8px 10px;background:#f0fdf4;border-radius:8px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .lead .gift button,.lead .gift .btn{margin:0;padding:5px 10px;font-size:12px}
   .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#eef2ff;color:#3730a3;margin-inline-start:4px}
   .pill.cu{background:#d1f2dc;color:#14532d}
   .tools select{padding:9px;border:1px solid #d9dce1;border-radius:10px;font-size:14px;background:#fff;max-width:200px}
@@ -271,9 +273,9 @@ const LEADS_SCRIPT = String.raw`<script>
     const fill = (sel, key, label) => { const cur = sel.value; const m = {}; D.leads.forEach((l) => { const k = l[key] || ''; if (k) m[k] = (m[k] || 0) + 1; });
       sel.innerHTML = '<option value="">' + label + '</option>' + Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, n]) => '<option value="' + esc(k) + '">' + esc(k) + ' (' + n + ')</option>').join(''); sel.value = cur; };
     fill($('ltrade'), 't', 'כל התחומים'); fill($('lcity'), 'c', 'כל הערים');
-    const cnt = { all: D.leads.length, due: D.leads.filter(isDue).length };
+    const cnt = { all: D.leads.length, due: D.leads.filter(isDue).length, gift: D.leads.filter((l) => l.g).length };
     STATUS.forEach(([k]) => { cnt['s:' + k] = D.leads.filter((l) => (l.s || '') === k).length; });
-    $('lchips').innerHTML = [['all', 'הכל'], ['due', '⏰ לחזור היום']].concat(STATUS.map(([k, l]) => ['s:' + k, l])).filter(([k]) => k === 'all' || cnt[k])
+    $('lchips').innerHTML = [['all', 'הכל'], ['due', '⏰ לחזור היום'], ['gift', '🎁 אתרי מתנה']].concat(STATUS.map(([k, l]) => ['s:' + k, l])).filter(([k]) => k === 'all' || cnt[k])
       .map(([k, l]) => '<button type="button" class="chip' + (filt.s === k ? ' on' : '') + '" data-f="' + k + '">' + esc(l) + ' (' + cnt[k] + ')</button>').join('');
     list();
   }
@@ -281,6 +283,7 @@ const LEADS_SCRIPT = String.raw`<script>
   function match(l){
     if (filt.s === 'due' && !isDue(l)) return false;
     if (filt.s === 'cu' && !l.cu) return false;
+    if (filt.s === 'gift' && !l.g) return false;
     if (filt.s.startsWith('s:') && (l.s || '') !== filt.s.slice(2)) return false;
     if (filt.t && l.t !== filt.t) return false;
     if (filt.c && l.c !== filt.c) return false;
@@ -295,7 +298,11 @@ const LEADS_SCRIPT = String.raw`<script>
       + (l.note ? '<br><small class="muted">ℹ️ ' + esc(l.note) + '</small>' : '') + '</div>'
       + '<div class="acts"><a class="btn blue" href="tel:' + esc(String(l.p).replace(/[^\d+]/g, '')) + '" dir="ltr">📞 ' + esc(l.p) + '</a>'
       + (/^9725\d{8}$/.test(wa) ? '<a class="btn" href="https://wa.me/' + wa + '" target="_blank" rel="noopener" title="רק אחרי שהסכים בטלפון לקבל הודעה">💬 וואטסאפ</a>' : '')
-      + (/^https:\/\//.test(l.src || '') ? '<a class="btn" href="' + esc(l.src) + '" target="_blank" rel="noopener noreferrer">מקור</a>' : '') + '</div></div>'
+      + (/^https:\/\//.test(l.src || '') ? '<a class="btn" href="' + esc(l.src) + '" target="_blank" rel="noopener noreferrer">מקור</a>' : '')
+      + (l.g ? '' : '<button type="button" class="grey" data-gift title="בונה לעסק אתר מוכן עם תמונות להמחשה, כדי לשלוח לו: הכנתי לך אתר">🎁 הכן אתר מתנה</button>') + '</div></div>'
+      + (l.g ? '<div class="gift">🎁 <b>אתר מתנה:</b> <a href="' + esc(l.g.url) + '" target="_blank" rel="noopener" dir="ltr">' + esc(l.g.url.replace(/^https?:\/\//, '')) + '</a>'
+        + ' <button type="button" class="grey" data-gcopy>📋 העתק הודעה</button>'
+        + (l.g.wa ? '<a class="btn" data-gsend href="' + esc(l.g.wa) + '" target="_blank" rel="noopener">💬 שלח בוואטסאפ</a>' : '<small class="muted">(מספר לא נייד: שלחו את ההודעה בדרך אחרת)</small>') + '</div>' : '')
       + '<div class="st">' + STATUS.slice(1).map(([k, lb]) => '<button type="button" data-s="' + k + '"' + (l.s === k ? ' class="on"' : '') + '>' + esc(lb) + '</button>').join('') + '</div>'
       + '<div class="ed"><textarea rows="1" placeholder="הערות מהשיחה…" data-k="call_note">' + esc(l.cn || '') + '</textarea>'
       + '<label class="muted">מעקב <input type="date" data-k="follow_up" value="' + esc(l.f || '') + '"></label><span class="saved">✓ נשמר</span></div></div>';
@@ -370,6 +377,17 @@ const LEADS_SCRIPT = String.raw`<script>
     if (chip) { filt.s = chip.dataset.f; shown = PAGE; renderLeads(); return; }
     const t = e.target.closest('[data-ls]');
     if (t) { e.preventDefault(); filt.s = t.dataset.ls === 'interested' ? 's:interested' : t.dataset.ls === 'closed' ? 's:closed' : t.dataset.ls; shown = PAGE; view = 'leads'; render(); return; }
+    const gb = e.target.closest('[data-gift]');
+    if (gb) { const c = gb.closest('.lead'); const id = Number(c.dataset.id); gb.disabled = true; gb.textContent = '⏳ בונה את האתר (עד דקה)...';
+      fetch('/admin/leads/' + id + '/gift', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' })
+        .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || r.status); return j; }))
+        .then((g) => { const l = D.leads.find((x) => x.id === id); l.g = g; c.outerHTML = card(l); const n = document.querySelector('.lead[data-id="' + id + '"]'); if (n) flash(n); })
+        .catch((err) => { gb.disabled = false; gb.textContent = '🎁 הכן אתר מתנה'; alert('לא הצלחתי לבנות: ' + err.message); });
+      return; }
+    const gc = e.target.closest('[data-gcopy]');
+    if (gc) { const l = D.leads.find((x) => x.id === Number(gc.closest('.lead').dataset.id)); navigator.clipboard.writeText(l.g.msg).then(() => { gc.textContent = '✓ הועתק'; }); return; }
+    const gs = e.target.closest('[data-gsend]');
+    if (gs) { const l = D.leads.find((x) => x.id === Number(gs.closest('.lead').dataset.id)); if (!l.s || l.s === 'interested' || l.s === 'callback' || l.s === 'noans') save(gs, { status: 'sent' }); return; }
     const sb = e.target.closest('.lead .st button');
     if (sb) { const c = sb.closest('.lead'); const id = Number(c.dataset.id); const l = D.leads.find((x) => x.id === id); const s = l.s === sb.dataset.s ? '' : sb.dataset.s;
       save(sb, { status: s }).then((u) => { if (!u) return; c.outerHTML = card(u); const n = document.querySelector('.lead[data-id="' + id + '"]'); if (n) flash(n); }); }

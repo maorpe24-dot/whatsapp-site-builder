@@ -189,6 +189,21 @@ function stockCredit(c, photos) {
   return `<div class="credit">תמונות נוספות: ${names ? `${names} / ` : ''}${sources}</div>`;
 }
 
+/**
+ * Top bar of a gift site (see gifts.js): says it is a free draft SiteUp made for the business, with a
+ * button that opens a WhatsApp chat with us to claim it.
+ */
+const GIFT_CSS = `.gift-bar { position: sticky; top: 0; z-index: 30; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 8px 12px; background: #111827; color: #fff; font: 500 .9rem/1.35 system-ui, Arial, sans-serif; text-align: start; }
+  .gift-bar b { font-weight: 700; } .gift-bar small { opacity: .75; font-size: .8rem; }
+  .gift-bar a { flex: none; background: #25d366; color: #fff; text-decoration: none; font-weight: 700; padding: 7px 14px; border-radius: 99px; white-space: nowrap; }
+  @media (max-width: 600px) { .gift-bar small { display: none; } }`;
+function giftBar(business, slug) {
+  const num = intlPhone(config.brand.whatsapp || config.admin.whatsapp);
+  const text = `היי, ראיתי את האתר שהכנתם עבור ${business.name}${slug ? ` (${slug})` : ''} ואני רוצה אותו`;
+  const link = num ? `<a href="https://wa.me/${esc(num)}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">אני רוצה אותו</a>` : '';
+  return `<style>${GIFT_CSS}</style><div class="gift-bar" role="region" aria-label="על האתר הזה"><span>🎁 <b>אתר מתנה עבור ${esc(business.name)}, בחינם</b> <small>טיוטה: התמונות להמחשה, ואפשר לשנות הכל.</small></span>${link}</div>`;
+}
+
 function creditHtml() {
   const name = config.brand.name;
   if (!name) return '';
@@ -369,6 +384,7 @@ ${tpl.css}
 </style>
 </head>
 <body>
+${business.gift && !preview ? giftBar(business, slug) : ''}
 ${preview ? `<div class="preview-bar">תצוגה מקדימה: עיצוב ${Number(theme)} (${esc(designs.find((d) => d.id === Number(theme))?.name || designs[0].name)})</div>` : ''}
 <a class="skip" href="#main">דלג לתוכן</a>
 ${tpl.body(x, `<main id="main" tabindex="-1">\n${sectionsHtml}\n</main>`)}

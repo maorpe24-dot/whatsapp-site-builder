@@ -4,6 +4,7 @@ import path from 'node:path';
 import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { generateContent, findSocialPages } from './ai.js';
+import { claimGift } from './gifts.js';
 import { addStockPhotos, stockOn } from './stock.js';
 import { makeSocialImages, socialTexts, guideSteps, GUIDE_BUTTONS, PLATFORM_NAME } from './social.js';
 import { savePhotos, writeSite, designsFor, offeredDesigns, parseProduct, formatPrice } from './generator.js';
@@ -797,6 +798,9 @@ async function addPhotoToSite(site, msg, io, ackDelayMs) {
 
 /** Called after the admin approves a number: tell the customer and start the flow. */
 export async function onApproved(phone, io) {
+  // A gift site we built for this number before they talked to us becomes theirs.
+  const gift = claimGift(phone);
+  if (gift) return io.sendButtons(phone, `${T.approved}\n\n🎁 האתר שהכנו לעסק שלך כבר שלך:\n${siteUrl(gift)}\n\nאפשר לשנות בו הכל: פשוט כתוב לי מה לשנות, או שלח תמונות של העסק.`, menuButtons(true));
   const user = db.getUser(phone);
   user.state = 'ask_name';
   user.draft = {};
