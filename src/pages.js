@@ -733,8 +733,8 @@ ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 ${billing.on ? '<form method="post" action="/admin/settings/pay-reminders" style="display:inline"><button class="grey" name="action" value="off">⏸️ כבה</button></form>' : ''}
 </div>
 <div class="card" style="background:#fff;border:2px solid #25D366;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img src="/admin/settings/profile-picture.jpg" alt="לוגו SiteUp" width="64" height="64" style="border-radius:50%">
-<div style="flex:1;min-width:200px"><b>🖼️ תמונת הפרופיל של הבוט</b><br><small>מגדיר את הלוגו של SiteUp כתמונה העגולה שלקוחות רואים בצ'אט עם הבוט.</small></div>
-<form method="post" action="/admin/settings/profile-picture" style="display:inline"><button class="green">🖼️ הגדר לוגו בוואטסאפ</button></form></div>
+<div style="flex:1;min-width:200px"><b>🖼️ פרופיל הבוט בוואטסאפ</b><br><small>מגדיר את הלוגו של SiteUp כתמונה העגולה שלקוחות רואים בצ'אט עם הבוט, ואת כתובת האתר שלנו בפרטי העסק (כתובת האתר מתעדכנת גם לבד כשהשרת עולה).</small></div>
+<form method="post" action="/admin/settings/profile-picture" style="display:inline"><button class="green">🖼️ הגדר לוגו ואתר בוואטסאפ</button></form></div>
 <p><a href="/admin#customers">👥 מעקב לקוחות עבר ללשונית "לקוחות" בניהול</a></p>
 <div class="msg" style="background:#eef4ff;border-color:#c5d7fb">
   <b>להגדרת ה-Webhook ב-Meta:</b><br>

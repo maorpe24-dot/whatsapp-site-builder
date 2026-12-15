@@ -1599,6 +1599,23 @@ test('setProfilePicture uploads the logo and saves the handle on the business pr
   } finally { Object.assign(config.whatsapp, saved); }
 });
 
+test('setProfileWebsite saves SiteUp\'s website on the business profile', async () => {
+  const { setProfileWebsite } = await import('../src/whatsapp.js');
+  const saved = { ...config.whatsapp };
+  config.whatsapp.token = 'tok'; config.whatsapp.phoneNumberId = '555';
+  const calls = [];
+  const fake = async (url, opts = {}) => { calls.push({ url, opts }); return { ok: true, status: 200, json: async () => ({ success: true }) }; };
+  try {
+    const r = await setProfileWebsite('https://siteup.co.il', fake);
+    assert.equal(r.ok, true);
+    assert.match(calls[0].url, /555\/whatsapp_business_profile/);
+    assert.deepEqual(JSON.parse(calls[0].opts.body), { messaging_product: 'whatsapp', websites: ['https://siteup.co.il'] });
+    assert.match(r.lines[0], /siteup\.co\.il/);
+    assert.equal((await setProfileWebsite('not a url', fake)).ok, false);
+    assert.equal(calls.length, 1);
+  } finally { Object.assign(config.whatsapp, saved); }
+});
+
 test('click counter: contact-button clicks on homepage and customer sites are counted, bots and admin are not', async () => {
   const { visitStats } = await import('../src/visits.js');
   const site = db.createSite({ owner_phone: '972500000002', slug: 'click-test', business: { name: 'בדיקת לחיצות', phone: '050-1234567' }, content: {}, photos: [] });

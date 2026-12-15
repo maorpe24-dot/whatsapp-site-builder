@@ -282,6 +282,28 @@ export function setupPayTemplate({ wabaId }, fetchImpl = fetch) {
 }
 
 /**
+ * Puts SiteUp's website on the bot's WhatsApp business profile (customers see it under the number,
+ * in "business info"). Meta allows up to 2 sites; we keep only ours. Returns Hebrew result lines.
+ */
+export async function setProfileWebsite(url, fetchImpl = fetch) {
+  const { token, phoneNumberId } = config.whatsapp;
+  if (!token || !phoneNumberId) return { ok: false, lines: ['❌ לא הוגדרו טוקן ו-Phone number ID של WhatsApp.'] };
+  if (!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url || '')) return { ok: false, lines: [`❌ כתובת אתר לא תקינה: ${url}`] };
+  try {
+    const r = await fetchImpl(graph(`${phoneNumberId}/whatsapp_business_profile`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', websites: [url] }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, lines: [`❌ שמירת כתובת האתר בפרופיל נכשלה: ${d.error?.error_user_msg || d.error?.message || r.status}`] };
+    return { ok: true, lines: [`✅ כתובת האתר ${url.replace(/^https?:\/\//, '')} נוספה לפרופיל הוואטסאפ של הבוט.`] };
+  } catch (e) {
+    return { ok: false, lines: [`❌ לא הצלחתי להתחבר ל-Meta (${e.message}).`] };
+  }
+}
+
+/**
  * Sets the bot's WhatsApp profile picture (the round photo customers see next to "SiteUp").
  * Meta flow: open a resumable upload session on the app, send the image bytes to get a handle,
  * then save that handle on the number's business profile. Returns Hebrew result lines.
