@@ -8,7 +8,7 @@ import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
 import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupPayTemplate, setProfilePicture } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupPayTemplate, setProfilePicture, setProfileWebsite } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { checkAddress, changeAddress, addressChangedText } from './rename.js';
@@ -244,12 +244,22 @@ export function createApp({ io = whatsappIO } = {}) {
     if (!billing.monthlyPrice()) lines.push('⚠️ המנוי החודשי מוגדר 0 ₪, ולכן לא יישלחו תזכורות.');
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
   });
+  // SiteUp's website (https://siteup.co.il) on the bot's WhatsApp profile. Done by itself on start
+  // (once per address); the logo button below does it again on demand.
+  async function syncProfileWebsite(force = false) {
+    const url = config.publicUrl;
+    if (!force && db.getSetting('wa_profile_website') === url) return { ok: true, lines: [] };
+    const r = await setProfileWebsite(url);
+    if (r.ok) db.setSetting('wa_profile_website', url);
+    return r;
+  }
   // Sets the SiteUp logo (assets/siteup-profile.jpg) as the bot's WhatsApp profile picture.
   app.post('/admin/settings/profile-picture', adminAuth, async (req, res) => {
     const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'siteup-profile.jpg');
     const r = await fs.promises.readFile(file).then((img) => setProfilePicture(img))
       .catch((e) => ({ ok: false, lines: [`❌ ${e.message}`] }));
-    res.redirect('/admin/settings?msg=' + encodeURIComponent(r.lines.join('\n')));
+    const w = await syncProfileWebsite(true);
+    res.redirect('/admin/settings?msg=' + encodeURIComponent([...r.lines, ...w.lines].join('\n')));
   });
   app.get('/admin/settings/profile-picture.jpg', adminAuth, (req, res) => {
     res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'siteup-profile.jpg'));
@@ -661,6 +671,8 @@ export function createApp({ io = whatsappIO } = {}) {
   if (!process.env.NODE_TEST_CONTEXT) {
     // Real costs from Anthropic / Meta ads / Hetzner (when their keys are set): now and every 6 hours.
     setTimeout(() => syncCosts().catch(() => {}), 20_000).unref();
+    // Website on the bot's WhatsApp profile (once per address).
+    setTimeout(() => syncProfileWebsite().then((r) => r.lines.forEach((l) => console.log(l))).catch(() => {}), 15_000).unref();
     setInterval(() => syncCosts().catch(() => {}), 6 * 3600 * 1000).unref();
     // Monthly payment reminders (only when turned on in the settings, at reasonable hours).
     setInterval(() => billing.runReminders(io).catch((e) => console.error('pay reminders', e.message)), 3600 * 1000).unref();
