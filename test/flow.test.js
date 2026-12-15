@@ -1519,7 +1519,7 @@ test('admin data & leads tab: import CSV (re-import keeps progress), update stat
 });
 
 test('sales rep (Erin): own login at /calls, leads only, updates show in admin, commission on closed deals', async () => {
-  const csv = '#,שם העסק,תחום,עיר,טלפון\n101,נגר הצפון,נגר,כרמיאל,052-1110001\n102,ספרית רינה,ספרות,נהריה,052-1110002\n';
+  const csv = '#,שם העסק,תחום,עיר,טלפון\n101,נגר הצפון,נגר,כרמיאל,052-1110000\n102,ספרית רינה,ספרות,נהריה,052-1110002\n';
   const io = fakeIO();
   const app = createApp({ io });
   const server = app.listen(0);
@@ -1585,7 +1585,18 @@ test('sales rep (Erin): own login at /calls, leads only, updates show in admin, 
     l = await (await post('/admin/leads/102/commission', { caller_id: erin.id })).json();
     assert.equal(l.cbn, 'ארין'); assert.equal(l.cm, null);
     l = await (await post('/admin/leads/102', { deal_amount: 100 })).json(); assert.equal(l.cm, 80);
-    // a new password or disabling ends her session
+    // monthly payments of a customer she closed: she gets 80% of each confirmed payment
+    db.getUser('972521110000'); db.saveUser({ ...db.getUser('972521110000'), approved: 1 });
+    r = await fetch(`${base}/admin/users/paid`, { method: 'POST', headers: { ...auth, 'content-type': 'application/x-www-form-urlencoded' }, body: 'phone=972521110000', redirect: 'manual' });
+    assert.match(decodeURIComponent(r.headers.get('location')), /ארין קיבל\/ה 31\.2 ₪ עמלה/);
+    let j = await (await post('/admin/rep-monthly', { action: 'add', lead_id: 102 })).json(); // by hand
+    assert.equal(j.leads.find((x) => x.id === 102).mo[0].a, 31.2);
+    d = await (await fetch(`${base}/calls/data`, { headers: as })).json();
+    assert.equal(d.me.monthly, 62.4); assert.equal(d.leads.find((x) => x.id === 101).mo.length, 1);
+    j = await (await post('/admin/rep-monthly', { action: 'payall', caller_id: erin.id })).json();
+    d = await (await fetch(`${base}/calls/data`, { headers: as })).json();
+    assert.equal(d.me.earned, d.me.paid);
+        // a new password or disabling ends her session
     await post('/admin/callers', { action: 'update', id: erin.id, password: 'erin-pass-2' });
     assert.equal((await fetch(`${base}/calls/data`, { headers: as })).status, 401);
     await post('/admin/callers', { action: 'update', id: erin.id, active: false });

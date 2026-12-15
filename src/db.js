@@ -84,6 +84,13 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
       commission REAL NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'pct', active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    -- A rep's share of the monthly payments of a customer she closed (one row per confirmed payment).
+    CREATE TABLE IF NOT EXISTS rep_monthly (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      lead_id INTEGER NOT NULL, caller_id INTEGER NOT NULL, day TEXT NOT NULL,
+      base REAL NOT NULL, amount REAL NOT NULL, paid TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS processed_messages (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -308,7 +315,7 @@ export function updateLead(id, { status, call_note, follow_up, deal_amount }, by
 
 /**
  * Admin: credit a deal to a rep (at the rep's current rate) or take it away (callerId null),
- * set the commission by hand (amount: no longer follows the deal amount), mark it paid.
+ * set the commission by hand (a later change of the deal amount recomputes it), mark it paid.
  */
 export function setCommission(id, { callerId, amount, paid }) {
   const l = getLead(id);
@@ -320,11 +327,30 @@ export function setCommission(id, { callerId, amount, paid }) {
     commission_pct = c && c.kind !== 'fixed' ? c.commission : null;
     commission = !c ? null : c.kind === 'fixed' ? c.commission : commissionFor(commission_pct, l.deal_amount);
   }
-  if (amount !== undefined && closedBy) { commission = amount; commission_pct = null; }
+  if (amount !== undefined && closedBy) commission = amount; // the rate stays for her share of monthly payments
   if (!closedBy) { commission = null; commission_pct = null; }
   const paidAt = !closedBy ? null : paid === undefined ? l.commission_paid : paid ? (l.commission_paid || new Date().toISOString().slice(0, 10)) : null;
   db.prepare("UPDATE leads SET closed_by = ?, commission = ?, commission_pct = ?, commission_paid = ?, closed_at = COALESCE(closed_at, datetime('now')) WHERE id = ?").run(closedBy || null, commission ?? null, commission_pct ?? null, paidAt, id);
   return getLead(id);
+}
+
+// ---------- a rep's share of monthly payments ----------
+export const listRepMonthly = () => db.prepare('SELECT * FROM rep_monthly ORDER BY day, id').all();
+/** A confirmed monthly payment of `base` ₪ from the customer of a deal a rep closed with a percent rate. */
+export function addRepMonthly(leadId, base, day = new Date().toISOString().slice(0, 10)) {
+  const l = getLead(leadId);
+  if (!l || !l.closed_by || l.commission_pct == null || !(base > 0)) return null;
+  const amount = commissionFor(l.commission_pct, base);
+  const id = Number(db.prepare('INSERT INTO rep_monthly (lead_id, caller_id, day, base, amount) VALUES (?, ?, ?, ?, ?)').run(l.id, l.closed_by, day, base, amount).lastInsertRowid);
+  return db.prepare('SELECT * FROM rep_monthly WHERE id = ?').get(id);
+}
+export const setRepMonthlyPaid = (id, paid) => db.prepare('UPDATE rep_monthly SET paid = ? WHERE id = ?').run(paid ? new Date().toISOString().slice(0, 10) : null, id).changes;
+export const deleteRepMonthly = (id) => db.prepare('DELETE FROM rep_monthly WHERE id = ? AND paid IS NULL').run(id).changes;
+/** Everything still owed to a rep (deals with an amount, and monthly shares) is marked paid today. */
+export function payAllFor(callerId) {
+  const today = new Date().toISOString().slice(0, 10);
+  db.prepare('UPDATE leads SET commission_paid = ? WHERE closed_by = ? AND commission IS NOT NULL AND commission_paid IS NULL').run(today, callerId);
+  db.prepare('UPDATE rep_monthly SET paid = ? WHERE caller_id = ? AND paid IS NULL').run(today, callerId);
 }
 
 // ---------- sales reps ----------

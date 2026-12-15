@@ -213,11 +213,21 @@ export function createApp({ io = whatsappIO } = {}) {
     next();
   };
   // Lead as sent to the pages. Names of reps instead of ids.
-  const leadOut = (l, customers) => {
+  const leadOut = (l, customers, monthly = monthlyByLead()) => {
     const names = Object.fromEntries(db.listCallers().map((c) => [c.id, c.name]));
     const who = (id) => (id ? names[id] || 'נציג שנמחק' : '');
     return { id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0,
-      ub: who(l.updated_by), ua: l.updated_at, cb: l.closed_by || 0, cbn: who(l.closed_by), ca: l.closed_at, cm: l.commission, cp: l.commission_paid, cpct: l.commission_pct, da: l.deal_amount };
+      ub: who(l.updated_by), ua: l.updated_at, cb: l.closed_by || 0, cbn: who(l.closed_by), ca: l.closed_at, cm: l.commission, cp: l.commission_paid, cpct: l.commission_pct, da: l.deal_amount,
+      mo: (monthly[l.id] || []).map((m) => ({ id: m.id, d: m.day, b: m.base, a: m.amount, p: m.paid })) };
+  };
+  const monthlyByLead = () => { const m = {}; for (const r of db.listRepMonthly()) (m[r.lead_id] ||= []).push(r); return m; };
+  // A rep's totals: deal commissions plus her share of monthly payments.
+  const repTotals = (callerId, leads, monthly) => {
+    const deals = leads.filter((l) => l.closed_by === callerId);
+    const rows = monthly.filter((r) => r.caller_id === callerId);
+    const earned = deals.reduce((a, l) => a + (l.commission || 0), 0) + rows.reduce((a, r) => a + r.amount, 0);
+    const paid = deals.filter((l) => l.commission_paid).reduce((a, l) => a + (l.commission || 0), 0) + rows.filter((r) => r.paid).reduce((a, r) => a + r.amount, 0);
+    return { deals: deals.length, earned, paid, monthly: rows.reduce((a, r) => a + r.amount, 0) };
   };
   // Status / note / follow-up of a lead, from the admin (by = null) or a rep.
   const saveLead = (req, res, by) => {
@@ -261,12 +271,11 @@ export function createApp({ io = whatsappIO } = {}) {
   app.get('/calls/data', callerAuth, (req, res) => {
     const customers = new Set(db.listUsers().map((u) => u.phone));
     const leads = db.listLeads();
-    const mine = leads.filter((l) => l.closed_by === req.caller.id);
+    const monthly = monthlyByLead();
     res.set('Cache-Control', 'no-store').json({
       script: db.getSetting('leads:script') || '',
-      me: { id: req.caller.id, name: req.caller.name, commission: req.caller.commission, kind: req.caller.kind, deals: mine.length,
-        earned: mine.reduce((a, l) => a + (l.commission || 0), 0), paid: mine.filter((l) => l.commission_paid).reduce((a, l) => a + (l.commission || 0), 0) },
-      leads: leads.map((l) => leadOut(l, customers)),
+      me: { id: req.caller.id, name: req.caller.name, commission: req.caller.commission, kind: req.caller.kind, ...repTotals(req.caller.id, leads, db.listRepMonthly()) },
+      leads: leads.map((l) => leadOut(l, customers, monthly)),
     });
   });
   app.post('/calls/leads/:id', callerAuth, express.json(), (req, res) => saveLead(req, res, req.caller));
@@ -503,12 +512,13 @@ export function createApp({ io = whatsappIO } = {}) {
     const customers = new Set(users.map((u) => u.phone));
     const sites = db.listSites();
     const callers = db.listCallers();
+    const monthly = monthlyByLead();
     res.set('Cache-Control', 'no-store').json({
       stats: { ...analytics({ leads, users, sites }), visits: visitStats(db.listVisits(dayOf(Date.now() - 29 * 86400000)), sites, Date.now(), 14, db.listClicks(dayOf(Date.now() - 29 * 86400000))) },
       script: db.getSetting('leads:script') || '',
       callers: callers.map((c) => ({ id: c.id, name: c.name, commission: c.commission, kind: c.kind, active: !!c.active, created: c.created_at })),
       callsUrl: `${config.publicUrl}/calls`,
-      leads: leads.map((l) => leadOut(l, customers)),
+      leads: leads.map((l) => leadOut(l, customers, monthly)),
     });
   });
 
@@ -537,6 +547,20 @@ export function createApp({ io = whatsappIO } = {}) {
     const l = db.setCommission(Number(req.params.id), f);
     if (!l) return res.status(404).json({ error: 'not found' });
     res.json(leadOut(l, new Set(db.listUsers().map((u) => u.phone))));
+  });
+
+  // A rep's share of a monthly payment: added by hand (customer's WhatsApp differs from the lead's
+  // phone), marked paid / unpaid, removed; or everything owed to a rep marked paid at once.
+  app.post('/admin/rep-monthly', adminAuth, express.json(), (req, res) => {
+    const b = req.body || {};
+    if (b.action === 'add') { if (!db.addRepMonthly(Number(b.lead_id), Number(b.base) || billing.monthlyPrice())) return res.status(400).json({ error: 'לעסקה הזו אין נציג עם עמלה באחוזים' }); }
+    else if (b.action === 'paid') db.setRepMonthlyPaid(Number(b.id), !!b.paid);
+    else if (b.action === 'delete') db.deleteRepMonthly(Number(b.id));
+    else if (b.action === 'payall') db.payAllFor(Number(b.caller_id));
+    else return res.status(400).json({ error: 'bad action' });
+    const customers = new Set(db.listUsers().map((u) => u.phone));
+    const monthly = monthlyByLead();
+    res.json({ leads: db.listLeads().filter((l) => l.closed_by || monthly[l.id]).map((l) => leadOut(l, customers, monthly)) });
   });
 
   // Sales reps: add (name, password, commission per closed deal), update, remove.
@@ -641,7 +665,11 @@ export function createApp({ io = whatsappIO } = {}) {
   app.post('/admin/users/paid', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
     const phone = String(req.body.phone || '').replace(/\D/g, '');
     const next = billing.markPaid(phone);
-    res.redirect('/admin?msg=' + encodeURIComponent(next ? `✅ התשלום של +${phone} נרשם. התשלום הבא: ${billing.shortDate(next)}` : 'לקוח לא נמצא') + '#customers');
+    // A customer a rep closed: her share of this payment.
+    const deal = next && db.listLeads().find((l) => l.phone_key === phone && l.closed_by && l.commission_pct != null);
+    const share = deal && db.addRepMonthly(deal.id, billing.monthlyPrice());
+    const who = share && db.getCaller(share.caller_id);
+    res.redirect('/admin?msg=' + encodeURIComponent(next ? `✅ התשלום של +${phone} נרשם. התשלום הבא: ${billing.shortDate(next)}${share ? ` · ${who?.name || 'הנציג'} קיבל/ה ${share.amount} ₪ עמלה` : ''}` : 'לקוח לא נמצא') + '#customers');
   });
   app.post('/admin/users/remind', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
     const phone = String(req.body.phone || '').replace(/\D/g, '');

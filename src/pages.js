@@ -316,6 +316,10 @@ const LEADS_SCRIPT = String.raw`<script>
       + '<label class="muted">מעקב <input type="date" data-k="follow_up" value="' + esc(l.f || '') + '"></label><span class="saved">✓ נשמר</span></div>' + commission(l) + '</div>';
   }
   // Commission line of a closed deal.
+  // Totals of deals: deal commissions plus shares of monthly payments.
+  const monthlyOf = (a) => a.reduce((t, l) => t + (l.mo || []).reduce((x, m) => x + m.a, 0), 0);
+  const earnedOf = (a) => a.reduce((t, l) => t + (Number(l.cm) || 0), 0) + monthlyOf(a);
+  const paidOf = (a) => a.reduce((t, l) => t + (l.cp ? Number(l.cm) || 0 : 0) + (l.mo || []).reduce((x, m) => x + (m.p ? m.a : 0), 0), 0);
   const rate = (c) => c.kind === 'fixed' ? nis(c.commission) : c.commission + '%';
   // Deal amount box: the commission is a percent of it.
   const dealBox = (l, locked) => locked ? 'סכום העסקה: <b>' + (l.da == null ? '—' : nis(l.da)) + '</b> · '
@@ -326,7 +330,8 @@ const LEADS_SCRIPT = String.raw`<script>
       if (l.cb !== D.me.id) return '<div class="cm">נסגר ע"י ' + esc(l.cbn) + '</div>';
       return '<div class="cm">' + dealBox(l, !!l.cp) + '💰 העמלה שלך: '
         + (l.cm == null ? '<b>' + esc(l.cpct) + '% מהסכום</b> <span class="muted">(רשמי את סכום העסקה)</span>' : '<b>' + nis(l.cm) + '</b>' + (l.cpct != null ? ' <span class="muted">(' + esc(l.cpct) + '%)</span>' : ''))
-        + ' ' + (l.cp ? '<span class="pill paid">✅ שולמה ' + esc(dmy(l.cp)) + '</span>' : '<span class="pill owe">ממתינה לתשלום</span>') + '</div>';
+        + ' ' + (l.cp ? '<span class="pill paid">✅ שולמה ' + esc(dmy(l.cp)) + '</span>' : '<span class="pill owe">ממתינה לתשלום</span>')
+        + (l.mo && l.mo.length ? '<br>💳 ועוד ' + nis(l.mo.reduce((t, m) => t + m.a, 0)) + ' מ-' + l.mo.length + ' תשלומים חודשיים של הלקוח' : l.cpct != null ? '<br><span class="muted">💳 וגם ' + esc(l.cpct) + '% מכל תשלום חודשי של הלקוח</span>' : '') + '</div>';
     }
     const reps = D.callers || [];
     if (!l.cb && (l.s !== 'closed' || !reps.length)) return l.s === 'closed' ? '<div class="cm">' + dealBox(l, false) + '</div>' : '';
@@ -349,11 +354,12 @@ const LEADS_SCRIPT = String.raw`<script>
   function renderTeam(){
     const reps = D.callers || [];
     const deals = D.leads.filter((l) => l.cb);
-    const sum = (a) => a.reduce((t, l) => t + (Number(l.cm) || 0), 0);
+    const sum = (a) => earnedOf(a), sumPaid = (a) => paidOf(a);
     let h = '<div class="card"><h3 style="margin-top:0">👩‍💼 נציגי מכירות</h3><p class="muted">לכל נציג יש סיסמה משלו. הוא נכנס בכתובת <a href="' + esc(D.callsUrl) + '" target="_blank" rel="noopener" dir="ltr">' + esc(D.callsUrl) + '</a>, רואה רק את הלידים ותסריט השיחה (בלי לקוחות, עלויות והגדרות), מתקשר ומעדכן סטטוס והערות. כל עדכון שלו מופיע כאן מיד. כשהוא מסמן "נסגר 🎉" נרשמת לו העמלה (באחוזים: מסכום העסקה שנרשם בליד), ואתה מקבל הודעה בוואטסאפ.</p>';
-    h += reps.map((c) => { const mine = deals.filter((l) => l.cb === c.id), paid = mine.filter((l) => l.cp);
+    h += reps.map((c) => { const mine = deals.filter((l) => l.cb === c.id), owed = sum(mine) - sumPaid(mine);
       return '<div class="card" data-rep="' + c.id + '"><div class="rep"><b>' + esc(c.name) + '</b>' + (c.active ? '' : ' <span class="pill">מושבת</span>')
-        + '<span class="muted">' + mine.length + ' עסקאות · הרוויח ' + nis(sum(mine)) + ' · שולם ' + nis(sum(paid)) + ' · <b>נשאר לשלם ' + nis(sum(mine) - sum(paid)) + '</b></span></div>'
+        + '<span class="muted">' + mine.length + ' עסקאות · הרוויח ' + nis(sum(mine)) + ' (מזה ' + nis(monthlyOf(mine)) + ' מתשלומים חודשיים) · שולם ' + nis(sumPaid(mine)) + ' · <b>נשאר לשלם ' + nis(owed) + '</b></span>'
+        + (owed > 0 ? '<button type="button" class="green" data-mo="payall" data-c="' + c.id + '">✓ שילמתי לו/ה הכל</button>' : '') + '</div>'
         + '<div class="rep" style="margin-top:8px"><label class="muted">עמלה לעסקה <input type="number" min="0" step="1" data-r="commission" value="' + esc(c.commission) + '"></label>' + kindSel(c.kind)
         + '<label class="muted">סיסמה חדשה <input type="text" data-r="password" placeholder="השאר ריק" autocomplete="off"></label>'
         + '<button type="button" data-ra="update">שמור</button><button type="button" class="grey" data-ra="toggle">' + (c.active ? 'השבת כניסה' : 'הפעל כניסה') + '</button>'
@@ -362,11 +368,26 @@ const LEADS_SCRIPT = String.raw`<script>
       + '<input type="text" data-r="password" placeholder="סיסמה (8 תווים לפחות)" autocomplete="off"><label class="muted">עמלה לעסקה <input type="number" min="0" step="1" data-r="commission" placeholder="80"></label>' + kindSel('pct')
       + '<button type="button" class="green" data-ra="add">הוסף</button><span class="muted" data-r="msg"></span></div></div></div>';
     if (deals.length) {
-      h += '<div class="card"><h3 style="margin-top:0">💰 עסקאות ועמלות</h3><table><tr><th>עסק</th><th>נציג</th><th>נסגר</th><th>סכום עסקה</th><th>עמלה</th><th>מצב</th></tr>'
-        + deals.sort((a, b) => String(b.ca).localeCompare(String(a.ca))).map((l) => '<tr><td><a href="#data" data-goto="' + l.id + '">' + esc(l.n) + '</a>' + (l.cu ? ' ✅' : '') + '</td><td>' + esc(l.cbn) + '</td><td>' + esc(dmy(l.ca)) + '</td><td>' + (l.da == null ? '—' : nis(l.da)) + '</td><td>' + (l.cm == null ? (l.cpct != null ? l.cpct + '% · חסר סכום' : '—') : nis(l.cm)) + '</td><td>' + (l.cp ? '✅ שולם ' + esc(dmy(l.cp)) : '⏳ לא שולם') + '</td></tr>').join('')
-        + '</table><p class="muted">✅ ליד השם = העסק כבר מופיע כלקוח בבוט. לחיצה על שם פותחת את הליד, ושם מסמנים ששולם או משנים סכום.</p></div>';
+      h += '<div class="card"><h3 style="margin-top:0">💰 עסקאות ועמלות</h3><table><tr><th>עסק</th><th>נציג</th><th>נסגר</th><th>סכום עסקה</th><th>עמלה</th><th>מצב</th><th>מתשלומים חודשיים</th></tr>'
+        + deals.sort((a, b) => String(b.ca).localeCompare(String(a.ca))).map((l) => '<tr><td><a href="#data" data-goto="' + l.id + '">' + esc(l.n) + '</a>' + (l.cu ? ' ✅' : '') + '</td><td>' + esc(l.cbn) + '</td><td>' + esc(dmy(l.ca)) + '</td><td>' + (l.da == null ? '—' : nis(l.da)) + '</td><td>' + (l.cm == null ? (l.cpct != null ? l.cpct + '% · חסר סכום' : '—') : nis(l.cm)) + '</td><td>' + (l.cp ? '✅ שולם ' + esc(dmy(l.cp)) : '⏳ לא שולם') + '</td><td>' + (l.mo.length ? nis(l.mo.reduce((t, m) => t + m.a, 0)) + ' (' + l.mo.length + ' חודשים)' : '—')
+          + (l.cpct != null ? ' <button type="button" class="grey" data-mo="add" data-l="' + l.id + '" title="אם הלקוח שילם חודש והמספר שלו בבוט שונה מהטלפון בליד">➕ חודש</button>' : '') + '</td></tr>').join('')
+        + '</table><p class="muted">✅ ליד השם = העסק כבר מופיע כלקוח בבוט. לחיצה על שם פותחת את הליד, ושם מסמנים ששולם או משנים סכום.<br>💳 כשאתה לוחץ "✅ שולם" על התשלום החודשי של לקוח שנציג סגר, הנציג מקבל אוטומטית את האחוז שלו מהתשלום. זה עובד כשמספר הוואטסאפ של הלקוח הוא הטלפון שבליד. אם לא, לוחצים "➕ חודש" בטבלה.</p></div>';
+      const rows = deals.flatMap((l) => l.mo.map((m) => ({ ...m, l: l }))).sort((a, b) => b.d.localeCompare(a.d));
+      if (rows.length) h += '<div class="card"><h3 style="margin-top:0">💳 עמלות מתשלומים חודשיים</h3><table><tr><th>עסק</th><th>נציג</th><th>חודש ששולם</th><th>תשלום</th><th>עמלה</th><th>מצב</th></tr>'
+        + rows.map((m) => '<tr><td>' + esc(m.l.n) + '</td><td>' + esc(m.l.cbn) + '</td><td>' + esc(dmy(m.d)) + '</td><td>' + nis(m.b) + '</td><td>' + nis(m.a) + '</td><td>'
+          + (m.p ? '✅ שולם ' + esc(dmy(m.p)) + ' <button type="button" class="grey" data-mo="paid" data-id="' + m.id + '" data-v="0">בטל</button>'
+            : '<button type="button" class="green" data-mo="paid" data-id="' + m.id + '" data-v="1">✓ שולם</button> <button type="button" class="grey" data-mo="delete" data-id="' + m.id + '">מחק</button>') + '</td></tr>').join('') + '</table></div>';
     }
     $('v-team').innerHTML = h;
+  }
+  function moAction(btn){
+    const a = btn.dataset.mo;
+    if (a === 'payall' && !confirm('לסמן שכל העמלות שנשארו שולמו?')) return;
+    const body = a === 'payall' ? { action: a, caller_id: btn.dataset.c } : a === 'add' ? { action: a, lead_id: btn.dataset.l } : a === 'paid' ? { action: a, id: btn.dataset.id, paid: btn.dataset.v === '1' } : { action: a, id: btn.dataset.id };
+    fetch('/admin/rep-monthly', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || 'נכשל'); return j; }))
+      .then((j) => { j.leads.forEach((u) => Object.assign(D.leads.find((x) => x.id === u.id), u)); renderTeam(); })
+      .catch((e) => alert(e.message));
   }
   function kindSel(k){ return '<select data-r="kind" aria-label="סוג העמלה"><option value="pct"' + (k !== 'fixed' ? ' selected' : '') + '>% מסכום העסקה</option><option value="fixed"' + (k === 'fixed' ? ' selected' : '') + '>₪ קבוע לעסקה</option></select>'; }
   function repAction(btn){
@@ -400,7 +421,7 @@ const LEADS_SCRIPT = String.raw`<script>
   // A rep's own totals, after she closes (or un-closes) a deal.
   function refreshMe(){
     const mine = D.leads.filter((l) => l.cb === D.me.id);
-    D.me.deals = mine.length; D.me.earned = mine.reduce((t, l) => t + (Number(l.cm) || 0), 0); D.me.paid = mine.filter((l) => l.cp).reduce((t, l) => t + (Number(l.cm) || 0), 0);
+    D.me.deals = mine.length; D.me.earned = earnedOf(mine); D.me.paid = paidOf(mine);
     renderLeads();
   }
   function recount(){ const b = {}; STATUS.forEach(([k]) => { b[k] = 0; }); D.leads.forEach((l) => { b[l.s || '']++; }); return b; }
@@ -456,6 +477,8 @@ const LEADS_SCRIPT = String.raw`<script>
   pane.addEventListener('click', (e) => {
     const ra = e.target.closest('[data-ra]');
     if (ra) { repAction(ra); return; }
+    const mo = e.target.closest('[data-mo]');
+    if (mo) { moAction(mo); return; }
     const go = e.target.closest('[data-goto]');
     if (go) { e.preventDefault(); filt = { s: 'all', t: '', c: '', q: '#' + go.dataset.goto }; $('lq').value = filt.q; shown = PAGE; view = 'leads'; render(); return; }
     const cmb = e.target.closest('button[data-cm]');
