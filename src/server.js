@@ -26,7 +26,7 @@ import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './
 import * as costs from './costs.js';
 import * as billing from './billing.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
-import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage } from './pages.js';
+import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
   const app = express();
@@ -191,6 +191,84 @@ export function createApp({ io = whatsappIO } = {}) {
     res.set('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
     res.redirect('/login');
   });
+
+  // ---------- sales reps (e.g. Erin): their own login at /calls, leads only ----------
+  const hashPassword = (pass) => { const salt = crypto.randomBytes(16).toString('hex'); return `${salt}:${crypto.scryptSync(pass, salt, 32).toString('hex')}`; };
+  const checkHash = (pass, stored) => { const [salt, hash] = String(stored || '').split(':'); return !!hash && safeEq(crypto.scryptSync(pass, salt, 32).toString('hex'), hash); };
+  const CALLER_COOKIE = 'sb_caller';
+  // Signed with the rep's password hash too: a new password or removing the rep ends the session.
+  const callerSign = (c, v) => crypto.createHmac('sha256', sessionSecret() + c.pass_hash).update(v).digest('hex');
+  const callerSession = (req) => {
+    const raw = (req.get('cookie') || '').split(/;\s*/).find((x) => x.startsWith(`${CALLER_COOKIE}=`))?.slice(CALLER_COOKIE.length + 1);
+    if (!raw) return null;
+    const [id, exp, mac] = raw.split('.');
+    const c = db.getCaller(Number(id));
+    if (!c || !c.active || !mac || !(Number(exp) > Date.now()) || !safeEq(mac, callerSign(c, `${id}.${exp}`))) return null;
+    return c;
+  };
+  const callerAuth = (req, res, next) => {
+    const c = callerSession(req);
+    if (!c) return req.method === 'GET' && !req.path.endsWith('/data') ? res.send(callerLoginPage()) : res.status(401).json({ error: 'צריך להתחבר מחדש' });
+    req.caller = c;
+    next();
+  };
+  // Lead as sent to the pages. Names of reps instead of ids.
+  const leadOut = (l, customers) => {
+    const names = Object.fromEntries(db.listCallers().map((c) => [c.id, c.name]));
+    const who = (id) => (id ? names[id] || 'נציג שנמחק' : '');
+    return { id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0,
+      ub: who(l.updated_by), ua: l.updated_at, cb: l.closed_by || 0, cbn: who(l.closed_by), ca: l.closed_at, cm: l.commission, cp: l.commission_paid };
+  };
+  // Status / note / follow-up of a lead, from the admin (by = null) or a rep.
+  const saveLead = (req, res, by) => {
+    const b = req.body || {};
+    const fields = {};
+    if (b.status !== undefined) { if (!LEAD_STATUS_KEYS.includes(b.status)) return res.status(400).json({ error: 'bad status' }); fields.status = b.status; }
+    if (typeof b.call_note === 'string') fields.call_note = b.call_note.slice(0, 2000);
+    if (typeof b.follow_up === 'string') { if (b.follow_up && !/^\d{4}-\d{2}-\d{2}$/.test(b.follow_up)) return res.status(400).json({ error: 'bad date' }); fields.follow_up = b.follow_up; }
+    const before = db.getLead(Number(req.params.id));
+    if (!before) return res.status(404).json({ error: 'not found' });
+    if (by && before.commission_paid && fields.status !== undefined && fields.status !== before.status) return res.status(400).json({ error: 'העמלה על העסקה הזו כבר שולמה, אי אפשר לשנות את הסטטוס' });
+    const l = db.updateLead(before.id, fields, by);
+    // Tell the owner on WhatsApp when a rep closes a deal (best effort: works inside the 24h window).
+    if (by && l.status === 'closed' && before.status !== 'closed' && config.admin.whatsapp) {
+      io.sendText(config.admin.whatsapp, `🎉 עסקה נסגרה ע"י ${by.name}!\n${l.name} (${l.phone})${l.city ? `, ${l.city}` : ''}\nעמלה: ${l.commission || 0} ₪\nבפאנל: ${config.publicUrl}/admin#data`).catch((e) => console.error('deal alert failed', e.message));
+    }
+    res.json(leadOut(l, new Set(db.listUsers().map((u) => u.phone))));
+  };
+
+  app.get('/calls', (req, res) => {
+    const c = callerSession(req);
+    res.set('Cache-Control', 'no-store').send(c ? callerPage({ name: c.name }) : callerLoginPage());
+  });
+  app.post('/calls/login', express.urlencoded({ extended: false }), (req, res) => {
+    const f = failedLogins.get(req.ip);
+    if (f && f.count >= 5 && f.until > Date.now()) return res.status(429).send(callerLoginPage('יותר מדי ניסיונות. נסי שוב בעוד כמה דקות.'));
+    const pass = String(req.body.password || '');
+    const c = pass && db.listCallers().find((x) => x.active && checkHash(pass, x.pass_hash));
+    if (!c) { failedLogins.set(req.ip, { count: (f?.count || 0) + 1, until: Date.now() + 10 * 60e3 }); return res.status(401).send(callerLoginPage('סיסמה שגויה')); }
+    failedLogins.delete(req.ip);
+    const exp = String(Date.now() + SESSION_DAYS * 864e5);
+    res.set('Set-Cookie', `${CALLER_COOKIE}=${c.id}.${exp}.${callerSign(c, `${c.id}.${exp}`)}; Path=/calls; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${req.secure ? '; Secure' : ''}`);
+    res.redirect('/calls');
+  });
+  app.post('/calls/logout', (req, res) => {
+    res.set('Set-Cookie', `${CALLER_COOKIE}=; Path=/calls; HttpOnly; SameSite=Lax; Max-Age=0`);
+    res.redirect('/calls');
+  });
+  // The rep's page loads the leads and her own deals (no customers, costs or site data).
+  app.get('/calls/data', callerAuth, (req, res) => {
+    const customers = new Set(db.listUsers().map((u) => u.phone));
+    const leads = db.listLeads();
+    const mine = leads.filter((l) => l.closed_by === req.caller.id);
+    res.set('Cache-Control', 'no-store').json({
+      script: db.getSetting('leads:script') || '',
+      me: { name: req.caller.name, commission: req.caller.commission, deals: mine.length,
+        earned: mine.reduce((a, l) => a + (l.commission || 0), 0), paid: mine.filter((l) => l.commission_paid).reduce((a, l) => a + (l.commission || 0), 0) },
+      leads: leads.map((l) => leadOut(l, customers)),
+    });
+  });
+  app.post('/calls/leads/:id', callerAuth, express.json(), (req, res) => saveLead(req, res, req.caller));
 
   const adminAuth = (req, res, next) => {
     if (!hasAdminPassword()) return res.redirect('/setup');
@@ -423,10 +501,13 @@ export function createApp({ io = whatsappIO } = {}) {
     const users = db.listUsers();
     const customers = new Set(users.map((u) => u.phone));
     const sites = db.listSites();
+    const callers = db.listCallers();
     res.set('Cache-Control', 'no-store').json({
       stats: { ...analytics({ leads, users, sites }), visits: visitStats(db.listVisits(dayOf(Date.now() - 29 * 86400000)), sites, Date.now(), 14, db.listClicks(dayOf(Date.now() - 29 * 86400000))) },
       script: db.getSetting('leads:script') || '',
-      leads: leads.map((l) => ({ id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0 })),
+      callers: callers.map((c) => ({ id: c.id, name: c.name, commission: c.commission, active: !!c.active, created: c.created_at })),
+      callsUrl: `${config.publicUrl}/calls`,
+      leads: leads.map((l) => leadOut(l, customers)),
     });
   });
 
@@ -443,15 +524,39 @@ export function createApp({ io = whatsappIO } = {}) {
     res.json(out);
   });
 
-  app.post('/admin/leads/:id', adminAuth, express.json(), (req, res) => {
+  app.post('/admin/leads/:id', adminAuth, express.json(), (req, res) => saveLead(req, res, null));
+
+  // Commission of a deal: credit it to a rep (or nobody), change the amount, mark it paid.
+  app.post('/admin/leads/:id/commission', adminAuth, express.json(), (req, res) => {
     const b = req.body || {};
-    const fields = {};
-    if (b.status !== undefined) { if (!LEAD_STATUS_KEYS.includes(b.status)) return res.status(400).json({ error: 'bad status' }); fields.status = b.status; }
-    if (typeof b.call_note === 'string') fields.call_note = b.call_note.slice(0, 2000);
-    if (typeof b.follow_up === 'string') { if (b.follow_up && !/^\d{4}-\d{2}-\d{2}$/.test(b.follow_up)) return res.status(400).json({ error: 'bad date' }); fields.follow_up = b.follow_up; }
-    const l = db.updateLead(Number(req.params.id), fields);
+    const f = {};
+    if (b.caller_id !== undefined) { const id = Number(b.caller_id) || null; if (id && !db.getCaller(id)) return res.status(400).json({ error: 'נציג לא קיים' }); f.callerId = id; }
+    if (b.amount !== undefined) { const a = Number(b.amount); if (!(a >= 0) || a > 100000) return res.status(400).json({ error: 'סכום לא תקין' }); f.amount = a; }
+    if (b.paid !== undefined) f.paid = !!b.paid;
+    const l = db.setCommission(Number(req.params.id), f);
     if (!l) return res.status(404).json({ error: 'not found' });
-    res.json({ id: l.id, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call });
+    res.json(leadOut(l, new Set(db.listUsers().map((u) => u.phone))));
+  });
+
+  // Sales reps: add (name, password, commission per closed deal), update, remove.
+  app.post('/admin/callers', adminAuth, express.json(), (req, res) => {
+    const b = req.body || {};
+    const name = String(b.name || '').trim().slice(0, 60);
+    const pass = b.password === undefined ? undefined : String(b.password);
+    const commission = b.commission === undefined || b.commission === '' ? undefined : Number(b.commission);
+    if (commission !== undefined && !(commission >= 0 && commission <= 100000)) return res.status(400).json({ error: 'עמלה לא תקינה' });
+    if (pass !== undefined && pass.length < 8) return res.status(400).json({ error: 'הסיסמה צריכה להיות לפחות 8 תווים' });
+    if (pass !== undefined && db.listCallers().some((c) => c.id !== Number(b.id) && checkHash(pass, c.pass_hash))) return res.status(400).json({ error: 'הסיסמה כבר בשימוש אצל נציג אחר. בחר סיסמה אחרת.' });
+    if (pass !== undefined && checkPassword(pass)) return res.status(400).json({ error: 'זו סיסמת הניהול שלך. בחר לנציג סיסמה אחרת.' });
+    if (b.action === 'add') {
+      if (!name || !pass) return res.status(400).json({ error: 'צריך שם וסיסמה' });
+      db.addCaller({ name, pass_hash: hashPassword(pass), commission: commission || 0 });
+    } else if (b.action === 'update') {
+      if (!db.updateCaller(Number(b.id), { name: name || undefined, pass_hash: pass ? hashPassword(pass) : undefined, commission, active: b.active === undefined ? undefined : !!b.active })) return res.status(404).json({ error: 'not found' });
+    } else if (b.action === 'delete') {
+      db.deleteCaller(Number(b.id));
+    } else return res.status(400).json({ error: 'bad action' });
+    res.json({ callers: db.listCallers().map((c) => ({ id: c.id, name: c.name, commission: c.commission, active: !!c.active, created: c.created_at })) });
   });
 
   app.get('/admin/leads/export.csv', adminAuth, (req, res) => {

@@ -77,6 +77,13 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
       start TEXT NOT NULL, end TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    -- Sales reps (e.g. Erin) who call the leads from their own page (/calls) and earn a commission per closed deal.
+    CREATE TABLE IF NOT EXISTS callers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL, pass_hash TEXT NOT NULL,
+      commission REAL NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS processed_messages (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -93,6 +100,11 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
   }
   // Rows added by the code (e.g. a customer's income) carry a ref so they can be found again.
   if (!db.prepare('PRAGMA table_info(expenses)').all().some((c) => c.name === 'ref')) db.exec('ALTER TABLE expenses ADD COLUMN ref TEXT');
+  // Who updated a lead (a sales rep's id; 0/null = the admin) and the commission of a deal a rep closed.
+  const leadCols = db.prepare('PRAGMA table_info(leads)').all().map((c) => c.name);
+  for (const [c, t] of [['updated_by', 'INTEGER'], ['closed_by', 'INTEGER'], ['closed_at', 'TEXT'], ['commission', 'REAL'], ['commission_paid', 'TEXT']]) {
+    if (!leadCols.includes(c)) db.exec(`ALTER TABLE leads ADD COLUMN ${c} ${t}`);
+  }
   return db;
 }
 
@@ -261,16 +273,54 @@ export function importLeads(rows, phoneKey) {
   return { added, updated, skipped };
 }
 
-/** Call progress from the admin: status, note, follow-up date. A new status counts as a call attempt. */
-export function updateLead(id, { status, call_note, follow_up }) {
+/**
+ * Call progress: status, note, follow-up date. A new status counts as a call attempt.
+ * `by` is the sales rep who made the change (null = the admin). When a rep marks a lead "closed"
+ * the deal is credited to them with their current commission; moving it out of "closed" again
+ * cancels the commission, unless it was already paid.
+ */
+export function updateLead(id, { status, call_note, follow_up }, by = null) {
   const l = getLead(id);
   if (!l) return null;
   const newStatus = status ?? l.status;
   const isCall = status !== undefined && status !== '' && status !== l.status;
-  db.prepare(`UPDATE leads SET status = ?, call_note = ?, follow_up = ?, attempts = attempts + ?, last_call = CASE WHEN ? THEN datetime('now') ELSE last_call END, updated_at = datetime('now') WHERE id = ?`)
-    .run(newStatus, call_note ?? l.call_note, follow_up ?? l.follow_up, isCall ? 1 : 0, isCall ? 1 : 0, id);
+  let { closed_by, closed_at, commission } = l;
+  if (newStatus === 'closed' && l.status !== 'closed') {
+    closed_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    if (by) { closed_by = by.id; commission = by.commission || 0; }
+  } else if (newStatus !== 'closed' && l.status === 'closed' && !l.commission_paid) {
+    closed_by = null; closed_at = null; commission = null;
+  }
+  db.prepare(`UPDATE leads SET status = ?, call_note = ?, follow_up = ?, attempts = attempts + ?, last_call = CASE WHEN ? THEN datetime('now') ELSE last_call END,
+      updated_by = ?, closed_by = ?, closed_at = ?, commission = ?, updated_at = datetime('now') WHERE id = ?`)
+    .run(newStatus, call_note ?? l.call_note, follow_up ?? l.follow_up, isCall ? 1 : 0, isCall ? 1 : 0, by?.id ?? 0, closed_by ?? null, closed_at ?? null, commission ?? null, id);
   return getLead(id);
 }
+
+/** Admin: credit a deal to a rep (or take it away with callerId null), change its amount, mark it paid. */
+export function setCommission(id, { callerId, amount, paid }) {
+  const l = getLead(id);
+  if (!l) return null;
+  const closedBy = callerId === undefined ? l.closed_by : callerId;
+  const amt = closedBy ? (amount === undefined ? l.commission ?? 0 : amount) : null;
+  const paidAt = !closedBy ? null : paid === undefined ? l.commission_paid : paid ? (l.commission_paid || new Date().toISOString().slice(0, 10)) : null;
+  db.prepare('UPDATE leads SET closed_by = ?, commission = ?, commission_paid = ?, closed_at = COALESCE(closed_at, datetime(\'now\')) WHERE id = ?').run(closedBy || null, amt, paidAt, id);
+  return getLead(id);
+}
+
+// ---------- sales reps ----------
+export const listCallers = () => db.prepare('SELECT * FROM callers ORDER BY id').all();
+export const getCaller = (id) => db.prepare('SELECT * FROM callers WHERE id = ?').get(id) || null;
+export const addCaller = ({ name, pass_hash, commission }) => getCaller(Number(db.prepare('INSERT INTO callers (name, pass_hash, commission) VALUES (?, ?, ?)').run(name, pass_hash, commission).lastInsertRowid));
+export function updateCaller(id, fields) {
+  const c = getCaller(id);
+  if (!c) return null;
+  const f = { ...c, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) };
+  db.prepare('UPDATE callers SET name = ?, pass_hash = ?, commission = ?, active = ? WHERE id = ?').run(f.name, f.pass_hash, f.commission, f.active ? 1 : 0, id);
+  return getCaller(id);
+}
+/** Removing a rep keeps their deals in the history (shown as "נציג שנמחק"). */
+export const deleteCaller = (id) => db.prepare('DELETE FROM callers WHERE id = ?').run(id).changes;
 
 export const deleteAllLeads = () => db.prepare('DELETE FROM leads').run().changes;
 
