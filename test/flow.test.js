@@ -1518,6 +1518,93 @@ test('admin data & leads tab: import CSV (re-import keeps progress), update stat
   } finally { server.closeAllConnections(); server.close(); }
 });
 
+test('sales rep (Erin): own login at /calls, leads only, updates show in admin, commission on closed deals', async () => {
+  const csv = '#,שם העסק,תחום,עיר,טלפון\n101,נגר הצפון,נגר,כרמיאל,052-1110000\n102,ספרית רינה,ספרות,נהריה,052-1110002\n';
+  const io = fakeIO();
+  const app = createApp({ io });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { authorization: 'Basic ' + Buffer.from('admin:pw').toString('base64') };
+  const post = (u, body, headers = auth) => fetch(base + u, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    await post('/admin/leads/import', { csv });
+    // admin adds Erin
+    assert.equal((await post('/admin/callers', { action: 'add', name: 'ארין', password: 'short', commission: 150 })).status, 400);
+    assert.match((await (await post('/admin/callers', { action: 'add', name: 'מנהל', password: 'pw' })).json()).error, /8 תווים|ניהול/);
+    assert.match((await (await post('/admin/callers', { action: 'add', name: 'ארין', password: 'erin-pass-1', commission: 150 })).json()).error, /אחוז/);
+    let r = await post('/admin/callers', { action: 'add', name: 'ארין', password: 'erin-pass-1', commission: 80 });
+    const erin = (await r.json()).callers.find((c) => c.name === 'ארין');
+    assert.equal(erin.kind, 'pct'); assert.equal(erin.commission, 80);
+    // not logged in: login page, data refused
+    r = await fetch(`${base}/calls`); assert.match(await r.text(), /כניסה ללידים/);
+    assert.equal((await fetch(`${base}/calls/data`)).status, 401);
+    assert.equal((await post('/calls/leads/101', { status: 'noans' }, {})).status, 401);
+    r = await fetch(`${base}/calls/login`, { method: 'POST', body: new URLSearchParams({ password: 'wrong-pass' }), redirect: 'manual' });
+    assert.equal(r.status, 401);
+    r = await fetch(`${base}/calls/login`, { method: 'POST', body: new URLSearchParams({ password: 'erin-pass-1' }), redirect: 'manual' });
+    assert.equal(r.status, 302);
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const as = { cookie };
+    // her page: leads only, no admin
+    r = await fetch(`${base}/calls`, { headers: as }); const page = await r.text();
+    assert.match(page, /שלום ארין/); assert.match(page, /LEADS_CALLER = true/); assert.doesNotMatch(page, /id="importBox"|data-tab="costs"/);
+    assert.equal((await fetch(`${base}/admin/leads/data`, { headers: as, redirect: 'manual' })).status, 302, 'her cookie is not an admin login');
+    assert.equal((await fetch(`${base}/admin/leads/export.csv`, { headers: as, redirect: 'manual' })).status, 302);
+    let d = await (await fetch(`${base}/calls/data`, { headers: as })).json();
+    assert.ok(d.leads.find((l) => l.id === 101)); assert.equal(d.stats, undefined); assert.equal(d.callers, undefined);
+    assert.equal(d.me.commission, 80); assert.equal(d.me.deals, 0);
+    // she calls and closes a deal
+    r = await post('/calls/leads/101', { status: 'interested', call_note: 'רוצה דוגמה' }, as);
+    assert.equal((await r.json()).ub, 'ארין');
+    r = await post('/calls/leads/101', { status: 'closed' }, as);
+    let l = await r.json();
+    assert.equal(l.cm, null); assert.equal(l.cpct, 80); assert.equal(l.cb, erin.id); assert.equal(l.cbn, 'ארין'); // waits for the deal amount
+    l = await (await post('/calls/leads/101', { deal_amount: '390' }, as)).json();
+    assert.equal(l.da, 390); assert.equal(l.cm, 312); // 80% of 390
+    assert.ok(io.sent.some((m) => /עסקה נסגרה ע"י ארין/.test(m.text || '')) || !config.admin.whatsapp);
+    d = await (await fetch(`${base}/calls/data`, { headers: as })).json();
+    assert.deepEqual([d.me.deals, d.me.earned, d.me.paid], [1, 312, 0]);
+    // the admin sees it, changes the amount and marks it paid
+    d = await (await fetch(`${base}/admin/leads/data`, { headers: auth })).json();
+    l = d.leads.find((x) => x.id === 101);
+    assert.equal(l.s, 'closed'); assert.equal(l.ub, 'ארין'); assert.equal(l.cn, 'רוצה דוגמה'); assert.equal(l.cm, 312);
+    assert.ok(d.callers.some((c) => c.name === 'ארין')); assert.match(d.callsUrl, /\/calls$/);
+    r = await post('/admin/leads/101/commission', { amount: 200 }); assert.equal((await r.json()).cm, 200);
+    r = await post('/admin/leads/101/commission', { paid: true }); assert.ok((await r.json()).cp);
+    // paid: she can't move it out of "closed" any more
+    assert.equal((await post('/calls/leads/101', { status: 'no' }, as)).status, 400);
+    assert.equal((await post('/calls/leads/101', { deal_amount: 1000 }, as)).status, 400);
+    d = await (await fetch(`${base}/calls/data`, { headers: as })).json();
+    assert.deepEqual([d.me.earned, d.me.paid], [200, 200]);
+    // un-closing an unpaid deal cancels its commission
+    await post('/calls/leads/102', { status: 'closed' }, as);
+    l = await (await post('/calls/leads/102', { status: 'callback' }, as)).json();
+    assert.equal(l.cb, 0); assert.equal(l.cm, null);
+    // admin closes a deal and credits it to Erin by hand
+    await post('/admin/leads/102', { status: 'closed' });
+    l = await (await post('/admin/leads/102/commission', { caller_id: erin.id })).json();
+    assert.equal(l.cbn, 'ארין'); assert.equal(l.cm, null);
+    l = await (await post('/admin/leads/102', { deal_amount: 100 })).json(); assert.equal(l.cm, 80);
+    // monthly payments of a customer she closed: she gets 80% of each confirmed payment
+    db.getUser('972521110000'); db.saveUser({ ...db.getUser('972521110000'), approved: 1 });
+    r = await fetch(`${base}/admin/users/paid`, { method: 'POST', headers: { ...auth, 'content-type': 'application/x-www-form-urlencoded' }, body: 'phone=972521110000', redirect: 'manual' });
+    assert.match(decodeURIComponent(r.headers.get('location')), /ארין קיבל\/ה 31\.2 ₪ עמלה/);
+    let j = await (await post('/admin/rep-monthly', { action: 'add', lead_id: 102 })).json(); // by hand
+    assert.equal(j.leads.find((x) => x.id === 102).mo[0].a, 31.2);
+    d = await (await fetch(`${base}/calls/data`, { headers: as })).json();
+    assert.equal(d.me.monthly, 62.4); assert.equal(d.leads.find((x) => x.id === 101).mo.length, 1);
+    j = await (await post('/admin/rep-monthly', { action: 'payall', caller_id: erin.id })).json();
+    d = await (await fetch(`${base}/calls/data`, { headers: as })).json();
+    assert.equal(d.me.earned, d.me.paid);
+        // a new password or disabling ends her session
+    await post('/admin/callers', { action: 'update', id: erin.id, password: 'erin-pass-2' });
+    assert.equal((await fetch(`${base}/calls/data`, { headers: as })).status, 401);
+    await post('/admin/callers', { action: 'update', id: erin.id, active: false });
+    r = await fetch(`${base}/calls/login`, { method: 'POST', body: new URLSearchParams({ password: 'erin-pass-2' }), redirect: 'manual' });
+    assert.equal(r.status, 401);
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
 test('visit counter: homepage and customer sites, people only, sources, admin not counted', async () => {
   const { visitStats, dayOf } = await import('../src/visits.js');
   const site = db.listSites().find((s) => !s.domain) || db.createSite({ owner_phone: '972500000001', slug: 'visit-test', business: { name: 'בדיקת כניסות' }, content: {}, photos: [] });
