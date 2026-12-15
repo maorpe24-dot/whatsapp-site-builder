@@ -312,6 +312,11 @@ export function addExpense({ kind = 'cost', category, label, amount, currency = 
   return Number(db.prepare('INSERT INTO expenses (kind, category, label, amount, currency, period, start, end, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(kind, category, label, amount, currency, period, start, end || null, ref).lastInsertRowid);
 }
+/** Customers whose payment the admin confirmed (setup fee recorded as income), minus the given phones. */
+export function countPaidCustomers(exclude = []) {
+  const refs = db.prepare("SELECT DISTINCT ref FROM expenses WHERE kind = 'income' AND ref LIKE 'income-setup:%'").all().map((r) => r.ref.slice('income-setup:'.length));
+  return refs.filter((p) => !exclude.includes(p)).length;
+}
 export const findExpenseByRef = (ref) => db.prepare('SELECT * FROM expenses WHERE ref = ?').get(ref) || null;
 export function updateExpense(id, { kind = 'cost', category, label, amount, currency, period, start, end = null }) {
   db.prepare('UPDATE expenses SET kind = ?, category = ?, label = ?, amount = ?, currency = ?, period = ?, start = ?, end = ? WHERE id = ?')
