@@ -18,6 +18,10 @@
 - **שמירה אוטומטית** של הכסף, היצורים וה-Rebirths.
 
 ## התקנה ב-Roblox Studio
+
+**הדרך הקלה:** פותחים ב-Studio את הקובץ `CritterHeist.rbxlx` (File ← Open from File). שני הסקריפטים כבר נמצאים בו במקום הנכון, וממשיכים משלב 4.
+
+**או ידנית:**
 1. **New** ← **Baseplate**.
 2. **ServerScriptService** ← **+** ← **Script**. מדביקים את כל `CritterHeist.server.lua`.
 3. **StarterPlayer** ← **StarterPlayerScripts** ← **+** ← **LocalScript**. מדביקים את כל `CritterHeistClient.client.lua`.
