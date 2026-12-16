@@ -22,6 +22,7 @@ import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithLaunchOffer } from './launch.js';
 import { homeWithPortfolio, homeWithHowItWorks, ensureDemoSites } from './demos.js';
 import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
+import { buildGiftSite, giftMessage, giftWaLink, giftForLead } from './gifts.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
@@ -521,12 +522,14 @@ export function createApp({ io = whatsappIO } = {}) {
     const sites = db.listSites();
     const callers = db.listCallers();
     const monthly = monthlyByLead();
+    const gifts = {};
+    for (const s of sites) if (s.business?.gift?.leadId) gifts[s.business.gift.leadId] = giftJson(s);
     res.set('Cache-Control', 'no-store').json({
       stats: { ...analytics({ leads, users, sites }), visits: visitStats(db.listVisits(dayOf(Date.now() - 29 * 86400000)), sites, Date.now(), 14, db.listClicks(dayOf(Date.now() - 29 * 86400000))) },
       script: db.getSetting('leads:script') || '',
       callers: callers.map((c) => ({ id: c.id, name: c.name, commission: c.commission, kind: c.kind, active: !!c.active, created: c.created_at })),
       callsUrl: `${config.publicUrl}/calls`,
-      leads: leads.map((l) => leadOut(l, customers, monthly)),
+      leads: leads.map((l) => ({ ...leadOut(l, customers, monthly), g: gifts[l.id] || null })),
     });
   });
 
@@ -592,6 +595,26 @@ export function createApp({ io = whatsappIO } = {}) {
       db.deleteCaller(Number(b.id));
     } else return res.status(400).json({ error: 'bad action' });
     res.json({ callers: db.listCallers().map((c) => ({ id: c.id, name: c.name, commission: c.commission, kind: c.kind, active: !!c.active, created: c.created_at })) });
+  });
+
+  // Gift site: a ready site we build for a lead, so the admin can send "I made you a site" (gifts.js).
+  // Nothing is sent to the business from here; the admin sends the message from their own WhatsApp.
+  const giftJson = (s) => ({ url: siteUrl(s), slug: s.slug, msg: giftMessage(s), wa: giftWaLink(s) });
+  const giftBusy = new Set();
+  app.post('/admin/leads/:id/gift', adminAuth, express.json(), async (req, res) => {
+    const lead = db.getLead(Number(req.params.id));
+    if (!lead) return res.status(404).json({ error: 'לא נמצא' });
+    const have = giftForLead(lead.id);
+    if (have) return res.json(giftJson(have));
+    if (giftBusy.has(lead.id)) return res.status(409).json({ error: 'האתר כבר בבנייה, רגע...' });
+    giftBusy.add(lead.id);
+    try {
+      const site = await costs.runAs('gifts', () => buildGiftSite(lead, { theme: req.body?.theme }));
+      res.json(giftJson(site));
+    } catch (e) {
+      console.error('gift site failed', lead.id, e.message);
+      res.status(500).json({ error: e.message });
+    } finally { giftBusy.delete(lead.id); }
   });
 
   app.get('/admin/leads/export.csv', adminAuth, (req, res) => {
