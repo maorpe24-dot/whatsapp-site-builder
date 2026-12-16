@@ -198,7 +198,7 @@ export const ALERT_TEMPLATE = { name: 'siteup_new_lead', lang: 'he' };
 export const templateParam = (s, max = 200) => String(s || '-').replace(/[\n\r\t]+/g, ' ').replace(/ {4,}/g, '   ').trim().slice(0, max) || '-';
 
 /** Finds the WhatsApp Business Account id: saved one, else the one the token has access to. */
-async function findWabaId(fetchImpl, saved) {
+export async function findWabaId(fetchImpl, saved) {
   if (saved) return saved;
   const { token } = config.whatsapp;
   const r = await fetchImpl(graph(`debug_token?input_token=${encodeURIComponent(token)}`), { headers: { Authorization: `Bearer ${token}` } });

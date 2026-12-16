@@ -184,3 +184,32 @@ test('income is recorded only after "confirm payment"; blocking or "stopped payi
     assert.equal(inc().length, 2);
   } finally { server.close(); }
 });
+
+test('WhatsApp: Meta\'s real template cost per day replaces our own count for those days', async () => {
+  const now = new Date('2026-12-20T00:00:00Z');
+  const wa = () => costs.summary({ now }).categories.find((c) => c.key === 'whatsapp')?.total || 0;
+  for (const r of db.listUsageCosts()) if (r.kind.startsWith('whatsapp')) db.setUsageCost({ ...r, costUsd: 0, units: 0 });
+  const base = wa();
+  db.addUsageCost({ day: '2026-12-15', kind: 'whatsapp', costUsd: 0.0053 * 10, units: 10 }); // our count: 10 templates
+  db.addUsageCost({ day: '2026-12-16', kind: 'whatsapp', costUsd: 0.0053 * 2, units: 2 });
+  config.whatsapp.token = 'wa';
+  db.setSetting('whatsapp_waba_id', '4649410128681150');
+  const day = (d) => Date.parse(`${d}T00:00:00Z`) / 1000;
+  const seen = [];
+  const fake = async (url) => {
+    seen.push(decodeURIComponent(url));
+    return jsonRes(url.includes('pricing_analytics') ? { pricing_analytics: { data: [{ data_points: [
+      { start: day('2026-12-15'), end: day('2026-12-16'), volume: 6, cost: 0.0318, pricing_category: 'UTILITY', pricing_type: 'REGULAR' },
+      { start: day('2026-12-15'), end: day('2026-12-16'), volume: 4, cost: 0, pricing_category: 'UTILITY', pricing_type: 'FREE_CUSTOMER_SERVICE' },
+    ] }] } } : { currency: 'USD' });
+  };
+  assert.equal(await sync.syncWhatsApp(fake), 1);
+  assert.ok(seen.some((u) => u.includes('/4649410128681150?fields=pricing_analytics.start(')));
+  const r = db.listUsageCosts().find((x) => x.kind === 'whatsapp_actual' && x.day === '2026-12-15');
+  assert.deepEqual([r.units, r.cost_usd], [6, 0.0318]);
+  // Dec 15: Meta's 0.0318$ instead of our 0.053$; Dec 16 (no bill yet): our count stays.
+  assert.ok(Math.abs(wa() - base - (0.0318 + 0.0106) * config.usdToIls) < 1e-9);
+  await sync.syncWhatsApp(fake); // pulling again replaces, never adds
+  assert.ok(Math.abs(wa() - base - (0.0318 + 0.0106) * config.usdToIls) < 1e-9);
+  config.whatsapp.token = '';
+});
