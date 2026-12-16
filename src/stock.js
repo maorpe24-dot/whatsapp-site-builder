@@ -57,7 +57,9 @@ const PROFILES = [
   P(/שיווק|דיגיטל|פרסום/, ['digital marketing laptop', 'office team workspace'], ['marketing', 'laptop', 'office', 'business', 'computer', 'workspace']),
   P(/מורה|שיעור|לימוד|הוראה/, ['private lesson tutoring', 'study desk books'], ['study', 'book', 'education', 'learning', 'lesson', 'school']),
   P(/מנעול|מנעולן/, ['locksmith door lock', 'keys and lock'], ['lock', 'key', 'door', 'locksmith']),
-  P(/מזגן|מיזוג/, ['air conditioner technician', 'air conditioning unit'], ['air', 'conditioner', 'conditioning', 'hvac', 'cooling']),
+  // "מזגנים" has a regular nun, so /מזגן/ (final nun) alone misses the plural.
+  P(/מזגן|מזגנ|מיזוג/, ['air conditioner technician', 'air conditioning unit', 'air conditioner installation'], ['air', 'conditioner', 'conditioning', 'hvac', 'cooling']),
+  P(/וילונ|הצלל|תריס|טפט/, ['curtains living room', 'window curtains interior', 'roller blinds window', 'wallpaper interior design'], ['curtain', 'drape', 'blind', 'window', 'shade', 'wallpaper', 'interior'], false, ['shower', 'theater', 'stage']),
 ];
 const SILLY_TAGS = ['figure', 'toy', 'cartoon', 'funny', 'cute', 'illustration', 'comic', 'lego'];
 const PEOPLE_TAGS = ['woman', 'girl', 'man', 'model', 'portrait', 'people', 'person', 'female', 'male', 'face', 'lady', 'boy', 'young', 'beautiful', 'sexy', 'fashion model'];
