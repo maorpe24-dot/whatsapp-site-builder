@@ -6,16 +6,19 @@
  * - Anthropic (Admin API key, sk-ant-admin...): the real daily Claude API bill (cost_report).
  *   Replaces the estimate from token counting for the days it covers.
  * - Meta ads (ad account id + a token with ads_read): daily ad spend from the Marketing API.
+ * - WhatsApp (the bot's own token): Meta's daily cost of the paid template messages (pricing_analytics).
+ *   Replaces our own count (messages x rate) for the days it covers.
  * - Hetzner Cloud (API token): the monthly price of all servers (+ backups). When it changes
  *   (a server added, removed or resized), the server cost line is closed and a new one starts.
  */
 import { config } from './config.js';
 import * as db from './db.js';
 import { PROJECT_START } from './costs.js';
+import { findWabaId } from './whatsapp.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const log = (src, ok, msg) => db.setSetting(`costs_sync:${src}`, JSON.stringify({ at: new Date().toISOString(), ok, msg: String(msg || '').slice(0, 300) }));
-export const syncStatus = () => Object.fromEntries(['anthropic', 'meta', 'hetzner'].map((k) => [k, JSON.parse(db.getSetting(`costs_sync:${k}`) || 'null')]));
+export const syncStatus = () => Object.fromEntries(['anthropic', 'whatsapp', 'meta', 'hetzner'].map((k) => [k, JSON.parse(db.getSetting(`costs_sync:${k}`) || 'null')]));
 
 // ---------- Anthropic: real daily cost ----------
 export async function syncAnthropic(fetchImpl = fetch) {
@@ -41,6 +44,39 @@ export async function syncAnthropic(fetchImpl = fetch) {
     page = j.next_page;
   }
   for (const [day, usd] of Object.entries(days)) db.setUsageCost({ day, kind: 'claude_actual', costUsd: usd });
+  return Object.keys(days).length;
+}
+
+// ---------- WhatsApp: what Meta charges for template messages ----------
+export async function syncWhatsApp(fetchImpl = fetch) {
+  const { token } = config.whatsapp;
+  if (!token) return null;
+  const wabaId = await findWabaId(fetchImpl, db.getSetting('whatsapp_waba_id'));
+  if (!wabaId) throw new Error('לא מצאתי את מזהה חשבון הוואטסאפ העסקי (WABA)');
+  const graph = `https://graph.facebook.com/${config.whatsapp.graphVersion}`;
+  const get = async (q) => {
+    const j = await (await fetchImpl(`${graph}/${wabaId}?fields=${encodeURIComponent(q)}`, { headers: { Authorization: `Bearer ${token}` } })).json().catch(() => ({}));
+    if (j.error) throw new Error(`WhatsApp: ${j.error.message}`);
+    return j;
+  };
+  const { currency = 'USD' } = await get('currency');
+  const start = Math.floor(Date.parse(`${PROJECT_START}T00:00:00Z`) / 1000);
+  const end = Math.floor(Date.now() / 1000);
+  const j = await get(`pricing_analytics.start(${start}).end(${end}).granularity(DAILY).metric_types(["COST","VOLUME"])`);
+  const days = {};
+  for (const d of j.pricing_analytics?.data || []) {
+    for (const p of d.data_points || []) {
+      const day = new Date(Number(p.start) * 1000).toISOString().slice(0, 10);
+      const x = (days[day] ||= { cost: 0, paid: 0 });
+      const cost = Number(p.cost || 0);
+      x.cost += cost;
+      if (cost > 0) x.paid += Number(p.volume || 0);
+    }
+  }
+  for (const [day, x] of Object.entries(days)) {
+    const usd = currency === 'ILS' ? x.cost / config.usdToIls : currency === 'EUR' ? x.cost * config.eurToUsd : x.cost;
+    db.setUsageCost({ day, kind: 'whatsapp_actual', units: x.paid, costUsd: usd });
+  }
   return Object.keys(days).length;
 }
 
@@ -108,7 +144,7 @@ export async function syncHetzner(fetchImpl = fetch) {
 
 /** Runs every configured source; errors are kept per source for the admin to see. */
 export async function syncAll(fetchImpl = fetch) {
-  for (const [src, fn] of [['anthropic', syncAnthropic], ['meta', syncMetaAds], ['hetzner', syncHetzner]]) {
+  for (const [src, fn] of [['anthropic', syncAnthropic], ['whatsapp', syncWhatsApp], ['meta', syncMetaAds], ['hetzner', syncHetzner]]) {
     try {
       const r = await fn(fetchImpl);
       if (r !== null) log(src, true, src === 'hetzner' ? `${r}$ לחודש` : `${r} ימים`);

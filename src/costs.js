@@ -51,7 +51,9 @@ export const CATEGORIES = {
   other: '📦 אחר',
 };
 /** Usage kinds that belong to another category (synced from the providers). */
-const KIND_CAT = { claude_actual: 'claude', ads: 'marketing' };
+const KIND_CAT = { claude_actual: 'claude', whatsapp_actual: 'whatsapp', ads: 'marketing' };
+/** A provider's real bill (synced) replaces our own estimate for the same day. */
+const ACTUAL_OF = { claude: 'claude_actual', whatsapp: 'whatsapp_actual' };
 export const PERIODS = { month: 'כל חודש', year: 'כל שנה', once: 'חד פעמי' };
 
 // ---------- who is this cost for ----------
@@ -156,19 +158,19 @@ export function summary({ now = new Date(), customers = {} } = {}) {
   const cats = Object.fromEntries(Object.keys(CATEGORIES).map((k) => [k, { total: 0, month: 0, auto: 0, units: 0 }]));
   const cat = (k) => cats[KIND_CAT[k] || k] || cats.other;
   const usage = db.listUsageCosts();
-  // Days with the real Claude bill (from Anthropic) replace our own estimate for those days.
-  const actualDays = new Set(usage.filter((r) => r.kind === 'claude_actual').map((r) => r.day));
+  // Days with a real bill (Anthropic, Meta WhatsApp) replace our own estimate for those days.
+  const actualDays = new Set(usage.filter((r) => Object.values(ACTUAL_OF).includes(r.kind)).map((r) => `${r.kind}:${r.day}`));
   const perWho = {};
   let firstDay = null;
   for (const r of usage) {
     const v = r.cost_usd * rate;
     const c = cat(r.kind);
-    const estimateReplaced = r.kind === 'claude' && actualDays.has(r.day);
+    const estimateReplaced = !!ACTUAL_OF[r.kind] && actualDays.has(`${ACTUAL_OF[r.kind]}:${r.day}`);
     if (!estimateReplaced) {
       c.total += v; c.auto += v;
       if (r.day >= mDay) c.month += v;
     }
-    if (r.kind !== 'claude_actual' && r.kind !== 'ads') c.units += r.units;
+    if (r.kind !== 'claude_actual' && r.kind !== 'ads' && !(r.kind === 'whatsapp' && estimateReplaced)) c.units += r.units;
     if (r.who && !KIND_CAT[r.kind]) {
       const p = (perWho[r.who] ||= { who: r.who, name: customers[r.who] || '', total: 0, month: 0, kinds: {} });
       p.total += v; if (r.day >= mDay) p.month += v;
