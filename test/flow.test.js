@@ -108,6 +108,31 @@ test('new-customer alert: approved template is used (works outside 24h), plain t
   } finally { config.whatsapp.token = savedToken; }
 });
 
+test('a customer who is not approved yet and sends the Bit screenshot / "שילמתי" alerts the owner (template when approved)', async () => {
+  const io = fakeIO();
+  const P = '972507770099';
+  await handleIncoming({ from: P, name: 'רוני', type: 'text', text: 'היי' }, io, { ackDelayMs: 0 });
+  io.sent.length = 0;
+  await handleIncoming({ from: P, name: 'רוני', type: 'image', mediaId: 'm1', text: '' }, io, { ackDelayMs: 0 });
+  const alert = io.sent.find((m) => m.to === '972599999999');
+  assert.match(alert.text, /שילם ומחכה לאישור/);
+  assert.match(alert.text, /צילום מסך/);
+  assert.match(io.sent.find((m) => m.to === P).text, /נבדוק את התשלום/);
+  // a second screenshot right after doesn't alert again
+  await handleIncoming({ from: P, type: 'image', mediaId: 'm2', text: '' }, io, { ackDelayMs: 0 });
+  assert.equal(io.sent.filter((m) => m.to === '972599999999').length, 1);
+  // with the approved owner template, the alert goes as a template
+  db.setSetting(`paid_alert:${P}`, '');
+  db.setSetting('owner_alert_template_status', 'APPROVED');
+  io.sendTemplate = async (to, name, lang, params) => io.sent.push({ to, name, params });
+  try {
+    await handleIncoming({ from: P, type: 'text', text: 'העברתי בביט' }, io, { ackDelayMs: 0 });
+    const t = io.sent.filter((m) => m.to === '972599999999').at(-1);
+    assert.equal(t.name, 'siteup_owner_alert');
+    assert.match(t.params[1], /\+972507770099/);
+  } finally { db.setSetting('owner_alert_template_status', ''); }
+});
+
 test('full flow after approval: details, photos, site built', async () => {
   const io = fakeIO();
   db.setApproved(PHONE, true);

@@ -258,6 +258,28 @@ export function setupAlertTemplate({ wabaId, adminUrl }, fetchImpl = fetch) {
   }, fetchImpl);
 }
 
+/** General alert to the owner (payments, help requests, domain leads...). Works outside the 24h window. */
+export const OWNER_TEMPLATE = { name: 'siteup_owner_alert', lang: 'he' };
+export function setupOwnerTemplate({ wabaId, adminUrl }, fetchImpl = fetch) {
+  return ensureTemplate({
+    wabaId,
+    def: {
+      ...OWNER_TEMPLATE,
+      label: 'תבנית העדכונים',
+      components: [
+        {
+          type: 'BODY',
+          text: 'עדכון חדש מהבוט של SiteUp: {{1}}\nלקוח: {{2}}\nפרטים: {{3}}\nאפשר לראות הכל בפאנל הניהול.',
+          example: { body_text: [['לקוח חדש שלח אישור תשלום', 'ישראל ישראלי +972501234567', 'שלח צילום מסך של התשלום בביט']] },
+        },
+        { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'לפאנל הניהול', url: adminUrl }] },
+      ],
+    },
+    approvedLine: '✅ תבנית העדכונים (תשלומים, בקשות עזרה) מאושרת.',
+    pendingLine: '⏳ תבנית העדכונים (תשלומים, בקשות עזרה) נשלחה לאישור של Meta. עד אז העדכונים נשלחים כהודעה רגילה.',
+  }, fetchImpl);
+}
+
 /** The monthly payment reminder to customers (see billing.js). The quick reply comes back as buttonId "pay_claimed". */
 export const PAY_TEMPLATE = { name: 'siteup_payment_reminder', lang: 'he' };
 export const PAY_TEMPLATE_TEXT = 'שלום {{1}}, תזכורת ידידותית מ-SiteUp 😊\nהגיע מועד התשלום החודשי על האתר שלך ({{2}}): {{3}} ₪, לתאריך {{4}}.\nאפשר לשלם בביט: {{5}}\nאחרי התשלום לחצו על "שילמתי" ונעדכן. תודה!';

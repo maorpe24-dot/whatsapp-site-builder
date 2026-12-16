@@ -16,6 +16,7 @@
 import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { PAY_TEMPLATE, templateParam } from './whatsapp.js';
+import { alertOwner, who } from './ownerAlert.js';
 import { customerPayment } from './costs.js';
 
 export const REMIND_AGAIN_DAYS = 3;
@@ -164,8 +165,9 @@ export async function runReminders(io, now = new Date()) {
     if (err) continue;
     n++;
     const after = db.findUser(u.phone);
-    if (after.reminders >= MAX_REMINDERS && config.admin.whatsapp) {
-      await io.sendText(config.admin.whatsapp, `💳 ${u.name || 'לקוח'} (+${u.phone}) עוד לא שילם את המנוי החודשי (${monthlyPrice()} ₪, מ-${shortDate(after.reminded_for)}). נשלחו לו ${after.reminders} תזכורות.\n💬 https://wa.me/${u.phone}\nכששילם: ${config.publicUrl}/admin#customers`).catch(() => {});
+    if (after.reminders >= MAX_REMINDERS) {
+      await alertOwner(io, { title: 'לקוח עוד לא שילם את המנוי החודשי', customer: who(u.name, u.phone), detail: `${monthlyPrice()} ₪ מ-${shortDate(after.reminded_for)}. נשלחו לו ${after.reminders} תזכורות.`,
+        text: `💳 ${u.name || 'לקוח'} (+${u.phone}) עוד לא שילם את המנוי החודשי (${monthlyPrice()} ₪, מ-${shortDate(after.reminded_for)}). נשלחו לו ${after.reminders} תזכורות.\n💬 https://wa.me/${u.phone}\nכששילם: ${config.publicUrl}/admin#customers` });
     }
   }
   return n;
@@ -178,8 +180,9 @@ export async function claimPaid(io, u) {
   const until = paidUntil(u);
   db.setBilling(u.phone, { pay_claimed: until });
   await io.sendText(u.phone, 'תודה רבה! 🙏 קיבלנו. נבדוק ונעדכן אם משהו חסר.');
-  if (config.admin.whatsapp && config.admin.whatsapp !== u.phone) {
-    await io.sendText(config.admin.whatsapp, `💳 ${u.name || 'לקוח'} (+${u.phone}) כתב ששילם את המנוי החודשי (${monthlyPrice()} ₪, ל-${shortDate(until)}).\nבדוק בביט ולחץ "✅ שולם" אצלו: ${config.publicUrl}/admin#customers`).catch((e) => console.error('pay claim alert failed', e.message));
+  if (config.admin.whatsapp !== u.phone) {
+    await alertOwner(io, { title: '💳 לקוח כתב ששילם את המנוי החודשי', customer: who(u.name, u.phone), detail: `${monthlyPrice()} ₪ ל-${shortDate(until)}. בדוק בביט ולחץ "שולם" אצלו בלשונית לקוחות.`,
+      text: `💳 ${u.name || 'לקוח'} (+${u.phone}) כתב ששילם את המנוי החודשי (${monthlyPrice()} ₪, ל-${shortDate(until)}).\nבדוק בביט ולחץ "✅ שולם" אצלו: ${config.publicUrl}/admin#customers` });
   }
 }
 
