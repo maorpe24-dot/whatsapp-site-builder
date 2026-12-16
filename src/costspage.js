@@ -38,6 +38,7 @@ function expenseForm(e = {}, action = 'add') {
 
 const SOURCES = {
   anthropic: { name: 'Claude API (החיוב האמיתי מ-Anthropic)', key: 'Anthropic Admin API key' },
+  whatsapp: { name: 'הודעות וואטסאפ בתשלום (החיוב האמיתי מ-Meta)', key: 'WhatsApp access token' },
   meta: { name: 'פרסום בפייסבוק ובאינסטגרם', key: 'מספר חשבון המודעות + טוקן ads_read' },
   hetzner: { name: 'שרתי Hetzner', key: 'Hetzner Cloud API token' },
 };

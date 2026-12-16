@@ -198,7 +198,7 @@ export const ALERT_TEMPLATE = { name: 'siteup_new_lead', lang: 'he' };
 export const templateParam = (s, max = 200) => String(s || '-').replace(/[\n\r\t]+/g, ' ').replace(/ {4,}/g, '   ').trim().slice(0, max) || '-';
 
 /** Finds the WhatsApp Business Account id: saved one, else the one the token has access to. */
-async function findWabaId(fetchImpl, saved) {
+export async function findWabaId(fetchImpl, saved) {
   if (saved) return saved;
   const { token } = config.whatsapp;
   const r = await fetchImpl(graph(`debug_token?input_token=${encodeURIComponent(token)}`), { headers: { Authorization: `Bearer ${token}` } });
@@ -258,6 +258,28 @@ export function setupAlertTemplate({ wabaId, adminUrl }, fetchImpl = fetch) {
   }, fetchImpl);
 }
 
+/** General alert to the owner (payments, help requests, domain leads...). Works outside the 24h window. */
+export const OWNER_TEMPLATE = { name: 'siteup_owner_alert', lang: 'he' };
+export function setupOwnerTemplate({ wabaId, adminUrl }, fetchImpl = fetch) {
+  return ensureTemplate({
+    wabaId,
+    def: {
+      ...OWNER_TEMPLATE,
+      label: 'תבנית העדכונים',
+      components: [
+        {
+          type: 'BODY',
+          text: 'עדכון חדש מהבוט של SiteUp: {{1}}\nלקוח: {{2}}\nפרטים: {{3}}\nאפשר לראות הכל בפאנל הניהול.',
+          example: { body_text: [['לקוח חדש שלח אישור תשלום', 'ישראל ישראלי +972501234567', 'שלח צילום מסך של התשלום בביט']] },
+        },
+        { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'לפאנל הניהול', url: adminUrl }] },
+      ],
+    },
+    approvedLine: '✅ תבנית העדכונים (תשלומים, בקשות עזרה) מאושרת.',
+    pendingLine: '⏳ תבנית העדכונים (תשלומים, בקשות עזרה) נשלחה לאישור של Meta. עד אז העדכונים נשלחים כהודעה רגילה.',
+  }, fetchImpl);
+}
+
 /** The monthly payment reminder to customers (see billing.js). The quick reply comes back as buttonId "pay_claimed". */
 export const PAY_TEMPLATE = { name: 'siteup_payment_reminder', lang: 'he' };
 export const PAY_TEMPLATE_TEXT = 'שלום {{1}}, תזכורת ידידותית מ-SiteUp 😊\nהגיע מועד התשלום החודשי על האתר שלך ({{2}}): {{3}} ₪, לתאריך {{4}}.\nאפשר לשלם בביט: {{5}}\nאחרי התשלום לחצו על "שילמתי" ונעדכן. תודה!';
@@ -279,6 +301,28 @@ export function setupPayTemplate({ wabaId }, fetchImpl = fetch) {
     approvedLine: '✅ תבנית תזכורת התשלום מאושרת. התזכורות יגיעו ללקוחות תמיד, גם אם לא כתבו לבוט זמן רב.',
     pendingLine: '⏳ תבנית תזכורת התשלום נשלחה לאישור של Meta (בדרך כלל כמה דקות). אפשר ללחוץ שוב כדי לראות אם אושרה.',
   }, fetchImpl);
+}
+
+/**
+ * Puts SiteUp's website on the bot's WhatsApp business profile (customers see it under the number,
+ * in "business info"). Meta allows up to 2 sites; we keep only ours. Returns Hebrew result lines.
+ */
+export async function setProfileWebsite(url, fetchImpl = fetch) {
+  const { token, phoneNumberId } = config.whatsapp;
+  if (!token || !phoneNumberId) return { ok: false, lines: ['❌ לא הוגדרו טוקן ו-Phone number ID של WhatsApp.'] };
+  if (!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url || '')) return { ok: false, lines: [`❌ כתובת אתר לא תקינה: ${url}`] };
+  try {
+    const r = await fetchImpl(graph(`${phoneNumberId}/whatsapp_business_profile`), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', websites: [url] }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, lines: [`❌ שמירת כתובת האתר בפרופיל נכשלה: ${d.error?.error_user_msg || d.error?.message || r.status}`] };
+    return { ok: true, lines: [`✅ כתובת האתר ${url.replace(/^https?:\/\//, '')} נוספה לפרופיל הוואטסאפ של הבוט.`] };
+  } catch (e) {
+    return { ok: false, lines: [`❌ לא הצלחתי להתחבר ל-Meta (${e.message}).`] };
+  }
 }
 
 /**
