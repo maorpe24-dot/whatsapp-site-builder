@@ -17,6 +17,8 @@ import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProd
 import { socialUrl } from './generator.js';
 import { missingLegal } from './sitelegal.js';
 import { ALERT_TEMPLATE, templateParam } from './whatsapp.js';
+import { alertOwner, who } from './ownerAlert.js';
+import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
 
 const MAX_PHOTOS = 12;
@@ -84,6 +86,7 @@ const T = {
   requested: (d) => `מעולה! שמרתי לך את *${d}* ✅\nהדומיין כלול בדמי ההקמה, בלי תוספת תשלום. נציג יחזור אליך בקרוב, ואחרי הרישום האתר יעבור לכתובת החדשה אוטומטית.`,
   menu: 'מה תרצה לעשות?',
   pending: 'היי! 👋 תודה שפנית ל-SiteUp.\nאנחנו בונים לעסק שלך אתר מקצועי, ישר מהוואטסאפ.\n\n💰 *המחירים שלנו (כולל מע״מ):*\n🔥 *מבצע היכרות ל-10 הלקוחות הראשונים:* הקמת אתר ב-*300 ₪* בלבד (במקום 500 ₪), כולל דומיין משלך (למשל .co.il)\n• מנוי חודשי: 39 ₪, כולל אחסון, חידוש הדומיין ועדכונים קטנים\n• בלי התחייבות: אפשר לבטל בכל חודש\n\n✅ מה מקבלים: דף נחיתה מעוצב, המלצות של לקוחות, כפתור חיוג ווואטסאפ, מותאם לנייד ולגוגל.\n\nהשירות פתוח ללקוחות רשומים בלבד. קיבלנו את הפנייה שלך, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום 😊\nאחרי האישור תוכל להתחיל לבנות את האתר ישר מכאן.',
+  paymentReceived: 'תודה! 🙏 קיבלנו. נבדוק את התשלום ונאשר אותך בהקדם, ואז תוכל להתחיל לבנות את האתר כאן.',
   pendingAgain: 'תודה! 🙏 הפנייה שלך אצלנו. השירות פתוח ללקוחות רשומים בלבד, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום.',
   payBit: (bit) => `💳 *רוצים להתחיל?* משלמים את דמי ההקמה (300 ₪ במבצע ההיכרות) בביט:\n${/^https?:\/\//i.test(bit) ? bit : `בביט למספר ${bit}`}\n\nאחרי התשלום שלחו כאן צילום מסך, ונאשר אתכם בהקדם ✅`,
   approved: 'החשבון שלך אושר ✅ אפשר להתחיל!',
@@ -148,6 +151,24 @@ export async function alertNewContact(io, msg) {
   await io.sendText(to, `🔔 לקוח חדש פנה לבוט!\n${msg.name ? `שם: ${msg.name}\n` : ''}מספר: +${msg.from}\nהודעה ראשונה: ${first.slice(0, 200)}\n💬 לשיחה איתו: https://wa.me/${msg.from}\n${config.requireApproval ? 'אחרי שישלם, אשר אותו בפאנל: ' : 'בפאנל: '}${config.publicUrl}/admin#customers`).catch((e) => console.error('admin alert failed', e.message));
 }
 
+const PAID_WORDS = /(שילמתי|העברתי|שלחתי\s*(את\s*)?(ה)?(תשלום|כסף|ביט)|ביצעתי\s*(את\s*)?(ה)?תשלום|התשלום\s*(בוצע|עבר|הועבר)|שולם)/;
+
+/** A customer who isn't approved yet says they paid (Bit screenshot or "שילמתי"). Once per 10 minutes per number. */
+async function alertNewPayment(io, msg, user) {
+  const key = `paid_alert:${msg.from}`;
+  const last = Date.parse(db.getSetting(key) || '') || 0;
+  if (Date.now() - last < 10 * 60 * 1000) return;
+  db.setSetting(key, new Date().toISOString());
+  const name = msg.name || user.name;
+  const what = msg.type === 'image' ? 'שלח צילום מסך (כנראה אישור התשלום בביט)' : `כתב: "${(msg.text || '').slice(0, 120)}"`;
+  await alertOwner(io, {
+    title: '💰 לקוח חדש שילם ומחכה לאישור',
+    customer: who(name, msg.from),
+    detail: `${what}. בדוק בביט ואשר אותו בלשונית לקוחות.`,
+    text: `💰 לקוח חדש שילם ומחכה לאישור!\n${name ? `שם: ${name}\n` : ''}מספר: +${msg.from}\n${what}\nבדוק בביט ואשר אותו: ${config.publicUrl}/admin#customers\n💬 https://wa.me/${msg.from}`,
+  });
+}
+
 async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   const isNew = !db.findUser(msg.from);
   const user = db.getUser(msg.from);
@@ -171,6 +192,11 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
     if (firstContact) {
       await io.sendText(user.phone, T.pending);
       return bit ? io.sendText(user.phone, T.payBit(bit)) : undefined;
+    }
+    // Paid and sent the Bit screenshot (or wrote "שילמתי"): tell the owner right away so they can approve.
+    if (msg.type === 'image' || PAID_CLAIM.test((msg.text || '').trim()) || PAID_WORDS.test(msg.text || '')) {
+      await alertNewPayment(io, msg, user);
+      return io.sendText(user.phone, T.paymentReceived);
     }
     if (bit && WANTS_TO_BUY.test(msg.text || '')) return io.sendText(user.phone, T.payBit(bit));
     return io.sendText(user.phone, T.pendingAgain);
@@ -252,13 +278,8 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   if (site && user.draft.guide && btn === 'g_done') { user.draft.guide.step += 1; db.saveUser(user); return sendGuideStep(user, site, io); }
   if (site && user.draft.guide && btn === 'g_stuck') {
     const g = user.draft.guide;
-    if (config.admin.whatsapp) {
-      await io.sendText(config.admin.whatsapp, `🆘 לקוח צריך עזרה בפתיחת ${PLATFORM_NAME[g.queue[0]]}
-${site.business.name}
-+${user.phone}
-נתקע בשלב ${g.step + 1} מתוך 6
-כדאי להתקשר אליו: tel:+${user.phone}`).catch(() => {});
-    }
+    const help = `🆘 לקוח צריך עזרה בפתיחת ${PLATFORM_NAME[g.queue[0]]}\n${site.business.name}\n+${user.phone}\nנתקע בשלב ${g.step + 1} מתוך 6\nכדאי להתקשר אליו: tel:+${user.phone}`;
+    await alertOwner(io, { title: `לקוח צריך עזרה בפתיחת ${PLATFORM_NAME[g.queue[0]]}`, customer: who(site.business.name, user.phone), detail: `נתקע בשלב ${g.step + 1} מתוך 6. כדאי להתקשר אליו.`, text: help });
     return ask(T.guideStuck, [{ id: 'g_repeat', title: '🔁 הסבר שוב' }, { id: 'g_done', title: '✅ הסתדרתי, הבא' }, { id: 'g_later', title: '⏸️ אחר כך' }]);
   }
   if (site && user.draft.guide && btn === 'g_repeat') return sendGuideStep(user, site, io);
@@ -477,10 +498,9 @@ ${site.business.name}
       if (!offer || !site) { go('ask_domain'); return say(T.askDomain); }
       db.updateSite(site.id, { domain: offer.domain, domain_status: 'requested', domain_price_ils: 0 });
       go('site_ready', { offers: undefined });
-      if (config.admin.whatsapp) {
-        await io.sendText(config.admin.whatsapp,
-          `💰 ליד חדש לדומיין (כלול בדמי ההקמה)\n${site.business.name}\n${offer.domain}${isIlDomain(offer.domain) ? ' – לרשום ידנית אצל רשם ישראלי' : offer.costUsd != null ? ` (עלות ${offer.costUsd}$)` : ''}\n🛒 לקנייה: ${buyUrl(offer.domain)}\nלקוח: +${user.phone}\n${config.publicUrl}/admin`).catch(() => {});
-      }
+      const domainInfo = `${offer.domain}${isIlDomain(offer.domain) ? ' – לרשום ידנית אצל רשם ישראלי' : offer.costUsd != null ? ` (עלות ${offer.costUsd}$)` : ''}`;
+      await alertOwner(io, { title: 'לקוח בחר דומיין (כלול בדמי ההקמה)', customer: who(site.business.name, user.phone), detail: `${domainInfo}. לקנייה: ${buyUrl(offer.domain)}`,
+        text: `💰 ליד חדש לדומיין (כלול בדמי ההקמה)\n${site.business.name}\n${domainInfo}\n🛒 לקנייה: ${buyUrl(offer.domain)}\nלקוח: +${user.phone}\n${config.publicUrl}/admin` });
       return say(T.requested(offer.domain));
     }
 
@@ -662,8 +682,9 @@ async function applyDesign(user, site, id, io) {
   const updated = db.updateSite(site.id, { content: { ...site.content, theme: id } });
   writeSite(updated);
   // Premium package (free for now): let the admin know who picked it.
-  if (isPremium(updated, id) && !isPremium(site, site.content.theme) && config.admin.whatsapp) {
-    await io.sendText(config.admin.whatsapp, `💎 לקוח בחר בעיצוב הפרימיום (סרטון + עיצוב פרימיום)\n${updated.business.name}\nלקוח: +${user.phone}\n${siteUrl(updated)}\n${config.publicUrl}/admin`).catch(() => {});
+  if (isPremium(updated, id) && !isPremium(site, site.content.theme)) {
+    await alertOwner(io, { title: 'לקוח בחר בעיצוב הפרימיום', customer: who(updated.business.name, user.phone), detail: siteUrl(updated),
+      text: `💎 לקוח בחר בעיצוב הפרימיום (סרטון + עיצוב פרימיום)\n${updated.business.name}\nלקוח: +${user.phone}\n${siteUrl(updated)}\n${config.publicUrl}/admin` });
   }
   user.state = 'site_ready';
   const firstTime = !user.draft.socialAsked && !site.business.facebook && !site.business.instagram;

@@ -7,8 +7,9 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
+import { alertOwner } from './ownerAlert.js';
 import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupPayTemplate, setProfilePicture, setProfileWebsite } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupOwnerTemplate, setupPayTemplate, setProfilePicture, setProfileWebsite } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { checkAddress, changeAddress, addressChangedText } from './rename.js';
@@ -242,8 +243,10 @@ export function createApp({ io = whatsappIO } = {}) {
     if (by && before.commission_paid && ((fields.status !== undefined && fields.status !== before.status) || fields.deal_amount !== undefined)) return res.status(400).json({ error: 'העמלה על העסקה הזו כבר שולמה, אי אפשר לשנות אותה' });
     const l = db.updateLead(before.id, fields, by);
     // Tell the owner on WhatsApp when a rep closes a deal (best effort: works inside the 24h window).
-    if (by && l.status === 'closed' && before.status !== 'closed' && config.admin.whatsapp) {
-      io.sendText(config.admin.whatsapp, `🎉 עסקה נסגרה ע"י ${by.name}!\n${l.name} (${l.phone})${l.city ? `, ${l.city}` : ''}\n${l.commission != null ? `עמלה: ${l.commission} ₪` : `עמלה: ${l.commission_pct}% מסכום העסקה (עוד לא נרשם סכום)`}\nבפאנל: ${config.publicUrl}/admin#data`).catch((e) => console.error('deal alert failed', e.message));
+    if (by && l.status === 'closed' && before.status !== 'closed') {
+      const fee = l.commission != null ? `עמלה: ${l.commission} ₪` : `עמלה: ${l.commission_pct}% מסכום העסקה (עוד לא נרשם סכום)`;
+      alertOwner(io, { title: `🎉 עסקה נסגרה ע"י ${by.name}`, customer: `${l.name} ${l.phone}`, detail: `${l.city ? `${l.city}. ` : ''}${fee}`,
+        text: `🎉 עסקה נסגרה ע"י ${by.name}!\n${l.name} (${l.phone})${l.city ? `, ${l.city}` : ''}\n${fee}\nבפאנל: ${config.publicUrl}/admin#data` });
     }
     res.json(leadOut(l, new Set(db.listUsers().map((u) => u.phone))));
   };
@@ -314,6 +317,11 @@ export function createApp({ io = whatsappIO } = {}) {
     if (r.wabaId) db.setSetting('whatsapp_waba_id', r.wabaId);
     if (r.status) db.setSetting('alert_template_status', r.status);
     const lines = [...r.lines];
+    if (r.wabaId) { // the second template: payments, help requests, domain leads
+      const o = await setupOwnerTemplate({ wabaId: r.wabaId, adminUrl: `${config.publicUrl}/admin` }).catch((e) => ({ lines: [`❌ ${e.message}`] }));
+      if (o.status) db.setSetting('owner_alert_template_status', o.status);
+      lines.push(...o.lines);
+    }
     if (!config.admin.whatsapp) lines.push('⚠️ עדיין לא הוגדר "המספר שלך לקבלת התראות" למעלה. בלי זה לא יגיעו התראות.');
     res.redirect('/admin/settings?msg=' + encodeURIComponent(lines.join('\n')));
   });
