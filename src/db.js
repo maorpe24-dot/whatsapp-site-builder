@@ -102,7 +102,7 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
   if (!cols.includes('name')) db.exec('ALTER TABLE users ADD COLUMN name TEXT');
   if (!cols.includes('note')) db.exec('ALTER TABLE users ADD COLUMN note TEXT');
   // Monthly payment reminders (billing.js).
-  for (const [c, t] of [['paid_until', 'TEXT'], ['reminded_for', 'TEXT'], ['reminders', 'INTEGER NOT NULL DEFAULT 0'], ['reminded_at', 'TEXT'], ['remind_error', 'TEXT'], ['pay_claimed', 'TEXT']]) {
+  for (const [c, t] of [['paid_until', 'TEXT'], ['reminded_for', 'TEXT'], ['reminders', 'INTEGER NOT NULL DEFAULT 0'], ['reminded_at', 'TEXT'], ['remind_error', 'TEXT'], ['pay_claimed', 'TEXT'], ['archived', 'TEXT']]) {
     if (!cols.includes(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${t}`);
   }
   // Rows added by the code (e.g. a customer's income) carry a ref so they can be found again.
@@ -159,6 +159,22 @@ export function setUserName(phone, name) {
 }
 
 /** Admin "start over": the next message from this number starts the conversation from the greeting. */
+/** Archive (hide from the admin's customer list, restorable) or bring a customer back. */
+export function setArchived(phone, on) {
+  db.prepare('UPDATE users SET archived = ? WHERE phone = ?').run(on ? new Date().toISOString() : null, phone);
+  return findUser(phone);
+}
+
+/** Delete a customer for good: the conversation, approval and notes. Their site stays (delete it in the sites tab).
+ * The "הסר" opt-out is kept on purpose (spam law). If they write again they start as a new number. */
+export function deleteUser(phone) {
+  const u = findUser(phone);
+  if (!u) return null;
+  db.prepare('DELETE FROM users WHERE phone = ?').run(phone);
+  db.prepare('DELETE FROM settings WHERE key = ?').run(`delivery:${phone}`);
+  return u;
+}
+
 export function resetUser(phone) {
   db.prepare(`UPDATE users SET state = 'new', draft = '{}', updated_at = datetime('now') WHERE phone = ?`).run(phone);
 }

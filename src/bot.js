@@ -174,6 +174,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   const isNew = !db.findUser(msg.from);
   const user = db.getUser(msg.from);
   db.setUserName(msg.from, msg.name);
+  if (user.archived) db.setArchived(msg.from, false); // an archived customer who writes again is back in the list
 
   // ----- spam law (חוק התקשורת, סעיף 30א): "הסר" stops marketing messages, for anyone -----
   if (OPT_OUT.test((msg.text || '').trim())) {

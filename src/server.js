@@ -691,6 +691,28 @@ export function createApp({ io = whatsappIO } = {}) {
     res.redirect('/admin?msg=' + encodeURIComponent(msg));
   });
 
+  // Archive a customer (hidden from the list, restorable), bring one back, or delete one for good.
+  app.post('/admin/users/archive', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    const u = db.findUser(phone);
+    if (!u) return res.redirect('/admin?msg=' + encodeURIComponent('לקוח לא נמצא') + '#customers');
+    if (req.body.action === 'restore') {
+      db.setArchived(phone, false);
+      return res.redirect('/admin?msg=' + encodeURIComponent(`↩️ +${phone} הוחזר מהארכיון לרשימת הלקוחות.`) + '#customers');
+    }
+    db.setArchived(phone, true);
+    costs.stopCustomerIncome(phone); // no monthly fee and no payment reminders while archived
+    res.redirect('/admin?msg=' + encodeURIComponent(`🗄 +${phone} הועבר לארכיון. אפשר להחזיר אותו בתחתית לשונית "לקוחות". אם יכתוב שוב לבוט, הוא יחזור לרשימה לבד.`) + '#customers');
+  });
+  app.post('/admin/users/delete', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    const u = db.findUser(phone);
+    if (!u) return res.redirect('/admin?msg=' + encodeURIComponent('לקוח לא נמצא') + '#customers');
+    costs.stopCustomerIncome(phone);
+    db.deleteUser(phone);
+    res.redirect('/admin?msg=' + encodeURIComponent(`🗑 +${phone} נמחק מהלקוחות.${u.site_id ? ' האתר שלו לא נמחק: אפשר למחוק אותו בלשונית "אתרים".' : ''}`) + '#customers');
+  });
+
   // Monthly payment: the admin confirms this month was paid (moves "paid until" a month ahead),
   // or sends a reminder now.
   app.post('/admin/users/paid', adminAuth, express.urlencoded({ extended: false }), (req, res) => {

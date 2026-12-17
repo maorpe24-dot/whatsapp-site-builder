@@ -151,6 +151,14 @@ function paymentBtn(u) {
   return form('paid', 'blue', p.setup ? '💰 חזר לשלם' : '💰 אשר תשלום', `לאשר שהלקוח שילם? דמי ההקמה והמנוי החודשי יירשמו כהכנסה.`);
 }
 
+/** Archive (hide, restorable) / restore / delete a customer, each with a confirm. */
+function archiveBtns(u) {
+  const form = (action, value, cls, label, ask, title) => `<form class="inline" method="post" action="${action}" onsubmit="return confirm('${ask}')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="${cls}" name="action" value="${value}" title="${title}">${label}</button></form>`;
+  const del = form('/admin/users/delete', 'delete', 'red', '🗑 מחק', `למחוק את +${esc(u.phone)} לגמרי? השיחה, האישור וההערות יימחקו ואי אפשר לשחזר. (האתר שלו לא נמחק.) אם רק לא רוצים לראות אותו, עדיף ארכיון.`, 'מחיקה לצמיתות');
+  if (u.archived) return `${form('/admin/users/archive', 'restore', 'green', '↩️ החזר', `להחזיר את +${esc(u.phone)} לרשימת הלקוחות?`, 'החזרה מהארכיון')}${del}`;
+  return `${form('/admin/users/archive', 'archive', 'grey', '🗄 לארכיון', `להעביר את +${esc(u.phone)} לארכיון? הוא ייעלם מהרשימה (אפשר להחזיר), והמנוי החודשי שלו ייעצר בעלויות.`, 'מסתיר מהרשימה, אפשר להחזיר')}${del}`;
+}
+
 function customerCard({ u, c }) {
   const deliv = u.delivery ? `<br><small style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : '';
   const search = [u.phone, phoneIL(u.phone), phoneIL(u.phone).replace('-', ''), u.name, u.note, c.business, c.category].join(' ').toLowerCase();
@@ -159,12 +167,13 @@ function customerCard({ u, c }) {
     <small>${STATUS_LABEL[c.status]} · ${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` (שלב ${c.step}/${c.total})`} · ${esc(c.ago)}</small>
     ${u.name && c.business ? `<br><small>בוואטסאפ: ${esc(u.name)}</small>` : ''}${u.note ? `<br><small>📝 ${esc(u.note)}</small>` : ''}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}${billingLine(u.billing)}${deliv}</div>
   <div class="acts">
-    ${u.approved ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ אשר</button></form>`}
-    ${paymentBtn(u)}
-    ${u.billing?.due ? `<form class="inline" method="post" action="/admin/users/paid" onsubmit="return confirm('לרשום ש-+${esc(u.phone)} שילם את המנוי ל-${esc(shortDay(u.billing.paidUntil))}?')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green">✅ שולם</button></form>` : ''}
+    ${u.approved || u.archived ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ אשר</button></form>`}
+    ${u.archived ? '' : paymentBtn(u)}
+    ${u.billing?.due && !u.archived ? `<form class="inline" method="post" action="/admin/users/paid" onsubmit="return confirm('לרשום ש-+${esc(u.phone)} שילם את המנוי ל-${esc(shortDay(u.billing.paidUntil))}?')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green">✅ שולם</button></form>` : ''}
     ${journeyBtn(u.phone)}
+    ${archiveBtns(u)}
   </div>
-  ${u.approved ? `<details class="more"><summary>⋯ עוד פעולות</summary><div class="box">
+  ${u.approved && !u.archived ? `<details class="more"><summary>⋯ עוד פעולות</summary><div class="box">
     <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
       <b>✉️ שלח הודעה</b><textarea name="text" rows="3" style="width:100%" required></textarea><br><label style="font-size:12px"><input type="checkbox" name="service" value="1"> הודעת שירות (לא פרסומת)</label><br><small style="color:#666">פרסומת: רק למי שהסכים מראש, לכתוב בהתחלה "פרסומת" ובסוף "להסרה השב הסר".</small><br><button class="green">שלח</button></form>
     ${u.billing ? `<div><form class="inline" method="post" action="/admin/users/remind"><input type="hidden" name="phone" value="${esc(u.phone)}"><button title="שולח ללקוח עכשיו תזכורת לשלם את המנוי החודשי">📨 שלח תזכורת תשלום</button></form>
@@ -535,7 +544,10 @@ const LEADS_SCRIPT = String.raw`<script>
 })();
 </script>`.replace('__STATUS__', JSON.stringify(LEAD_STATUS));
 
-export function adminPage({ costs = null, sites, users, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], now = Date.now() }) {
+export function adminPage({ costs = null, sites, users: allUsers, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], now = Date.now() }) {
+  // Archived customers are hidden from every list and count; they sit in their own box at the bottom of the customers tab.
+  const users = allUsers.filter((u) => !u.archived);
+  const archived = funnelSummary(allUsers.filter((u) => u.archived), now).rows;
   const { rows, byStatus, reached, approvedCount } = funnelSummary(users, now);
   rows.sort((a, b) => ORDER[a.c.status] - ORDER[b.c.status] || a.c.hours - b.c.hours);
   const pending = rows.filter((r) => !r.u.approved);
@@ -609,6 +621,7 @@ ${reached.map((r, i) => `<tr><td style="width:180px">${i + 1}. ${esc(r.label)}</
 </table></details>` : ''}
 <div id="custList">${rows.map(customerCard).join('') || '<div class="empty">עדיין אין לקוחות</div>'}</div>
 <div class="empty nores" style="display:none">לא נמצאו לקוחות</div>
+${archived.length ? `<details class="card" id="archive" style="margin-top:16px"><summary><b>🗄 ארכיון</b> <span class="cnt">${archived.length}</span> <small class="muted">לקוחות שהוסתרו. אפשר להחזיר או למחוק.</small></summary><div style="margin-top:8px">${archived.map(customerCard).join('')}</div></details>` : ''}
 </section>
 
 <section class="pane" id="p-incoming">
