@@ -86,6 +86,7 @@ export function status(u, today = todayIL()) {
 /** Who should get a reminder now. */
 export function dueCustomers(today = todayIL()) {
   return db.listUsers().filter((u) => {
+    if (u.archived) return false; // archived customers get no reminders
     const s = status(u, today);
     if (!s?.due || s.claimed) return false;
     if (u.reminded_for !== s.paidUntil) return true; // first reminder for this month
