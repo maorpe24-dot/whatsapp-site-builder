@@ -36,19 +36,18 @@ const PHONE = '972501234567';
 const say = (io, m) => handleIncoming({ from: PHONE, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
 const last = (io) => io.sent.at(-1);
 
-test('unapproved number gets pending reply and admin is notified once', async () => {
+test('unapproved number starts building right away (no price wall first) and admin is notified once', async () => {
   const io = fakeIO();
   await say(io, { text: 'היי' });
-  assert.match(last(io).text, /300 ₪/);
-  assert.match(last(io).text, /39 ₪/);
+  assert.match(last(io).text, /מה שם העסק/);
+  assert.doesNotMatch(last(io).text, /300 ₪/);
   await say(io, { text: 'שוב' });
-  assert.doesNotMatch(last(io).text, /39 ₪/);
+  assert.deepEqual(last(io).buttons.map((b) => b.id), ['type_showcase', 'type_store']);
   const toAdmin = io.sent.filter((m) => m.to === '972599999999');
   assert.equal(toAdmin.length, 1);
   assert.match(toAdmin[0].text, /לקוח חדש/);
   assert.match(toAdmin[0].text, /הודעה ראשונה: היי/);
   assert.match(toAdmin[0].text, /wa\.me\/972501234567/);
-  assert.match(last(io).text, /לקוחות רשומים/);
 });
 
 test('new-customer alert: approved template is used (works outside 24h), plain text as fallback', async () => {
@@ -113,13 +112,13 @@ test('a customer who is not approved yet and sends the Bit screenshot / "שיל�
   const P = '972507770099';
   await handleIncoming({ from: P, name: 'רוני', type: 'text', text: 'היי' }, io, { ackDelayMs: 0 });
   io.sent.length = 0;
-  await handleIncoming({ from: P, name: 'רוני', type: 'image', mediaId: 'm1', text: '' }, io, { ackDelayMs: 0 });
+  await handleIncoming({ from: P, name: 'רוני', type: 'text', text: 'שילמתי' }, io, { ackDelayMs: 0 });
   const alert = io.sent.find((m) => m.to === '972599999999');
   assert.match(alert.text, /שילם ומחכה לאישור/);
-  assert.match(alert.text, /צילום מסך/);
+  assert.match(alert.text, /שילמתי/);
   assert.match(io.sent.find((m) => m.to === P).text, /נבדוק את התשלום/);
-  // a second screenshot right after doesn't alert again
-  await handleIncoming({ from: P, type: 'image', mediaId: 'm2', text: '' }, io, { ackDelayMs: 0 });
+  // a second one right after doesn't alert again
+  await handleIncoming({ from: P, type: 'text', text: 'העברתי' }, io, { ackDelayMs: 0 });
   assert.equal(io.sent.filter((m) => m.to === '972599999999').length, 1);
   // with the approved owner template, the alert goes as a template
   db.setSetting(`paid_alert:${P}`, '');
@@ -1274,26 +1273,113 @@ test('buy links: LiveDNS for .co.il, Porkbun for the rest', async () => {
   assert.equal(buyUrl('pizza.com'), 'https://porkbun.com/checkout/search?q=pizza.com');
 });
 
-test('pending customer gets the Bit payment link on first contact and when asking to buy', async () => {
+test('unpaid customer builds the whole site first, sees it, then gets "call me" / "pay" and edits are locked until approval', async () => {
   const { config } = await import('../src/config.js');
+  const { siteHeadTags, siteRobotsTxt, sitemapXml } = await import('../src/seo.js');
   const prev = config.brand.bitUrl;
   config.brand.bitUrl = 'https://www.bitpay.co.il/app/me/TEST';
   try {
     const io = fakeIO();
     const from = '972511112222';
-    const s = (text) => handleIncoming({ from, type: 'text', text }, io, { ackDelayMs: 0 });
-    await s('היי');
+    const s = (m) => handleIncoming({ from, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
     const toUser = () => io.sent.filter((m) => m.to === from);
-    assert.match(toUser().at(-2).text, /39 ₪/);
-    assert.match(toUser().at(-1).text, /bitpay\.co\.il\/app\/me\/TEST/);
-    await s('מה השעה');
-    assert.doesNotMatch(toUser().at(-1).text, /bitpay/);
-    await s('אני רוצה לרכוש');
+    const toOwner = () => io.sent.filter((m) => m.to === '972599999999');
+    await s({ text: 'היי' });
+    assert.match(toUser().at(-1).text, /מה שם העסק/);
+    await s({ text: 'מספרת יוסי' });
+    await s({ buttonId: 'type_showcase' });
+    await s({ text: 'מספרה לגברים' });
+    await s({ buttonId: 'same_phone' });
+    await s({ text: 'עכו' });
+    await s({ buttonId: 'skip' });
+    await s({ buttonId: 'sketch_6' });
+    await handleIncoming({ from, type: 'image', mediaId: 'm1' }, io, { ackDelayMs: 0 });
+    assert.match(toUser().at(-1).text, /קיבלתי תמונה אחת/); // a photo while building is a photo, not a payment
+    await s({ buttonId: 'build' });
+
+    // the finished site, then the two ways forward
+    const site = db.getSiteBySlug('msprt-yosi');
+    assert.ok(site.business.preview?.at);
+    const offer = toUser().at(-1);
+    assert.match(offer.text, /האתר שלך מוכן/);
+    assert.match(offer.text, /https:\/\/msprt-yosi\.example\.co\.il/);
+    assert.match(offer.text, /300 ₪/);
+    assert.match(offer.text, /39 ₪ לחודש/);
+    assert.match(offer.text, /שמור בשבילך עד \d\d\.\d\d/);
+    assert.deepEqual(offer.buttons.map((b) => b.id), ['call_me', 'pay_now']);
+    assert.equal(db.getUser(from).state, 'await_payment');
+    assert.ok(toOwner().some((m) => /בנה אתר/.test(m.text) && /msprt-yosi/.test(m.text)));
+    // a preview isn't indexed by Google
+    assert.match(siteHeadTags(site), /noindex/);
+    assert.match(siteRobotsTxt(site), /Disallow: \/\n/);
+    assert.doesNotMatch(sitemapXml([site], 'https://x.test'), /msprt-yosi/);
+
+    // editing, restarting, design changes: all locked
+    for (const m of [{ text: 'תשנה את הכותרת לספר הכי טוב בעכו' }, { buttonId: 'edit' }, { text: 'התחל מחדש' }, { buttonId: 'design' }]) {
+      await s(m);
+      assert.match(toUser().at(-1).text, /כדי להמשיך לערוך/);
+      assert.deepEqual(toUser().at(-1).buttons.map((b) => b.id), ['call_me', 'pay_now']);
+    }
+    assert.equal(db.listSites().filter((x) => x.owner_phone === from).length, 1);
+
+    // call me -> the owner gets an alert with the site
+    const before = toOwner().length;
+    await s({ buttonId: 'call_me' });
+    assert.match(toUser().at(-1).text, /נציג יתקשר אליך/);
+    assert.equal(toOwner().length, before + 1);
+    assert.match(toOwner().at(-1).text, /מבקש שתחזרו אליו/);
+    assert.match(toOwner().at(-1).text, /msprt-yosi/);
+    await s({ text: 'תתקשרו אליי' }); // not again within 10 minutes
+    assert.equal(toOwner().length, before + 1);
+
+    // pay -> the Bit link
+    await s({ buttonId: 'pay_now' });
     assert.match(toUser().at(-1).text, /bitpay\.co\.il\/app\/me\/TEST/);
     config.brand.bitUrl = '0501234567';
-    await s('איך משלמים?');
+    await s({ text: 'איך משלמים?' });
     assert.match(toUser().at(-1).text, /בביט למספר 0501234567/);
+    // the Bit screenshot -> owner alert
+    await handleIncoming({ from, type: 'image', mediaId: 'm9' }, io, { ackDelayMs: 0 });
+    assert.match(toUser().at(-1).text, /נבדוק את התשלום/);
+    assert.match(toOwner().at(-1).text, /שילם ומחכה לאישור/);
+
+    // approved: the site stays for good and editing works
+    db.setApproved(from, true);
+    await onApproved(from, io);
+    assert.match(toUser().at(-2).text, /אושר/);
+    assert.match(toUser().at(-2).text, /msprt-yosi/);
+    assert.deepEqual(toUser().at(-1).buttons.map((b) => b.id), ['social_have', 'social_help', 'social_skip']);
+    assert.equal(db.getSiteBySlug('msprt-yosi').business.preview, undefined);
+    assert.doesNotMatch(siteHeadTags(db.getSiteBySlug('msprt-yosi')), /noindex/);
+    await s({ buttonId: 'edit' });
+    assert.doesNotMatch(toUser().at(-1).text, /כדי להמשיך לערוך/);
   } finally { config.brand.bitUrl = prev; }
+});
+
+test('unpaid preview sites are deleted after the preview days; the customer stays and can build again', async () => {
+  const { deleteExpiredPreviews, previewDays } = await import('../src/preview.js');
+  const io = fakeIO();
+  const from = '972511113333';
+  const s = (m) => handleIncoming({ from, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
+  for (const m of [{ text: 'היי' }, { text: 'גינון אבי' }, { buttonId: 'type_showcase' }, { text: 'גנן' }, { buttonId: 'same_phone' }, { buttonId: 'skip' }, { buttonId: 'skip' }, { buttonId: 'sketch_5' }, { buttonId: 'build' }]) await s(m);
+  const site = db.getSiteBySlug('ginon-abi');
+  assert.ok(site.business.preview);
+  // an approved customer's site (and a gift / a normal site) is never touched
+  const kept = db.listSites().filter((x) => !x.business.preview).length;
+  assert.equal(previewDays(), 7);
+  assert.deepEqual(deleteExpiredPreviews(Date.now() + 6 * 864e5), []);
+  const gone = deleteExpiredPreviews(Date.now() + 8 * 864e5);
+  assert.deepEqual(gone.map((x) => x.slug), ['ginon-abi']);
+  assert.equal(db.getSiteBySlug('ginon-abi'), null);
+  assert.ok(!fs.existsSync(path.join(tmp, 'sites', 'ginon-abi')));
+  assert.ok(fs.readdirSync(path.join(tmp, 'deleted-sites')).some((d) => d.startsWith('ginon-abi-')));
+  assert.equal(db.listSites().filter((x) => !x.business.preview).length, kept);
+  const u = db.findUser(from);
+  assert.ok(u, 'the number stays in the customers list');
+  assert.equal(u.site_id, null);
+  await s({ text: 'היי' });
+  assert.match(io.sent.filter((m) => m.to === from).at(-2).text, /נמחק, כי עברו 7 ימים בלי תשלום/);
+  assert.match(io.sent.filter((m) => m.to === from).at(-1).text, /מה שם העסק/);
 });
 
 test('RDAP fallback: 404 means free, 200 means taken, errors are unknown', async () => {

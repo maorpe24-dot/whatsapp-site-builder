@@ -114,7 +114,7 @@ export function sitemapXml(sites = [], base = homeUrl()) {
   const day = (s) => String(s || '').slice(0, 10) || undefined;
   const urls = [{ loc: `${base}/`, priority: '1.0' }, ...['/accessibility', '/privacy', '/terms'].map((p) => ({ loc: base + p, priority: '0.2' }))];
   for (const s of sites) {
-    if (s.business?.demo || s.business?.gift || !s.photos?.length) continue;
+    if (s.business?.demo || s.business?.gift || s.business?.preview || !s.photos?.length) continue;
     const u = siteUrl(s);
     if (/^https?:\/\//.test(u)) urls.push({ loc: u.endsWith('/') ? u : `${u}/`, lastmod: day(s.updated_at), priority: '0.6' });
   }
@@ -123,14 +123,14 @@ export function sitemapXml(sites = [], base = homeUrl()) {
 
 /** robots.txt written next to each customer site (design previews are not indexed). */
 export function siteRobotsTxt(site) {
-  if (site.business?.demo || site.business?.gift) return 'User-agent: *\nDisallow: /\n';
+  if (site.business?.demo || site.business?.gift || site.business?.preview) return 'User-agent: *\nDisallow: /\n';
   return 'User-agent: *\nDisallow: /design-\nAllow: /\n';
 }
 
 /** Extra <head> tags for a customer site: canonical address, social preview, LocalBusiness data. */
 export function siteHeadTags(site, { preview = false, hero = null } = {}) {
   if (preview || site.business?.demo) return '<meta name="robots" content="noindex, follow">';
-  if (site.business?.gift) return '<meta name="robots" content="noindex, nofollow">';
+  if (site.business?.gift || site.business?.preview) return '<meta name="robots" content="noindex, nofollow">';
   if (!site.slug) return '';
   const url = siteUrl(site);
   if (!/^https?:\/\//.test(url) || /\/s\//.test(url)) return '';

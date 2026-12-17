@@ -3,6 +3,7 @@ import { designsFor } from './templates.js';
 import { buyUrl } from './domains.js';
 import { LEAD_STATUS } from './leads.js';
 import { costsPane, COSTS_STYLE } from './costspage.js';
+import { previewEndsShort } from './preview.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -115,7 +116,7 @@ function siteCard(s, { siteUrl, serverIp, porkbunReady }) {
   const stock = (s.content.stock || []).length;
   return `<div class="card site" data-q="${esc(search)}" data-domain="${domainState}" data-kind="${esc(kind)}"><div class="row">
   <input type="checkbox" class="pick" form="bulkDel" name="ids" value="${s.id}" aria-label="סמן למחיקה">
-  <div class="main"><div class="t">${esc(s.business.name)} ${s.business.gift ? '<span class="badge pending">🎁 אתר מתנה, עוד לא נמסר</span> ' : ''}${s.domain ? `<span class="badge ${esc(s.domain_status)}" dir="ltr">${esc(s.domain)}</span>` : ''}</div>
+  <div class="main"><div class="t">${esc(s.business.name)} ${s.business.gift ? '<span class="badge pending">🎁 אתר מתנה, עוד לא נמסר</span> ' : ''}${s.business.preview ? `<span class="badge pending">⏳ עוד לא שילם · יימחק ב-${esc(previewEndsShort(s))}</span> ` : ''}${s.domain ? `<span class="badge ${esc(s.domain_status)}" dir="ltr">${esc(s.domain)}</span>` : ''}</div>
     <small>${esc(s.business.category)}${s.business.category ? ' · ' : ''}<span dir="ltr">${esc(phoneIL(s.owner_phone))}</span> · עודכן ${esc(String(s.updated_at || '').slice(0, 10))}</small></div>
   <div class="acts">
     <a class="btn blue" href="/admin/sites/${s.id}/edit" target="_blank">✏️ ערוך</a>

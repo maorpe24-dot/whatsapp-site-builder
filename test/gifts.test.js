@@ -39,6 +39,22 @@ test('gift site: built for a lead, says it is a free draft, not indexed, message
   assert.equal(giftWaLink({ ...site, business: { ...site.business, phone: '072-3213482' } }), null);
 });
 
+test('a lead with a gift site who writes to the bot sees the gift and the two ways forward', async () => {
+  const { handleIncoming } = await import('../src/bot.js');
+  const site = giftForLead(9001);
+  const sent = [];
+  const io = { sendText: async (to, text) => sent.push({ to, text }), sendButtons: async (to, text, buttons) => sent.push({ to, text, buttons }) };
+  await handleIncoming({ from: '972521234567', type: 'text', text: 'היי' }, io, { ackDelayMs: 0 });
+  const mine = sent.filter((m) => m.to === '972521234567');
+  assert.match(mine.at(-1).text, /כבר הכנו לעסק שלך אתר/);
+  assert.match(mine.at(-1).text, new RegExp(site.slug));
+  assert.deepEqual(mine.at(-1).buttons.map((b) => b.id), ['call_me', 'pay_now']);
+  assert.equal(db.findUser('972521234567').site_id, null, 'not theirs until they pay');
+  await handleIncoming({ from: '972521234567', type: 'text', text: 'תשנה את הכותרת' }, io, { ackDelayMs: 0 });
+  assert.match(sent.at(-1).text, /כדי להמשיך לערוך/);
+  assert.match(sent.at(-1).text, new RegExp(site.slug));
+});
+
 test('gift site becomes the customer\'s when their number is approved', async () => {
   const site = giftForLead(9001);
   assert.equal(claimGift('972500000000'), null);
