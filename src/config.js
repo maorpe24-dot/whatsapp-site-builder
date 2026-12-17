@@ -64,6 +64,8 @@ export const config = {
   },
   // What a customer pays (₪ incl. VAT). Recorded as income when the admin approves a customer.
   pricing: { setup: env.PRICE_SETUP_ILS || '300', monthly: env.PRICE_MONTHLY_ILS || '39' },
+  // A customer who hasn't paid builds the site first; an unpaid preview site is deleted after this many days.
+  preview: { days: env.PREVIEW_DAYS || '7' },
   // Launch offer ("300 ₪ instead of 500") for the first N paying customers; the homepage shows how many are left.
   promo: { spots: env.LAUNCH_SPOTS || '10' },
   eurToUsd: Number(env.EUR_TO_USD || 1.17),
@@ -113,6 +115,7 @@ export const EDITABLE = [
   { key: 'porkbun.secretKey', label: 'Porkbun secret key', secret: true },
   { key: 'pricing.setup', label: '💰 דמי הקמה ללקוח (₪). נרשם כהכנסה כשלוחצים "אשר תשלום" ליד לקוח (ריק = 300)' },
   { key: 'pricing.monthly', label: '💰 מנוי חודשי ללקוח (₪). נרשם כהכנסה חודשית מיום אישור התשלום עד "הפסיק לשלם" או חסימה (ריק = 39, 0 = לא לרשום)' },
+  { key: 'preview.days', label: '⏳ לקוח שעוד לא שילם בונה את האתר ורואה אותו. אחרי כמה ימים בלי תשלום האתר נמחק (המספר נשאר אצלך בלקוחות). ריק = 7' },
   { key: 'promo.spots', label: '🔥 מבצע ההשקה: לכמה לקוחות ראשונים (ריק = 10, 0 = להסתיר). בדף הבית מופיע "נשארו X מתוך 10 מקומות", לפי הלקוחות שלחצת להם "אשר תשלום"' },
   { key: 'costs.anthropicAdminKey', label: '💰 Anthropic Admin API key (sk-ant-admin...) – החיוב האמיתי של Claude API מתעדכן לבד בלשונית העלויות', secret: true },
   { key: 'costs.metaAdAccount', label: '💰 מספר חשבון המודעות בפייסבוק (Ad account ID) – הוצאות הפרסום מתעדכנות לבד' },

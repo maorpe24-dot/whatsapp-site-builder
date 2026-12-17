@@ -21,6 +21,8 @@ import { ALERT_TEMPLATE, templateParam } from './whatsapp.js';
 import { alertOwner, who } from './ownerAlert.js';
 import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
+import { isPreview, keepSite, previewEndsShort, previewDays } from './preview.js';
+import { isGift } from './gifts.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
@@ -43,6 +45,8 @@ const ENHANCE = /^(?:שפר|תשפר|לשפר|שיפור)\s*(?:את\s*)?(?:ה)?�
 const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
 const MENU = /^(תפריט|menu|עזרה|help)$/i;
 // A not-yet-approved customer who wants to buy / asks how to pay.
+// A customer who hasn't paid asks us to call them.
+const CALL_ME = /(תחזרו|תחזור|תתקשרו|תתקשר|תצלצלו|שיחה|שיתקשרו|שיחזרו|נציג|לדבר עם)/;
 const WANTS_TO_BUY = /(לרכוש|לקנות|רוכש|קונה|מעוניי?ן|מעוניינת|רוצה\s*(להתחיל|אתר|לסגור|להירשם)|איך\s*(משלמים|לשלם|נרשמים|להירשם)|לשלם|תשלום|ביט|סגור|סגורים|יאללה|מתחילים)/;
 
 const T = {
@@ -86,15 +90,21 @@ const T = {
   offer: (list) => `אלה הדומיינים הפנויים (הדומיין כלול בדמי ההקמה, בלי תוספת תשלום, כולל חיבור לאתר ו-SSL):\n${list}\n\nבחר אחד מהכפתורים:`,
   requested: (d) => `מעולה! שמרתי לך את *${d}* ✅\nהדומיין כלול בדמי ההקמה, בלי תוספת תשלום. נציג יחזור אליך בקרוב, ואחרי הרישום האתר יעבור לכתובת החדשה אוטומטית.`,
   menu: 'מה תרצה לעשות?',
-  pending: 'היי! 👋 תודה שפנית ל-SiteUp.\nאנחנו בונים לעסק שלך אתר מקצועי, ישר מהוואטסאפ.\n\n💰 *המחירים שלנו (כולל מע״מ):*\n🔥 *מבצע היכרות ל-10 הלקוחות הראשונים:* הקמת אתר ב-*300 ₪* בלבד (במקום 500 ₪), כולל דומיין משלך (למשל .co.il)\n• מנוי חודשי: 39 ₪, כולל אחסון, חידוש הדומיין ועדכונים קטנים\n• בלי התחייבות: אפשר לבטל בכל חודש\n\n✅ מה מקבלים: דף נחיתה מעוצב, המלצות של לקוחות, כפתור חיוג ווואטסאפ, מותאם לנייד ולגוגל.\n\nהשירות פתוח ללקוחות רשומים בלבד. קיבלנו את הפנייה שלך, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום 😊\nאחרי האישור תוכל להתחיל לבנות את האתר ישר מכאן.',
-  paymentReceived: 'תודה! 🙏 קיבלנו. נבדוק את התשלום ונאשר אותך בהקדם, ואז תוכל להתחיל לבנות את האתר כאן.',
-  pendingAgain: 'תודה! 🙏 הפנייה שלך אצלנו. השירות פתוח ללקוחות רשומים בלבד, ונציג יחזור אליך בקרוב לגבי ההרשמה והתשלום.',
-  payBit: (bit) => `💳 *רוצים להתחיל?* משלמים את דמי ההקמה (300 ₪ במבצע ההיכרות) בביט:\n${/^https?:\/\//i.test(bit) ? bit : `בביט למספר ${bit}`}\n\nאחרי התשלום שלחו כאן צילום מסך, ונאשר אתכם בהקדם ✅`,
+  previewReady: (url, ends) => `🎉 *האתר שלך מוכן!* תסתכל:\n${url}\n\nאהבת? 😍 כדי להמשיך מכאן (לערוך כל מה שתרצה, לחבר דומיין משלך ולהשאיר את האתר באוויר) יש שתי דרכים:\n${OFFER_LINES()}${ends ? `\n\n⏳ האתר שמור בשבילך עד ${ends}. בלי תשלום הוא יימחק אחר כך.` : ''}`,
+  giftReady: (url) => `היי! 👋 תודה שפנית ל-SiteUp.\n🎁 כבר הכנו לעסק שלך אתר, תסתכל:\n${url}\n\nכדי שהאתר יהיה שלך (לערוך כל מה שתרצה, לחבר דומיין משלך ולהשאיר אותו באוויר) יש שתי דרכים:\n${OFFER_LINES()}`,
+  locked: (url) => `✋ כדי להמשיך לערוך ולסיים את האתר, בחר אחת מהדרכים:\n${OFFER_LINES()}${url ? `\n\nהאתר שלך: ${url}` : ''}`,
+  callBack: (url) => `מעולה! 🙌 העברתי לצוות, ונציג יתקשר אליך בהקדם למספר הזה.${url ? `\nבינתיים אפשר להסתכל שוב על האתר:\n${url}` : ''}`,
+  previewDeleted: (name, days) => `היי! 👋 האתר ש${name ? `בנינו ל*${name}*` : 'בנינו לך'} נמחק, כי עברו ${days} ימים בלי תשלום. אין בעיה, נבנה אותו שוב תוך כמה דקות 🙂`,
+  paymentReceived: 'תודה! 🙏 קיבלנו. נבדוק את התשלום ונאשר אותך בהקדם, ואז תוכל להמשיך לערוך ולסיים את האתר כאן.',
+  payBit: (bit) => `💳 משלמים את דמי ההקמה (${setupPrice()} ₪ במבצע ההיכרות, כולל דומיין משלך) בביט:\n${/^https?:\/\//i.test(bit) ? bit : `בביט למספר ${bit}`}\n\nאחרי התשלום שלחו כאן צילום מסך, ונאשר אתכם בהקדם ✅ ואז ממשיכים לערוך ולסיים את האתר כאן.\nהמנוי (${billing.monthlyPrice()} ₪ לחודש) מתחיל מהיום שהאתר עולה.`,
   approved: 'החשבון שלך אושר ✅ אפשר להתחיל!',
   error: 'אופס, משהו השתבש אצלי 😅 נסה שוב עוד רגע.',
   needText: 'כרגע אני מחכה לתשובה בטקסט 🙂',
 };
 
+const setupPrice = () => Number(config.pricing.setup || 300) || 300;
+const OFFER_LINES = () => `📞 *תחזרו אליי*: נציג יתקשר אליך, יענה על השאלות וישלים איתך הכל.\n💳 *לתשלום*: הקמה ${setupPrice()} ₪ במבצע ההיכרות (במקום 500 ₪), כולל דומיין משלך, ואחר כך ${billing.monthlyPrice()} ₪ לחודש. בלי התחייבות, אפשר לבטל בכל חודש.`;
+const OFFER_BTNS = [{ id: 'call_me', title: '📞 תחזרו אליי' }, { id: 'pay_now', title: '💳 לתשלום' }];
 const TYPE_BTNS = [{ id: 'type_showcase', title: '🏢 אתר תדמית' }, { id: 'type_store', title: '🛒 חנות אונליין' }];
 const STORE_BTNS = [{ id: 'build', title: 'בנה את החנות' }, { id: 'restart', title: '🔄 התחל מחדש' }];
 const MAX_PRODUCTS = 40;
@@ -170,6 +180,69 @@ async function alertNewPayment(io, msg, user) {
   });
 }
 
+/** A customer who hasn't paid yet (the owner's own number never is). */
+const unpaid = (user, from) => config.requireApproval && !user.approved && from !== config.admin.whatsapp;
+
+/** A gift site we built for this number before they wrote to us (not theirs until they pay). */
+const giftOf = (phone) => db.listSites().find((s) => s.owner_phone === phone && isGift(s)) || null;
+
+/** Once per 10 minutes per number and kind, so a few taps don't flood the owner. */
+function onceIn10Min(key) {
+  const last = Date.parse(db.getSetting(key) || '') || 0;
+  if (Date.now() - last < 10 * 60 * 1000) return false;
+  db.setSetting(key, new Date().toISOString());
+  return true;
+}
+
+/**
+ * An unpaid customer: the bot flow runs as usual until the site is built. After that (or right away for
+ * a gift site), every message gets the two ways forward: a call back from us, or paying in Bit.
+ * Returns true when it answered the message.
+ */
+async function unpaidStep(user, msg, io) {
+  const text = (msg.text || '').trim();
+  const btn = msg.buttonId;
+  let site = user.site_id ? db.getSite(user.site_id) : null;
+  const say = (t) => io.sendText(user.phone, t);
+  // "שילמתי" at any point (e.g. paid from the gift message before writing to the bot).
+  const paidClaim = PAID_CLAIM.test(text) || PAID_WORDS.test(text);
+  if (!site && !paidClaim && user.state !== 'await_payment') {
+    // A gift site waiting for this number: show it first instead of building another one.
+    const gift = ['new', 'ask_name'].includes(user.state) && !user.draft.name ? giftOf(user.phone) : null;
+    if (!gift) return false; // still building: the normal flow
+    user.state = 'await_payment';
+    user.draft = { giftSite: gift.id };
+    db.saveUser(user);
+    return io.sendButtons(user.phone, T.giftReady(siteUrl(gift)), OFFER_BTNS).then(() => true);
+  }
+  // A site built in a different design than the sketch still lets them pick the design first.
+  if (site && user.state === 'choose_design' && !paidClaim && msg.type !== 'image') return false;
+  if (!site && user.draft.giftSite) site = db.getSite(user.draft.giftSite);
+  const url = site ? siteUrl(site) : '';
+  if (user.state !== 'await_payment') { user.state = 'await_payment'; db.saveUser(user); }
+
+  if (btn === 'view') { await say(url || T.locked('')); return true; }
+  if (msg.type === 'image' || paidClaim) {
+    await alertNewPayment(io, msg, user);
+    await say(T.paymentReceived);
+    return true;
+  }
+  const bit = (config.brand.bitUrl || '').trim();
+  const callMe = btn === 'call_me' || (!btn && CALL_ME.test(text));
+  if (callMe || ((btn === 'pay_now' || WANTS_TO_BUY.test(text)) && !bit)) {
+    if (onceIn10Min(`call_alert:${user.phone}`)) {
+      const name = site?.business?.name || msg.name || user.name;
+      await alertOwner(io, { title: '📞 לקוח מבקש שתחזרו אליו', customer: who(name, user.phone), detail: url ? `האתר שבנה: ${url}` : 'עוד לא בנה אתר',
+        text: `📞 לקוח מבקש שתחזרו אליו!\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}להתקשר: tel:+${user.phone}\n💬 https://wa.me/${user.phone}\nאחרי שישלם, אשר אותו: ${config.publicUrl}/admin#customers` });
+    }
+    await say(T.callBack(url));
+    return true;
+  }
+  if (btn === 'pay_now' || WANTS_TO_BUY.test(text)) { await say(T.payBit(bit)); return true; }
+  await io.sendButtons(user.phone, T.locked(url), OFFER_BTNS);
+  return true;
+}
+
 async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   const isNew = !db.findUser(msg.from);
   const user = db.getUser(msg.from);
@@ -182,29 +255,10 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
     return io.sendText(msg.from, T.optedOut);
   }
 
-  // ----- only approved (paying) customers can use the bot -----
-  if (config.requireApproval && !user.approved && msg.from !== config.admin.whatsapp) {
-    const firstContact = user.state !== 'pending';
-    if (firstContact) {
-      user.state = 'pending';
-      db.saveUser(user);
-      await alertNewContact(io, msg);
-    }
-    const bit = (config.brand.bitUrl || '').trim();
-    if (firstContact) {
-      await io.sendText(user.phone, T.pending);
-      return bit ? io.sendText(user.phone, T.payBit(bit)) : undefined;
-    }
-    // Paid and sent the Bit screenshot (or wrote "שילמתי"): tell the owner right away so they can approve.
-    if (msg.type === 'image' || PAID_CLAIM.test((msg.text || '').trim()) || PAID_WORDS.test(msg.text || '')) {
-      await alertNewPayment(io, msg, user);
-      return io.sendText(user.phone, T.paymentReceived);
-    }
-    if (bit && WANTS_TO_BUY.test(msg.text || '')) return io.sendText(user.phone, T.payBit(bit));
-    return io.sendText(user.phone, T.pendingAgain);
-  }
-  if (user.state === 'pending') user.state = 'new';
-  else if (isNew) await alertNewContact(io, msg);
+  // ----- not paid yet: build the whole site first and see it; editing / keeping it needs payment or a call -----
+  if (user.state === 'pending') user.state = 'new'; // waiting list from before "build first, pay after"
+  if (isNew) await alertNewContact(io, msg);
+  if (unpaid(user, msg.from) && await unpaidStep(user, msg, io)) return;
 
   // ----- monthly payment: the customer answered a reminder with "שילמתי" -----
   if (user.approved && billing.isPayClaim(user, msg)) return billing.claimPaid(io, user);
@@ -370,6 +424,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
 
   switch (user.state) {
     case 'new':
+      if (user.draft.previewDeleted) await say(T.previewDeleted(user.draft.previewDeleted, previewDays()));
       go('ask_name', {});
       return say(T.welcome(msg.name));
 
@@ -577,6 +632,8 @@ async function buildSite(user, io) {
     stock = await addStockPhotos(slug, business.category, Math.min(6, Math.max(3, 7 - photoNames.length))).catch((e) => { console.error('stock photos failed', e.message); return []; });
     if (stock.length) content.stock = stock;
   }
+  // Not paid yet: a preview site, deleted after a few days unless they pay (src/preview.js).
+  if (unpaid(user, user.phone)) business.preview = { at: new Date().toISOString() };
   let site = db.createSite({ owner_phone: user.phone, slug, business, content, photos: [...photoNames, ...stock.map((x) => x.file)] });
   writeSite(site);
   fs.rmSync(uploadsDir(user.phone), { recursive: true, force: true });
@@ -687,6 +744,17 @@ async function applyDesign(user, site, id, io) {
   if (isPremium(updated, id) && !isPremium(site, site.content.theme)) {
     await alertOwner(io, { title: 'לקוח בחר בעיצוב הפרימיום', customer: who(updated.business.name, user.phone), detail: siteUrl(updated),
       text: `💎 לקוח בחר בעיצוב הפרימיום (סרטון + עיצוב פרימיום)\n${updated.business.name}\nלקוח: +${user.phone}\n${siteUrl(updated)}\n${config.publicUrl}/admin` });
+  }
+  // Not paid yet: show the finished site, then the two ways forward (call back / pay).
+  if (isPreview(updated) && unpaid(user, user.phone)) {
+    user.state = 'await_payment';
+    db.saveUser(user);
+    await io.sendButtons(user.phone, T.previewReady(siteUrl(updated), previewEndsShort(updated)), OFFER_BTNS);
+    if (onceIn10Min(`built_alert:${updated.id}`)) {
+      await alertOwner(io, { title: '🌐 לקוח חדש בנה אתר (עוד לא שילם)', customer: who(updated.business.name, user.phone), detail: `${siteUrl(updated)}. כדאי להתקשר אליו.`,
+        text: `🌐 לקוח חדש בנה אתר בבוט (עוד לא שילם)\n${updated.business.name}\nמספר: +${user.phone}\n${siteUrl(updated)}\nכדאי להתקשר: tel:+${user.phone}\n${config.publicUrl}/admin#customers` });
+    }
+    return;
   }
   user.state = 'site_ready';
   const firstTime = !user.draft.socialAsked && !site.business.facebook && !site.business.instagram;
@@ -824,6 +892,18 @@ export async function onApproved(phone, io) {
   const gift = claimGift(phone);
   if (gift) return io.sendButtons(phone, `${T.approved}\n\n🎁 האתר שהכנו לעסק שלך כבר שלך:\n${siteUrl(gift)}\n\nאפשר לשנות בו הכל: פשוט כתוב לי מה לשנות, או שלח תמונות של העסק.`, menuButtons(true));
   const user = db.getUser(phone);
+  // Built the site before paying: it's theirs for good now, carry on from it.
+  const own = user.site_id ? db.getSite(user.site_id) : null;
+  if (own) {
+    const site = keepSite(own);
+    const social = !site.business.facebook && !site.business.instagram;
+    user.state = social ? 'ask_social' : 'site_ready';
+    user.draft = { socialAsked: true };
+    db.saveUser(user);
+    await io.sendButtons(phone, `${T.approved}\n\nהאתר שלך נשמר:\n${siteUrl(site)}\n\nעכשיו אפשר להמשיך: כתוב לי מה לשנות, שלח תמונות, או בחר דומיין משלך.`, menuButtons(true));
+    if (social) await io.sendButtons(phone, T.askSocial, [{ id: 'social_have', title: 'יש לי' }, { id: 'social_help', title: 'תעזור לי לפתוח' }, { id: 'social_skip', title: 'לא עכשיו' }]);
+    return;
+  }
   user.state = 'ask_name';
   user.draft = {};
   db.saveUser(user);

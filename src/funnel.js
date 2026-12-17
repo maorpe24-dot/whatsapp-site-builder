@@ -17,7 +17,7 @@ export const STAGES = [
 ];
 const EXTRA = {
   editing: 'עורך את האתר', ask_address: 'משנה את כתובת האתר', choose_design: 'בוחר עיצוב (אחרי בנייה)', social_guide: 'מדריך פתיחת עמוד', ask_domain: 'בוחר דומיין',
-  choose_domain: 'בוחר דומיין', pending: 'ממתין לאישור', social_confirm: 'מאשר דפי פייסבוק/אינסטגרם', social_link: 'שולח קישור לפייסבוק/אינסטגרם',
+  choose_domain: 'בוחר דומיין', pending: 'ממתין לאישור', await_payment: 'ראה את האתר, מחכה לתשלום או לשיחה', social_confirm: 'מאשר דפי פייסבוק/אינסטגרם', social_link: 'שולח קישור לפייסבוק/אינסטגרם',
 };
 const BUILD_STEPS = STAGES.length - 1; // 'new' is step 0
 

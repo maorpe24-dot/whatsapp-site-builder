@@ -27,6 +27,7 @@ import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from 
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
 import * as billing from './billing.js';
+import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
@@ -734,18 +735,12 @@ export function createApp({ io = whatsappIO } = {}) {
   // Deleting moves the site's files to data/deleted-sites (recoverable by hand) and removes it from the DB.
   app.post('/admin/sites/delete', adminAuth, express.urlencoded({ extended: true }), (req, res) => {
     const ids = [].concat(req.body.ids ?? []).map(Number).filter(Boolean);
-    const trash = path.join(config.dataDir, 'deleted-sites');
     const names = [];
     for (const id of ids) {
       const site = db.getSite(id);
       if (!site) continue;
       if (site.domain && site.domain_status === 'active' && !req.body.force) { names.push(`${site.business.name} (לא נמחק: יש דומיין פעיל)`); continue; }
-      const dir = path.join(sitesDir(), site.slug);
-      if (fs.existsSync(dir)) {
-        fs.mkdirSync(trash, { recursive: true });
-        fs.renameSync(dir, path.join(trash, `${site.slug}-${Date.now()}`));
-      }
-      db.deleteSite(id);
+      trashSite(site);
       names.push(site.business.name);
     }
     const msg = names.length ? `נמחקו: ${names.join(', ')}` : 'לא נבחרו אתרים';
@@ -865,6 +860,10 @@ export function createApp({ io = whatsappIO } = {}) {
     setInterval(() => syncCosts().catch(() => {}), 6 * 3600 * 1000).unref();
     // Monthly payment reminders (only when turned on in the settings, at reasonable hours).
     setInterval(() => billing.runReminders(io).catch((e) => console.error('pay reminders', e.message)), 3600 * 1000).unref();
+    // Unpaid preview sites past their days are deleted (the customer stays in the list).
+    const cleanPreviews = () => { try { for (const s of deleteExpiredPreviews()) console.log('preview site deleted (unpaid):', s.slug, s.owner_phone); } catch (e) { console.error('preview cleanup', e.message); } };
+    setTimeout(cleanPreviews, 60_000).unref();
+    setInterval(cleanPreviews, 3600 * 1000).unref();
     setInterval(async () => {
       for (const site of db.listSites().filter((x) => x.domain && x.domain_status === 'dns_pending')) {
         try { if ((await dnsStatus(site.domain)).root) await activateDomain(site); } catch (e) { console.error('dns check', site.domain, e.message); }
