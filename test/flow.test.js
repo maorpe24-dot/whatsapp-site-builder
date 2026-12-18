@@ -1321,6 +1321,20 @@ test('unpaid customer builds the whole site first, sees it, then gets "call me" 
       assert.deepEqual(toUser().at(-1).buttons.map((b) => b.id), ['call_me', 'pay_now']);
     }
     assert.equal(db.listSites().filter((x) => x.owner_phone === from).length, 1);
+    // the free text among them reached the owner word for word; button taps didn't
+    assert.ok(toOwner().some((m) => /עוד לא שילם כתב לבוט/.test(m.text) && /תשנה את הכותרת לספר הכי טוב בעכו/.test(m.text) && /972511112222/.test(m.text)));
+    assert.equal(toOwner().filter((m) => /כתב לבוט/.test(m.text)).length, 2);
+
+    // a question / a voice note -> forwarded to the owner, the customer is told so
+    let n = toOwner().length;
+    await s({ text: 'כמה זמן לוקח עד שהאתר עולה?' });
+    assert.equal(toOwner().length, n + 1);
+    assert.match(toOwner().at(-1).text, /כמה זמן לוקח עד שהאתר עולה\?/);
+    assert.match(toOwner().at(-1).text, /wa\.me\/972511112222/);
+    assert.match(toUser().at(-1).text, /ההודעה שלך הועברה אלינו/);
+    assert.deepEqual(toUser().at(-1).buttons.map((b) => b.id), ['call_me', 'pay_now']);
+    await handleIncoming({ from, type: 'audio', mediaId: 'a1' }, io, { ackDelayMs: 0 });
+    assert.match(toOwner().at(-1).text, /\[הודעה קולית\]/);
 
     // call me -> the owner gets an alert with the site
     const before = toOwner().length;
@@ -1329,8 +1343,12 @@ test('unpaid customer builds the whole site first, sees it, then gets "call me" 
     assert.equal(toOwner().length, before + 1);
     assert.match(toOwner().at(-1).text, /מבקש שתחזרו אליו/);
     assert.match(toOwner().at(-1).text, /msprt-yosi/);
-    await s({ text: 'תתקשרו אליי' }); // not again within 10 minutes
-    assert.equal(toOwner().length, before + 1);
+    await s({ text: 'תתקשרו אליי' }); // no second call alert within 10 minutes, but the words still reach the owner
+    assert.equal(toOwner().length, before + 2);
+    assert.match(toOwner().at(-1).text, /כתב לבוט/);
+    assert.match(toOwner().at(-1).text, /תתקשרו אליי/);
+    await s({ buttonId: 'call_me' });
+    assert.equal(toOwner().length, before + 2);
 
     // pay -> the Bit link
     await s({ buttonId: 'pay_now' });
