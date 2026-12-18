@@ -42,6 +42,14 @@ export function createApp({ io = whatsappIO } = {}) {
   // Pages must always be re-checked (edits show at once, also in WhatsApp's in-app browser); photos can be cached.
   const SITE_STATIC = { maxAge: '1h', setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); } };
 
+  // www.<our domain> -> the main address, so Google sees one homepage and not two copies.
+  app.use((req, res, next) => {
+    const home = cleanDomain(config.server.domain);
+    if (!home || req.hostname?.toLowerCase() !== `www.${home}`) return next();
+    if (!['GET', 'HEAD'].includes(req.method) || req.path === '/webhook') return next();
+    return res.redirect(301, `https://${home}${req.originalUrl}`);
+  });
+
   // Visit counter for the homepage and customer sites (the admin's own visits are not counted).
   app.use(visitCounter({ skip: (req) => validSession(req) }));
   // Clicks on contact buttons (WhatsApp, call, map, social), sent by the small script in every page.
