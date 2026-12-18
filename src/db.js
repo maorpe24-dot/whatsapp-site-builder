@@ -443,4 +443,5 @@ export function setSetting(key, value) {
 export const settingsWithPrefix = (prefix) => Object.fromEntries(
   db.prepare("SELECT key, value FROM settings WHERE key LIKE ? || '%'").all(prefix).map((r) => [r.key.slice(prefix.length), r.value]),
 );
+export const deleteSetting = (key) => db.prepare('DELETE FROM settings WHERE key = ?').run(key).changes;
 export const deleteSettingsWithPrefix = (prefix, keep) => db.prepare("DELETE FROM settings WHERE key LIKE ? || '%' AND key != ?").run(prefix, keep ?? '').changes;

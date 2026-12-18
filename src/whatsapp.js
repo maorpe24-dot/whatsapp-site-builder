@@ -115,7 +115,7 @@ export function parseStatuses(body) {
     for (const change of entry.changes || []) {
       for (const st of change.value?.statuses || []) {
         const err = st.errors?.[0];
-        out.push({ to: st.recipient_id, status: st.status, code: err?.code, error: err ? (err.error_data?.details || err.title || err.message || '') : '' });
+        out.push({ id: st.id, to: st.recipient_id, status: st.status, code: err?.code, error: err ? (err.error_data?.details || err.title || err.message || '') : '' });
       }
     }
   }
