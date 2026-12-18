@@ -18,7 +18,7 @@ import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProd
 import { socialUrl } from './generator.js';
 import { missingLegal } from './sitelegal.js';
 import { ALERT_TEMPLATE, templateParam } from './whatsapp.js';
-import { alertOwner, who, ownerWindowOpen } from './ownerAlert.js';
+import { alertOwner, who, sendToOwner } from './ownerAlert.js';
 import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
 import { isPreview, keepSite, previewEndsShort, previewDays } from './preview.js';
@@ -153,14 +153,8 @@ export async function alertNewContact(io, msg) {
   const to = config.admin.whatsapp;
   if (!to || msg.from === to) return;
   const first = msg.text || (msg.type === 'image' ? '[תמונה]' : `[${msg.type || 'הודעה'}]`);
-  const tmpl = db.getSetting('alert_template_status');
-  if (io.sendTemplate && tmpl && tmpl !== 'REJECTED' && !ownerWindowOpen()) {
-    try {
-      return await io.sendTemplate(to, ALERT_TEMPLATE.name, ALERT_TEMPLATE.lang,
-        [templateParam(msg.name || 'לא ידוע', 60), templateParam(`+${msg.from}`, 20), templateParam(first, 120)]);
-    } catch (e) { console.error('alert template failed, sending plain text', e.message); }
-  }
-  await io.sendText(to, `🔔 לקוח חדש פנה לבוט!\n${msg.name ? `שם: ${msg.name}\n` : ''}מספר: +${msg.from}\nהודעה ראשונה: ${first.slice(0, 200)}\n💬 לשיחה איתו: https://wa.me/${msg.from}\n${config.requireApproval ? 'אחרי שישלם, אשר אותו בפאנל: ' : 'בפאנל: '}${config.publicUrl}/admin#customers`).catch((e) => console.error('admin alert failed', e.message));
+  return sendToOwner(io, `🔔 לקוח חדש פנה לבוט!\n${msg.name ? `שם: ${msg.name}\n` : ''}מספר: +${msg.from}\nהודעה ראשונה: ${first.slice(0, 200)}\n💬 לשיחה איתו: https://wa.me/${msg.from}\n${config.requireApproval ? 'אחרי שישלם, אשר אותו בפאנל: ' : 'בפאנל: '}${config.publicUrl}/admin#customers`,
+    db.getSetting('alert_template_status'), ALERT_TEMPLATE, [templateParam(msg.name || 'לא ידוע', 60), templateParam(`+${msg.from}`, 20), templateParam(first, 120)]);
 }
 
 const PAID_WORDS = /(שילמתי|העברתי|שלחתי\s*(את\s*)?(ה)?(תשלום|כסף|ביט)|ביצעתי\s*(את\s*)?(ה)?תשלום|התשלום\s*(בוצע|עבר|הועבר)|שולם)/;
