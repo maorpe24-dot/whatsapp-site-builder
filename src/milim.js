@@ -46,6 +46,17 @@ export function milimRouter() {
   const r = express.Router();
   const noStore = (res) => res.set('Cache-Control', 'no-store');
 
+  // The iPhone app runs the game from its own files (origin capacitor://localhost) and plays online rooms here.
+  const APP_ORIGINS = new Set(['capacitor://localhost', 'ionic://localhost']);
+  r.use('/api', (req, res, next) => {
+    const origin = req.get('origin');
+    if (origin && APP_ORIGINS.has(origin)) {
+      res.set({ 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, PUT', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' });
+    }
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
+
   r.get('/api/room/ping', (_req, res) => noStore(res).json({ ok: true }));
 
   r.post('/api/room', express.json({ limit: '2kb' }), (req, res) => {
