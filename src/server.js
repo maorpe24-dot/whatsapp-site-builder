@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
-import { alertOwner } from './ownerAlert.js';
+import { alertOwner, noteOwnerMessage } from './ownerAlert.js';
 import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupOwnerTemplate, setupPayTemplate, setProfilePicture, setProfileWebsite } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
@@ -112,6 +112,7 @@ export function createApp({ io = whatsappIO } = {}) {
       for (const m of change.value?.messages || []) logIncoming({ from: m.from, type: m.type, to: change.value?.metadata?.display_phone_number, name: change.value?.contacts?.[0]?.profile?.name });
     }
     for (const msg of parseWebhook(req.body)) {
+      noteOwnerMessage(msg.from);
       if (db.markProcessed(msg.id)) costs.runAs(msg.from, () => handleIncoming(msg, io)); // paid calls are credited to this customer
     }
     // Remember the latest delivery report per customer, so the admin sees failed messages.
@@ -520,7 +521,7 @@ export function createApp({ io = whatsappIO } = {}) {
     back(e.kind === 'income' ? '✅ ההכנסה נוספה' : '✅ ההוצאה נוספה');
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), payment: costs.customerPayment(u.phone), billing: billing.status(u) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ ownerDelivery: config.admin.whatsapp ? JSON.parse(db.getSetting(`delivery:${config.admin.whatsapp}`) || 'null') : null, costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), payment: costs.customerPayment(u.phone), billing: billing.status(u) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
 
   // ---------- data analytics + potential customers (leads) ----------
   // The tab loads this once when opened (about 2,000 leads is too much to put in the admin page itself).
