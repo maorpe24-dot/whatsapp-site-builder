@@ -29,6 +29,7 @@ import * as costs from './costs.js';
 import * as billing from './billing.js';
 import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
+import { milimRouter, deleteOldRooms } from './milim.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -85,6 +86,16 @@ export function createApp({ io = whatsappIO } = {}) {
     if (req.originalUrl === `/s/${slug}`) return res.redirect(301, `/s/${slug}/`);
     return express.static(path.join(sitesDir(), slug), SITE_STATIC)(req, res, next);
   });
+
+  // ---------- "משחק המילים": word game with online rooms, on the main address only ----------
+  app.get('/milim', (req, res, next) => (req.originalUrl === '/milim' ? res.redirect(301, '/milim/') : next()));
+  const milim = milimRouter();
+  app.use('/milim', (req, res, next) => {
+    const host = req.hostname?.toLowerCase();
+    if (host && host !== 'localhost' && ourHost(host) !== '') return next();
+    return milim(req, res, next);
+  });
+  setInterval(() => deleteOldRooms(), 864e5).unref();
 
   // ---------- WhatsApp webhook ----------
   app.get('/webhook', (req, res) => {
