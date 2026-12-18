@@ -63,3 +63,16 @@ test('word game rooms: create, join, take turns, stale and foreign writes are re
     assert.equal((await call(`/${host.code}`)).status, 404);
   } finally { server.close(); }
 });
+
+test('word game rooms answer the iPhone app (capacitor origin), and only it', async () => {
+  const server = createApp().listen(0);
+  const base = `http://localhost:${server.address().port}/milim/api/room`;
+  try {
+    let r = await fetch(base, { method: 'OPTIONS', headers: { origin: 'capacitor://localhost', 'access-control-request-method': 'PUT' } });
+    assert.equal(r.status, 204);
+    assert.equal(r.headers.get('access-control-allow-origin'), 'capacitor://localhost');
+    assert.match(r.headers.get('access-control-allow-methods'), /PUT/);
+    r = await fetch(`${base}/ping`, { headers: { origin: 'https://evil.example' } });
+    assert.equal(r.headers.get('access-control-allow-origin'), null);
+  } finally { server.close(); }
+});
