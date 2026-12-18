@@ -92,6 +92,7 @@ const T = {
   menu: 'מה תרצה לעשות?',
   previewReady: (url, ends) => `🎉 *האתר שלך מוכן!* תסתכל:\n${url}\n\nאהבת? 😍 כדי להמשיך מכאן (לערוך כל מה שתרצה, לחבר דומיין משלך ולהשאיר את האתר באוויר) יש שתי דרכים:\n${OFFER_LINES()}${ends ? `\n\n⏳ האתר שמור בשבילך עד ${ends}. בלי תשלום הוא יימחק אחר כך.` : ''}`,
   giftReady: (url) => `היי! 👋 תודה שפנית ל-SiteUp.\n🎁 כבר הכנו לעסק שלך אתר, תסתכל:\n${url}\n\nכדי שהאתר יהיה שלך (לערוך כל מה שתרצה, לחבר דומיין משלך ולהשאיר אותו באוויר) יש שתי דרכים:\n${OFFER_LINES()}`,
+  forwarded: '✉️ ההודעה שלך הועברה אלינו, נחזור אליך בהקדם.',
   locked: (url) => `✋ כדי להמשיך לערוך ולסיים את האתר, בחר אחת מהדרכים:\n${OFFER_LINES()}${url ? `\n\nהאתר שלך: ${url}` : ''}`,
   callBack: (url) => `מעולה! 🙌 העברתי לצוות, ונציג יתקשר אליך בהקדם למספר הזה.${url ? `\nבינתיים אפשר להסתכל שוב על האתר:\n${url}` : ''}`,
   previewDeleted: (name, days) => `היי! 👋 האתר ש${name ? `בנינו ל*${name}*` : 'בנינו לך'} נמחק, כי עברו ${days} ימים בלי תשלום. אין בעיה, נבנה אותו שוב תוך כמה דקות 🙂`,
@@ -230,16 +231,36 @@ async function unpaidStep(user, msg, io) {
   const bit = (config.brand.bitUrl || '').trim();
   const callMe = btn === 'call_me' || (!btn && CALL_ME.test(text));
   if (callMe || ((btn === 'pay_now' || WANTS_TO_BUY.test(text)) && !bit)) {
-    if (onceIn10Min(`call_alert:${user.phone}`)) {
+    if (!onceIn10Min(`call_alert:${user.phone}`)) await forwardToOwner(io, msg, user, site, url); // asked again: still show the owner what they wrote
+    else {
       const name = site?.business?.name || msg.name || user.name;
-      await alertOwner(io, { title: '📞 לקוח מבקש שתחזרו אליו', customer: who(name, user.phone), detail: url ? `האתר שבנה: ${url}` : 'עוד לא בנה אתר',
+      await alertOwner(io, { title: '📞 לקוח מבקש שתחזרו אליו', customer: who(name, user.phone), detail: `${!btn && text ? `כתב: "${text.slice(0, 200)}". ` : ''}${url ? `האתר שבנה: ${url}` : 'עוד לא בנה אתר'}`,
         text: `📞 לקוח מבקש שתחזרו אליו!\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}להתקשר: tel:+${user.phone}\n💬 https://wa.me/${user.phone}\nאחרי שישלם, אשר אותו: ${config.publicUrl}/admin#customers` });
     }
     await say(T.callBack(url));
     return true;
   }
+  // Anything else the customer writes (a question, a request, a voice note) goes to the owner, word for word.
+  const forwarded = await forwardToOwner(io, msg, user, site, url);
   if (btn === 'pay_now' || WANTS_TO_BUY.test(text)) { await say(T.payBit(bit)); return true; }
-  await io.sendButtons(user.phone, T.locked(url), OFFER_BTNS);
+  await io.sendButtons(user.phone, `${forwarded ? `${T.forwarded}\n\n` : ''}${T.locked(url)}`, OFFER_BTNS);
+  return true;
+}
+
+const MEDIA_LABEL = { audio: '[הודעה קולית]', voice: '[הודעה קולית]', video: '[סרטון]', document: '[קובץ]', sticker: '[מדבקה]', location: '[מיקום]', contacts: '[איש קשר]' };
+
+/** A message from an unpaid customer that the bot can't act on: forward it (number + text) to the owner. */
+async function forwardToOwner(io, msg, user, site, url) {
+  if (msg.buttonId) return false;
+  const said = (msg.text || '').trim() || MEDIA_LABEL[msg.type] || '';
+  if (!said) return false;
+  const name = site?.business?.name || msg.name || user.name;
+  await alertOwner(io, {
+    title: '💬 לקוח שעוד לא שילם כתב לבוט',
+    customer: who(name, user.phone),
+    detail: `"${said.slice(0, 300)}"${url ? `. האתר שבנה: ${url}` : ''}`,
+    text: `💬 לקוח שעוד לא שילם כתב לבוט:\n"${said.slice(0, 1000)}"\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}💬 לענות לו: https://wa.me/${user.phone}`,
+  });
   return true;
 }
 
