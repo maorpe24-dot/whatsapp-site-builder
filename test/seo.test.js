@@ -52,3 +52,24 @@ test('customer site: search title, canonical, LocalBusiness data, backlink; prev
   assert.match(renderSite(site(), { preview: true }), /noindex/);
   assert.match(renderSite(site({ demo: true })), /noindex/);
 });
+
+test('www address redirects permanently to the main domain; webhook and other hosts are untouched', async () => {
+  const http = await import('node:http');
+  const db = await import('../src/db.js');
+  db.openDb(':memory:');
+  const { createApp } = await import('../src/server.js');
+  const server = createApp({ io: {} }).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  const get = (host, p, method = 'GET') => new Promise((resolve, reject) => {
+    http.request({ port: server.address().port, path: p, method, headers: { host } }, (res) => { res.resume(); res.on('end', () => resolve(res)); }).on('error', reject).end();
+  });
+  try {
+    const r = await get('www.siteup.co.il', '/terms?a=1');
+    assert.equal(r.statusCode, 301);
+    assert.equal(r.headers.location, 'https://siteup.co.il/terms?a=1');
+    assert.equal((await get('siteup.co.il', '/')).statusCode, 200);
+    assert.equal((await get('www.siteup.co.il', '/webhook')).statusCode, 403); // Meta's check is answered, not redirected
+    assert.notEqual((await get('www.siteup.co.il', '/webhook', 'POST')).statusCode, 301);
+    assert.equal((await get('localhost', '/healthz')).statusCode, 200);
+  } finally { server.closeAllConnections(); server.close(); }
+});
