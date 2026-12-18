@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>משחק המילים</title>
+<meta name="claude:search" content="משחק המילים הוא משחק מילים בעברית עם שעון לכל תור ומוזיקת רקע בעיבוד אלקטרוני לבדינרי של באך לשני שחקנים או נגד המחשב, על לוח של עשר על עשר משבצות. משבצים מילים מתוך שמונה אותיות, נגד המחשב, מול חבר על אותו מכשיר או אונליין,, צוברים נקודות ופותחים תיבות הפתעה שמסביב ללוח עם בונוסים ומשחקוני מילים קצרים בזמן. משחק לוח מילים בסגנון שבץ נא, בעיצוב שזיף וזהב.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#6a1f55">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="משחק המילים">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Secular+One&family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#6a1f55,#2a0b22);--bg2:light-dark(#53173f,#1c0617);--ink:#fff6ea;--muted:light-dark(#f2cfe2,#c9a2b9);
+--gold:#ffc93c;--tile:#fff3d6;--tileInk:#3a0f2e;--cell:light-dark(#7d2a66,#3a1231);--cell2:light-dark(#8c3373,#451639);
+--mint:#5ee3b5;--bad:#ff6b6b;--panel:light-dark(#fff8ee,#3a1530);--pink:light-dark(#3a0f2e,#fff0f7)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,"Arial Hebrew",Arial,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;
+background-image:radial-gradient(circle at 80% -10%,light-dark(#8e2f70,#45123a) 0,transparent 55%);}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:8px 14px;background:var(--gold);color:#3a0f2e;font-weight:700}
+button:focus-visible,.cell:focus-visible,.tile:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px light-dark(#c98bb3,#7a4a6c)}
+button:disabled{opacity:.45;cursor:default}
+input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid #c98bb3;padding:6px 10px;background:#fff;color:#3a0f2e}
+h1,h2,h3{font-family:"Secular One",Rubik,sans-serif;font-weight:400;margin:0;line-height:1.05}
+#app{max-width:1100px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+header.top h1{white-space:nowrap;font-size:clamp(24px,6.5vw,42px);color:var(--gold)}
+header.top .sub{color:var(--muted);font-size:14px}
+.game{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:900px){.game{grid-template-columns:minmax(0,600px) minmax(0,1fr);align-items:start}}
+.scores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sc{background:var(--bg2);border-radius:16px;padding:10px 14px;position:relative;border:2px solid transparent}
+.sc.on{border-color:var(--gold);box-shadow:0 0 0 4px rgba(255,201,60,.18)}
+.sc .nm{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sc .pt{font-family:"Secular One";font-size:34px;line-height:1.1;color:var(--gold)}
+.badge{font-size:13px;background:var(--mint);color:#08342a;border-radius:20px;padding:1px 8px;font-weight:700}
+.badge.b2{background:#ff9ec8;color:#4a0f33}
+.meta{display:flex;justify-content:space-between;color:var(--muted);font-size:14px;margin:6px 2px}
+.boardwrap{position:relative;width:100%;max-width:600px;margin:0 auto;aspect-ratio:1}
+#board{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(12,minmax(0,1fr));gap:3px;width:100%;height:100%;direction:rtl}
+.cell{border-radius:6px;background:var(--cell);position:relative;display:grid;place-items:center;user-select:none;touch-action:manipulation}
+.cell.alt{background:var(--cell2)}
+.cell.void{background:transparent}
+.cell.box{background:transparent}
+.cell.box svg{width:100%;height:100%}
+.cell.locked{background:#2b0b23}
+.cell.locked span{font-weight:800;color:var(--gold);font-size:clamp(10px,2.6vw,15px)}
+.tile{width:100%;height:100%;border-radius:6px;background:var(--tile);color:var(--tileInk);display:grid;place-items:center;position:relative;
+font-weight:800;font-size:clamp(14px,4.4vw,26px);box-shadow:inset 0 -3px 0 #e2c58e,0 2px 0 rgba(0,0,0,.25);user-select:none}
+.tile small{position:absolute;bottom:1px;left:3px;font-size:clamp(7px,1.7vw,11px);font-weight:700;opacity:.75}
+.tile.new{background:#ffe27a;box-shadow:inset 0 -3px 0 #d9a92a,0 0 0 2px var(--gold)}
+.tile.rep{background:#a8f0d6;box-shadow:inset 0 -3px 0 #57b893,0 0 0 2px var(--mint)}
+.tile.last{box-shadow:inset 0 -3px 0 #e2c58e,0 0 0 2px #ff9ec8}
+.tile.jk{color:#a02670}
+.cell.box .tile{position:absolute;inset:0}
+.rack{display:flex;gap:6px;justify-content:center;margin:12px auto 8px;max-width:600px;min-height:56px;direction:rtl}
+.rack .tile{flex:1 1 0;max-width:60px;aspect-ratio:1;height:auto;font-size:clamp(20px,6vw,32px);cursor:pointer}
+.rack .tile small{font-size:12px}
+.rack .tile.sel{transform:translateY(-8px);background:#ffe27a;box-shadow:0 0 0 3px var(--mint),0 6px 10px rgba(0,0,0,.3)}
+.rack .tile.used{opacity:.2}
+.rack.hidden .tile{background:#8c3373;color:transparent;box-shadow:none}
+.rack.hidden .tile small{display:none}
+.acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:600px;margin:0 auto}
+.acts button{flex:1 1 auto}
+.side{display:grid;gap:12px}
+.card{background:var(--bg2);border-radius:16px;padding:14px}
+.card h3{font-size:22px;color:var(--gold);margin-bottom:6px}
+#log{max-height:260px;overflow:auto;font-size:15px;display:grid;gap:4px}
+#log div{border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:4px}
+#log b{color:var(--gold)}
+.msg{min-height:26px;text-align:center;font-weight:500;color:var(--gold)}
+.think{display:flex;gap:8px;align-items:center;justify-content:center}
+.overlay{position:fixed;inset:0;background:rgba(20,3,16,.72);display:grid;place-items:center;z-index:20;padding:16px}
+.dlg{background:var(--panel);color:var(--pink);border-radius:20px;padding:20px;width:min(560px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.dlg h2{font-size:30px;margin-bottom:10px;color:light-dark(#6a1f55,var(--gold))}
+.dlg p{margin:6px 0}
+.dlg .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.dlg .row button{flex:1}
+.dlg button.ghost{color:var(--pink)}
+.dlg label{display:block;margin:10px 0 4px;font-weight:500}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;background:transparent;color:var(--pink);box-shadow:inset 0 0 0 2px #c98bb3;font-weight:500}
+.seg button.on{background:#6a1f55;color:#fff;box-shadow:none}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;direction:rtl;margin-top:10px}
+.keys button{padding:0;font-size:22px;background:#f4dcc0}
+.keys button.on{background:var(--gold);box-shadow:0 0 0 3px #6a1f55}
+.timer{height:10px;border-radius:6px;background:#e8cfdc;overflow:hidden;margin:8px 0}
+.timer i{display:block;height:100%;background:#6a1f55;width:100%;transition:width .25s linear}
+.mini3{display:grid;gap:8px;justify-content:center;margin:10px 0}
+.mw{display:flex;gap:4px;direction:rtl;justify-content:center}
+.mw .tile,.cross .tile{width:46px;height:46px;font-size:26px}
+.mw .tile.blank,.cross .tile.blank{background:#6a1f55;color:var(--gold)}
+.cross{display:grid;grid-template-columns:repeat(5,46px);grid-template-rows:repeat(5,46px);gap:4px;justify-content:center;direction:rtl;margin:10px auto}
+.ans{display:flex;gap:4px;justify-content:center;direction:rtl;min-height:50px;margin:10px 0}
+.ans .tile{width:44px;height:44px;font-size:24px}
+.ans .slot{width:44px;height:44px;border-radius:6px;border:2px dashed #c98bb3}
+.mb{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;direction:rtl;margin:8px 0}
+.mb .c{aspect-ratio:1;border-radius:5px;background:#e8cfdc;display:grid;place-items:center}
+.mb .tile{font-size:clamp(14px,4vw,22px)}
+.mrack{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;direction:rtl}
+.mrack .tile{width:40px;height:40px;font-size:22px;cursor:pointer}
+.mrack .tile.sel{background:var(--gold);box-shadow:0 0 0 3px #6a1f55}
+.mrack .tile.used{opacity:.2}
+.ltab{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;direction:rtl}
+.ltab div{background:#f4dcc0;border-radius:8px;padding:4px;text-align:center;color:#3a0f2e}
+.ltab b{font-size:22px;display:block}
+.hero{display:grid;gap:18px;place-items:center;text-align:center;padding:20px 0}
+.hero h1{font-size:clamp(44px,11vw,84px);color:var(--gold)}
+.hero p{max-width:60ch;color:var(--muted);margin:0}
+.rules{max-width:760px;margin:0 auto;color:var(--ink)}
+.rules li{margin:4px 0}
+.spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--gold);border-top-color:transparent;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.toast{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--gold);color:#3a0f2e;padding:10px 18px;border-radius:14px;font-weight:700;z-index:30;max-width:92vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.prog{width:min(320px,80vw);height:10px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--gold)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hero" id="loading">
+    <h1>משחק המילים</h1>
+    <p>משחק מילים עם תיבות הפתעה. טוען את המילון…</p>
+    <div class="prog"><i id="lp"></i></div>
+  </div>
+</div>
+<script>
+{
+// ============ Constants ============
+const LET='אבגדהוזחטיכלמנסעפצקרשת';
+const VAL={'א':7,'ב':4,'ג':8,'ד':5,'ה':2,'ו':1,'ז':9,'ח':5,'ט':7,'י':1,'כ':7,'ל':2,'מ':2,'נ':3,'ס':6,'ע':5,'פ':6,'צ':7,'ק':5,'ר':3,'ש':3,'ת':3};
+const CNT={'א':3,'ב':3,'ג':1,'ד':2,'ה':5,'ו':7,'ז':1,'ח':2,'ט':1,'י':7,'כ':2,'ל':4,'מ':4,'נ':3,'ס':1,'ע':2,'פ':2,'צ':1,'ק':2,'ר':4,'ש':3,'ת':4};
+const SOF={'כ':'ך','מ':'ם','נ':'ן','פ':'ף','צ':'ץ'};
+const N=12, RACK=8;
+const BOXES=[[0,2],[0,5],[0,9],[2,11],[5,11],[9,11],[11,9],[11,6],[11,2],[9,0],[6,0],[2,0]];
+const BOXC=['#ffc93c','#5ee3b5','#ff9ec8','#7cc7ff','#ff8a5c','#c6a2ff'];
+const isBox=(r,c)=>BOXES.some(b=>b[0]===r&&b[1]===c);
+const inner=(r,c)=>r>=1&&r<=10&&c>=1&&c<=10;
+const pretty=w=>w.length>1&&SOF[w[w.length-1]]?w.slice(0,-1)+SOF[w[w.length-1]]:w;
+const norm=w=>w.replace(/[ךםןףץ]/g,ch=>({'ך':'כ','ם':'מ','ן':'נ','ף':'פ','ץ':'צ'})[ch]).replace(/[^א-ת]/g,'');
+const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+const rnd=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+// ============ Dictionary ============
+let BIG='',OFF=null,COMMON=[],BYLEN={},EXTRA=new Set();
+function has(w){
+  if(EXTRA.has(w))return true;
+  let lo=0,hi=OFF.length-2;
+  while(lo<=hi){const m=(lo+hi)>>1;const s=BIG.slice(OFF[m],OFF[m+1]-1);if(s===w)return true;if(s<w)lo=m+1;else hi=m-1}
+  return false;
+}
+async function gunzipB64(b64){
+  const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const ds=new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(ds).text();
+}
+const dec=s=>{let o='';for(let i=0;i<s.length;i++)o+=LET[s.charCodeAt(i)-97];return o};
+async function loadDict(){
+  const res=await fetch('dict.json');
+  const total=+res.headers.get('Content-Length')||260000;
+  const rd=res.body.getReader();let got=0;const chunks=[];
+  for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;$('lp').style.width=Math.min(100,got/total*100)+'%'}
+  const txt=await new Blob(chunks).text();const d=JSON.parse(txt);
+  const fc=await gunzipB64(d.full);
+  const words=[];let prev='',i=0;
+  while(i<fc.length){const k=fc.charCodeAt(i)-48;i++;let j=i;while(j<fc.length&&(fc.charCodeAt(j)<48||fc.charCodeAt(j)>57))j++;const w=prev.slice(0,k)+fc.slice(i,j);words.push(w);prev=w;i=j}
+  OFF=new Int32Array(words.length+1);let pos=0;const parts=[];
+  for(let k=0;k<words.length;k++){OFF[k]=pos;const h=dec(words[k]);parts.push(h);pos+=h.length+1}
+  OFF[words.length]=pos;BIG=parts.join('\n')+'\n';
+  COMMON=(await gunzipB64(d.common)).split(',').map(dec);
+  for(const w of COMMON){(BYLEN[w.length]=BYLEN[w.length]||[]).push(w)}
+}
+
+
+// ============ Music: a modern synth arrangement after Bach's Badinerie (BWV 1067, public domain) ============
+const Music=(()=>{
+  // lead line in B minor, 2/4: [midi, length in sixteenths]; each bar is 8 sixteenths
+  const B5=83,D6=86,Fs5=78,D5=74,B4=71,Cs5=73,E5=76,As4=70,Fs4=66,G5=79,A5=81,G4=67,Cs6=85,E6=88;
+  const LEAD=[
+    [B5,2],[D6,1],[B5,1],[Fs5,2],[B5,1],[Fs5,1],  [D5,2],[Fs5,1],[D5,1],[B4,4],
+    [E5,2],[Cs5,1],[E5,1],[As4,2],[Cs5,1],[As4,1], [Fs4,2],[As4,1],[Cs5,1],[Fs5,4],
+    [B5,2],[D6,1],[B5,1],[G5,2],[B5,1],[G5,1],     [E5,2],[G5,1],[E5,1],[Cs5,2],[E5,1],[Cs5,1],
+    [D5,1],[Cs5,1],[B4,1],[As4,1],[B4,1],[Cs5,1],[D5,1],[E5,1], [Fs5,2],[Fs4,2],[B4,4],
+    [Fs5,2],[A5,1],[Fs5,1],[Cs5,2],[Fs5,1],[Cs5,1], [As4,2],[Cs5,1],[As4,1],[Fs4,4],
+    [G5,2],[B5,1],[G5,1],[E5,2],[G5,1],[E5,1],     [Cs5,2],[E5,1],[Cs5,1],[As4,2],[Cs5,1],[Fs5,1],
+    [D6,1],[Cs6,1],[B5,1],[A5,1],[G5,1],[Fs5,1],[E5,1],[D5,1], [Cs5,1],[D5,1],[E5,1],[Cs5,1],[As4,2],[Fs4,2],
+    [B4,1],[D5,1],[Fs5,1],[B5,1],[D6,1],[Cs6,1],[B5,1],[As4+12,1], [B5,4],[Fs5,2],[B4,2]];
+  const ROOT=[47,47,42,42,43,45,42,47, 42,42,43,42, 47,42,47,47]; // one bass root per bar
+  const BPM=112,S=60/BPM/4;
+  const seq=[];{let t=0;for(const [m,l] of LEAD){seq.push({t,m,l});t+=l}}
+  const BARS=ROOT.length,LOOP=BARS*8;
+  let ctx=null,out=null,timer=null,pos=0,t0=0,noise=null;
+  let on=true;try{on=localStorage.getItem('teva-music')!=='0'}catch(e){}
+  const hz=m=>440*2**((m-69)/12);
+  function voice(m,t,dur,type,vol,cut){
+    const o=ctx.createOscillator(),o2=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+    o.type=o2.type=type;o.frequency.value=hz(m);o2.frequency.value=hz(m);o2.detune.value=9;
+    f.type='lowpass';f.frequency.setValueAtTime(cut*2.2,t);f.frequency.exponentialRampToValueAtTime(cut,t+dur);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+0.008);g.gain.exponentialRampToValueAtTime(vol*0.35,t+dur*0.9);g.gain.linearRampToValueAtTime(0,t+dur);
+    o.connect(f);o2.connect(f);f.connect(g);g.connect(out);o.start(t);o2.start(t);o.stop(t+dur+0.02);o2.stop(t+dur+0.02)}
+  function kick(t){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+0.12);
+    g.gain.setValueAtTime(0.5,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.18);o.connect(g);g.connect(out);o.start(t);o.stop(t+0.2)}
+  function hat(t,v){const n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();n.buffer=noise;f.type='highpass';f.frequency.value=7000;
+    g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.05);n.connect(f);f.connect(g);g.connect(out);n.start(t);n.stop(t+0.06)}
+  function tick(){
+    while(t0+pos*S<ctx.currentTime+0.3){
+      const t=t0+pos*S,i=pos%LOOP,bar=Math.floor(i/8),k=i%8;
+      for(const n of seq)if(n.t===i)voice(n.m,t,n.l*S*0.95,'sawtooth',0.07,2600);
+      const r=ROOT[bar];if(k%2===0)voice(k%4===0?r-12:r,t,S*1.8,'square',0.09,700);
+      if(k===0||k===4)kick(t);if(k%2===1)hat(t,k===3||k===7?0.08:0.04);
+      pos++}}
+  function start(){if(!on)return;try{
+    if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;ctx=new AC();
+      out=ctx.createDynamicsCompressor();const m=ctx.createGain();m.gain.value=0.7;out.connect(m);m.connect(ctx.destination);
+      noise=ctx.createBuffer(1,ctx.sampleRate*0.1,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+    ctx.resume&&ctx.resume();if(timer)return;t0=ctx.currentTime+0.05-pos*S;timer=setInterval(tick,80);tick()}catch(e){}}
+  function stop(){if(timer){clearInterval(timer);timer=null}}
+  function set(v){on=v;try{localStorage.setItem('teva-music',v?'1':'0')}catch(e){}if(v)start();else stop()}
+  return {get on(){return on},start,stop,set,toggle(){set(!on)}};
+})();
+document.addEventListener('pointerdown',()=>{if(G&&Music.on)Music.start()},{once:false});
+// ============ State ============
+let G=null;           // saved game state (plain JSON)
+let P={placed:[],repl:[],sel:-1,lock:-1,hidden:false}; // pending UI state
+let busy=false, hurry=false, uiMsg='';
+function newBag(jokers){const b=[];for(const l of LET)for(let i=0;i<CNT[l];i++)b.push({l,j:false});for(let i=0;i<jokers;i++)b.push({l:'',j:true});return shuffle(b)}
+function newGame(o){
+  const two=o.mode!=='cpu';
+  G={mode:o.mode,opts:{appeal:o.appeal,approve:o.approve,cpuTime:o.cpuTime,cpuLevel:o.cpuLevel,turnTime:o.turnTime},
+    players:[{name:o.n1||'שחקן 1',score:0,rack:[],cpu:false,appeals:3,locks:two?[3,3,5]:[],dbl:0,quad:false},
+             {name:two?(o.n2||'שחקן 2'):'המחשב',score:0,rack:[],cpu:!two,appeals:3,locks:two?[3,3,5]:[],dbl:0,quad:false}],
+    bag:newBag(two?2:0),board:Array.from({length:N},()=>Array(N).fill(null)),locks:[],cur:0,turn:0,first:true,passes:0,
+    pool:shuffle(['p25','p40','p100','p1','dbl','x4','extra']),log:[],over:false,last:[],extra:[]};
+  for(const p of G.players)draw(p);
+  P={placed:[],repl:[],sel:-1,lock:-1,hidden:o.mode==='two'};resetClock();
+  save();render();
+  if(o.mode==='two')handoff();
+  if(o.mode==='online')push();
+}
+function draw(p){while(p.rack.length<RACK&&G.bag.length)p.rack.push(G.bag.pop())}
+function save(){try{localStorage.setItem('teva-game',JSON.stringify(G))}catch(e){}}
+window.claude?.hot?.snapshot?.(()=>({G}));
+const cur=()=>G.players[G.cur], opp=()=>G.players[1-G.cur];
+const canPlay=()=>!!G&&!G.players[G.cur].cpu&&(G.mode!=='online'||(ON&&G.cur===ON.seat));
+const lockedAt=(r,c)=>G.locks.find(k=>k.r===r&&k.c===c);
+const usable=(r,c)=>(inner(r,c)||isBox(r,c));
+
+// ============ Move evaluation ============
+function evaluate(board,cells,first){
+  // cells: [{r,c,l,j,rep}] new letters (placed or replacement). board: grid before move.
+  if(!cells.length)return {err:'לא הונחו אותיות'};
+  if(!cells.some(x=>!x.rep))return {err:'צריך להניח לפחות אות חדשה אחת'};
+  const T=board.map(row=>row.slice());
+  for(const x of cells)T[x.r][x.c]={l:x.l,j:x.j};
+  const at=(r,c)=>r>=0&&r<N&&c>=0&&c<N?T[r][c]:null;
+  let dir;
+  const rows=new Set(cells.map(x=>x.r)),cols=new Set(cells.map(x=>x.c));
+  if(cells.length>1){if(rows.size===1)dir='h';else if(cols.size===1)dir='v';else return {err:'כל האותיות צריכות להיות בשורה אחת או בטור אחד'}}
+  else{const {r,c}=cells[0];dir=(at(r,c-1)||at(r,c+1))?'h':'v'}
+  const run=(r,c,d)=>{const dr=d==='v'?1:0,dc=d==='h'?1:0;let r0=r,c0=c;while(at(r0-dr,c0-dc)){r0-=dr;c0-=dc}const out=[];let rr=r0,cc=c0;while(at(rr,cc)){out.push([rr,cc]);rr+=dr;cc+=dc}return out};
+  const main=run(cells[0].r,cells[0].c,dir);
+  const key=(r,c)=>r*N+c;const mainSet=new Set(main.map(([r,c])=>key(r,c)));
+  if(!cells.every(x=>mainSet.has(key(x.r,x.c))))return {err:'האותיות צריכות ליצור מילה רצופה אחת'};
+  const words=[];
+  if(main.length>=2)words.push(main);
+  const od=dir==='h'?'v':'h';
+  for(const x of cells){const w=run(x.r,x.c,od);if(w.length>=2)words.push(w)}
+  if(!words.length)return {err:'מילה צריכה להיות באורך שתי אותיות לפחות'};
+  const newSet=new Set(cells.filter(x=>!x.rep).map(x=>key(x.r,x.c)));
+  if(first){
+    if(cells.some(x=>!inner(x.r,x.c)))return {err:'במהלך הראשון אסור להניח אות בתיבת הפתעה'};
+  }else{
+    const conn=words.some(w=>w.some(([r,c])=>!newSet.has(key(r,c))));
+    if(!conn)return {err:'המילה צריכה להתחבר לאות שכבר על הלוח'};
+  }
+  const out=words.map(w=>({w:w.map(([r,c])=>T[r][c].l).join(''),pts:w.reduce((s,[r,c])=>s+(T[r][c].j?0:VAL[T[r][c].l]),0),cells:w}));
+  return {words:out,bad:out.filter(x=>!has(x.w)),score:out.reduce((s,x)=>s+x.pts,0)};
+}
+
+// ============ Rendering ============
+function boxSvg(i){
+  const c=BOXC[i%BOXC.length];
+  return `<svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="35" rx="15" ry="3" fill="rgba(0,0,0,.25)"/>
+  <rect x="6" y="15" width="28" height="19" rx="3" fill="${c}"/><rect x="6" y="15" width="28" height="5" fill="rgba(0,0,0,.12)"/>
+  <rect x="4" y="10" width="32" height="7" rx="2" fill="${c}"/><rect x="4" y="10" width="32" height="2" rx="1" fill="rgba(255,255,255,.5)"/>
+  <rect x="17.5" y="10" width="5" height="24" fill="#fff6ea"/><path d="M20 10c-6-8-13-3-8 0zM20 10c6-8 13-3 8 0z" fill="#fff6ea"/>
+  <text x="20" y="30" text-anchor="middle" font-size="9" font-weight="800" fill="#3a0f2e" font-family="Rubik">?</text></svg>`;
+}
+function tileHtml(t,cls=''){return `<div class="tile ${cls}${t.j?' jk':''}">${t.l?esc(t.l):'★'}<small>${t.j?0:(VAL[t.l]??'')}</small></div>`}
+function render(){
+  if(!G){return}
+  const p=cur(),meHuman=canPlay(),online=G.mode==='online';
+  const pend=new Map();P.placed.forEach(x=>pend.set(x.r*N+x.c,{t:{l:x.l,j:x.j},cls:'new'}));P.repl.forEach(x=>pend.set(x.r*N+x.c,{t:{l:x.l,j:x.j},cls:'rep'}));
+  const lastSet=new Set((G.last||[]).map(([r,c])=>r*N+c));
+  let cells='';
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const k=r*N+c,bi=BOXES.findIndex(b=>b[0]===r&&b[1]===c),t=G.board[r][c],pd=pend.get(k),lk=lockedAt(r,c);
+    if(!inner(r,c)&&bi<0){cells+='<div class="cell void"></div>';continue}
+    let inside='',cls='cell'+(bi>=0?' box':((r+c)%2?' alt':''));
+    if(pd)inside=tileHtml(pd.t,pd.cls);
+    else if(t)inside=tileHtml(t,lastSet.has(k)?'last':'');
+    else if(lk){cls+=' locked';inside=`<span>🔒${lk.left}</span>`}
+    else if(bi>=0)inside=boxSvg(bi);
+    cells+=`<div class="${cls}" data-r="${r}" data-c="${c}" role="button" tabindex="-1" aria-label="שורה ${r} טור ${c}">${inside}</div>`;
+  }
+  const usedRi=new Set([...P.placed,...P.repl].map(x=>x.ri));
+  const showRack=online||(meHuman&&!P.hidden);
+  const rackP=online?G.players[ON?ON.seat:0]:(meHuman?p:G.players.find(x=>!x.cpu));
+  const rack=rackP.rack.map((t,i)=>{
+    const cls=(P.sel===i?'sel':'')+(usedRi.has(i)?' used':'');
+    return `<div class="tile ${cls}${t.j?' jk':''}" data-ri="${i}" role="button" tabindex="0" aria-label="${t.j?'ג׳וקר':t.l}">${t.j?'★':esc(t.l)}<small>${t.j?0:VAL[t.l]}</small></div>`}).join('');
+  const sc=G.players.map((q,i)=>`<div class="sc ${i===G.cur&&!G.over?'on':''}"><div class="nm">${esc(q.name)}${q.dbl>0?`<span class="badge">כפול ×${q.dbl}</span>`:''}${q.quad?'<span class="badge b2">תור פי 4</span>':''}</div><div class="pt">${q.score}</div>
+    <div style="font-size:13px;color:var(--muted)">${G.opts.appeal?`ערעורים: ${q.appeals}`:''}${q.locks.length?` · מנעולים: ${q.locks.join(', ')}`:''}</div></div>`).join('');
+  const preview=P.placed.length?evaluate(G.board,pendingCells(),G.first):null;
+  const pv=preview&&!preview.err?`במהלך: ${preview.words.map(w=>pretty(w.w)).join(', ')} · ${preview.score*mult(p)} נק׳`:'';
+  const canAct=meHuman&&!busy&&!G.over&&!P.hidden;
+  $('app').innerHTML=`
+  <header class="top"><div><h1>משחק המילים</h1><div class="sub">${online&&ON?`חדר ${esc(ON.code)} · מחובר`:'משחק מילים עם תיבות הפתעה'}</div></div>
+    <div style="display:flex;gap:6px"><button class="ghost" id="bMusic" aria-label="${Music.on?'השתקת מוזיקה':'הפעלת מוזיקה'}" style="${Music.on?'':'opacity:.45;text-decoration:line-through'}">♪</button><button class="ghost" id="bRules">חוקים</button><button class="ghost" id="bNew">חדש</button></div></header>
+  <div class="game"><div>
+    <div class="scores">${sc}</div>
+    <div class="meta"><span>${G.over?'המשחק הסתיים':(p.cpu?'המחשב חושב…':(online&&!meHuman?`ממתינים ל${esc(p.name)}…`:`תור: ${esc(p.name)}`))}</span><span id="tclock" aria-live="off"></span><span>בקופה: ${G.bag.length} אותיות</span></div>
+    <div class="boardwrap"><div id="board">${cells}</div></div>
+    <div class="rack ${showRack?'':'hidden'}" id="rack">${rack}</div>
+    <div class="msg" id="msg">${busy&&p.cpu?`<div class="think"><span class="spin"></span>המחשב מחפש מילה… <button id="bHurry" class="ghost" style="min-height:36px;padding:4px 12px">זרז</button></div>`:esc(uiMsg||pv)}</div>
+    <div class="acts">
+      <button id="bOk" ${canAct&&P.placed.length?'':'disabled'}>אישור מילה</button>
+      <button class="ghost" id="bBack" ${canAct&&(P.placed.length||P.repl.length)?'':'disabled'}>החזר</button>
+      <button class="ghost" id="bShuf" ${canAct?'':'disabled'}>ערבב</button>
+      <button class="ghost" id="bSwap" ${canAct&&G.bag.length?'':'disabled'}>החלפה (‎-25)</button>
+      <button class="ghost" id="bPass" ${canAct?'':'disabled'}>ויתור על תור</button>
+      ${G.mode!=='cpu'?`<button class="ghost" id="bLock" ${canAct&&p.locks.length?'':'disabled'}>${P.lock>=0?'בחרו משבצת לנעילה':'מנעול'}</button>`:''}
+    </div></div>
+    <div class="side">
+      <div class="card"><h3>כלים</h3><div class="acts" style="justify-content:flex-start">
+        <button class="ghost" id="bQuery">שאילתא: האם המילה חוקית?</button>
+        <button class="ghost" id="bTable">טבלת אותיות</button>
+        <button class="ghost" id="bTime">זמן לתור: ${ttLabel(G.opts.turnTime)}</button>
+        <button class="ghost" id="bEnd" ${G.over?'disabled':''}>סיום משחק</button></div></div>
+      <div class="card"><h3>מהלכים</h3><div id="log">${G.log.slice().reverse().map(x=>`<div>${x}</div>`).join('')||'<div>עוד לא שובצו מילים. המילה הראשונה יכולה להיות בכל מקום בלוח.</div>'}</div></div>
+    </div></div>`;
+  bind();
+}
+function mult(p){return p.quad?4:(p.dbl>0?2:1)}
+function pendingCells(){return [...P.placed.map(x=>({r:x.r,c:x.c,l:x.l,j:x.j})),...P.repl.map(x=>({r:x.r,c:x.c,l:x.l,j:x.j,rep:true}))]}
+function toast(t,ms=2600){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),ms)}
+function setMsg(t){uiMsg=t;const m=$('msg');if(m)m.textContent=t}
+
+// ============ Interaction ============
+function bind(){
+  $('board').addEventListener('click',e=>{const el=e.target.closest('.cell');if(!el||el.classList.contains('void'))return;cellTap(+el.dataset.r,+el.dataset.c)});
+  $('rack').addEventListener('click',e=>{const el=e.target.closest('.tile');if(!el)return;rackTap(+el.dataset.ri)});
+  const on=(id,f)=>{const b=$(id);if(b)b.addEventListener('click',f)};
+  on('bOk',commit);on('bBack',()=>{clearPending();render()});
+  on('bShuf',()=>{if(P.placed.length||P.repl.length)clearPending();shuffle(cur().rack);P.sel=-1;render()});
+  on('bSwap',swapDlg);on('bPass',()=>confirmDlg('לוותר על התור?','התור יעבור ליריב בלי נקודות.',()=>{clearPending();G.passes++;addLog(`<b>${esc(cur().name)}</b> ויתר/ה על התור`);endTurn()}));
+  on('bLock',()=>{P.lock=P.lock>=0?-1:0;if(P.lock>=0)lockDlg();else render()});
+  on('bQuery',queryDlg);on('bTime',timeDlg);on('bTable',tableDlg);on('bEnd',()=>confirmDlg('לסיים את המשחק?','המנצח יהיה מי שצבר יותר נקודות עד עכשיו.',()=>finish()));
+  on('bNew',()=>confirmDlg('להתחיל משחק חדש?',G.mode==='online'?'תצאו מהחדר האונליין.':'המשחק הנוכחי יימחק.',()=>{leaveOnline();setup()}));on('bRules',rulesDlg);
+  on('bHurry',()=>{hurry=true});
+  on('bMusic',()=>{Music.toggle();render()});
+}
+function clearPending(){P.placed=[];P.repl=[];P.sel=-1;uiMsg=''}
+function rackTap(i){
+  if(busy||G.over||!canPlay()||P.hidden)return;
+  if([...P.placed,...P.repl].some(x=>x.ri===i)){ // return that tile
+    P.placed=P.placed.filter(x=>x.ri!==i);P.repl=P.repl.filter(x=>x.ri!==i);P.sel=-1;uiMsg='';render();return}
+  P.sel=P.sel===i?-1:i;render();
+}
+async function cellTap(r,c){
+  if(busy||G.over||!canPlay()||P.hidden)return;
+  const p=cur();
+  if(P.lock>=0){ // placing a lock
+    if(!inner(r,c)||G.board[r][c]||lockedAt(r,c)||P.placed.some(x=>x.r===r&&x.c===c)){toast('אפשר לנעול רק משבצת ריקה בתוך הלוח');return}
+    const v=p.locks.splice(P.lock,1)[0];G.locks.push({r,c,left:v,by:G.cur});P.lock=-1;addLog(`<b>${esc(p.name)}</b> נעל/ה משבצת ל-${v} תורות`);save();render();return}
+  const pi=P.placed.findIndex(x=>x.r===r&&x.c===c);
+  if(pi>=0){P.placed.splice(pi,1);uiMsg='';render();return}
+  const ri=P.repl.findIndex(x=>x.r===r&&x.c===c);
+  if(ri>=0){P.repl.splice(ri,1);uiMsg='';render();return}
+  if(P.sel<0){toast('בחרו קודם אות מהמדף');return}
+  const t=p.rack[P.sel];
+  if(lockedAt(r,c)){toast('המשבצת נעולה');return}
+  if(G.board[r][c]){ // replacement of an existing letter
+    if(G.first){return}
+    let l=t.l;if(t.j){l=await pickLetter();if(!l)return}
+    if(l===G.board[r][c].l){toast('זו אותה אות');return}
+    P.repl.push({r,c,ri:P.sel,l,j:t.j});P.sel=-1;
+    toast('החלפה: האות שעל הלוח תחזור אליכם למדף אחרי אישור המילה');render();return}
+  if(!usable(r,c))return;
+  if(G.first&&!inner(r,c)){toast('במהלך הראשון אסור להניח אות בתיבת הפתעה');return}
+  let l=t.l;if(t.j){l=await pickLetter();if(!l)return}
+  P.placed.push({r,c,ri:P.sel,l,j:t.j});
+  P.sel=-1;
+  uiMsg='';render();
+}
+function addLog(h){G.log.push(h);if(G.log.length>120)G.log.shift()}
+
+// ============ Commit / turns ============
+async function commit(){
+  if(busy)return;const p=cur();
+  const cells=pendingCells(),ev=evaluate(G.board,cells,G.first);
+  if(ev.err){setMsg(ev.err);return}
+  if(ev.bad.length){
+    const bw=ev.bad.map(x=>pretty(x.w)).join(', ');
+    let ok=false;
+    if(ev.bad.length===1&&G.opts.appeal&&p.appeals>0){
+      ok=await askDlg('המילה לא נמצאה במילון',`המילה "${bw}" לא מתקבלת. אפשר לערער (נותרו ${p.appeals} ערעורים). אם לא תערערו, האותיות יחזרו והתור יעבור ליריב.`,'לערער','לוותר על התור');
+      if(ok){p.appeals--;
+        if(G.mode==='two'&&G.opts.approve){ok=await askDlg('אישור ערעור',`${opp().name}, האם לקבל את המילה "${bw}"?`,'לקבל','לדחות');}
+        if(ok){EXTRA.add(ev.bad[0].w);addLog(`<b>${esc(p.name)}</b> ערער/ה והמילה "${esc(bw)}" אושרה`)}
+        else addLog(`הערעור של <b>${esc(p.name)}</b> על "${esc(bw)}" נדחה`)}
+    }else{
+      await askDlg('המילה לא התקבלה',ev.bad.length>1?`המילים ${bw} לא נמצאו במילון, ולכן אי אפשר לערער. התור עובר ליריב.`:`המילה "${bw}" לא נמצאה במילון. התור עובר ליריב.`,'הבנתי');
+    }
+    if(!ok){clearPending();addLog(`<b>${esc(p.name)}</b> ניסה/תה "${esc(bw)}" והמילה נפסלה`);G.passes=0;endTurn();return}
+  }
+  await applyMove(cells,ev);
+}
+async function applyMove(cells,ev){
+  const p=cur(),m=mult(p),pts=ev.score*m;
+  // rack: remove used, add back replaced letters
+  const usedRi=new Set([...P.placed,...P.repl].map(x=>x.ri));
+  const back=P.repl.map(x=>{const o=G.board[x.r][x.c];return {l:o.j?'':o.l,j:o.j}});
+  if(p.cpu){for(const x of cells){const i=p.rack.findIndex(t=>t.l===x.l&&!t.j);p.rack.splice(i,1)}}
+  else p.rack=p.rack.filter((_,i)=>!usedRi.has(i)).concat(back);
+  for(const x of cells)G.board[x.r][x.c]={l:x.l,j:x.j,by:G.cur};
+  const boxes=G.first?[]:cells.filter(x=>!x.rep&&isBox(x.r,x.c));
+  p.score+=pts;G.first=false;G.passes=0;G.last=cells.map(x=>[x.r,x.c]);
+  addLog(`<b>${esc(p.name)}</b>: ${ev.words.map(w=>esc(pretty(w.w))).join(', ')} · <b>+${pts}</b>${m>1?` (×${m})`:''}${back.length?' · כולל החלפת אות':''}`);
+  clearPending();
+  if(p.quad)p.quad=false;else if(p.dbl>0)p.dbl--;
+  scored=true;
+  render();
+  for(const b of boxes){await openBox(p)}
+  draw(p);
+  if(!G.bag.length&&!p.rack.length){save();finish();return}
+  endTurn(true);
+}
+let scored=false;
+function endTurn(){
+  {const q=cur();if(!scored){if(q.quad)q.quad=false;else if(q.dbl>0)q.dbl--}scored=false}
+  G.locks.forEach(k=>k.left--);G.locks=G.locks.filter(k=>k.left>0);
+  G.turn++;
+  const p=cur();
+  if(G.passes>=4){finish();return}
+  if(G.extra.length&&G.extra[0]===G.cur){G.extra.shift();toast(`${p.name} מקבל/ת תור נוסף!`)}
+  else{G.cur=1-G.cur;}
+  P={placed:[],repl:[],sel:-1,lock:-1,hidden:G.mode==='two'};uiMsg='';resetClock();
+  save();render();
+  if(G.mode==='online')push();
+  if(G.mode==='two')handoff();
+  else if(cur().cpu)cpuTurn();
+}
+function finish(){
+  G.over=true;busy=false;save();render();if(G.mode==='online')push();
+  showEnd();
+}
+function showEnd(){
+  const [a,b]=G.players;
+  const t=a.score===b.score?'תיקו!':`${(a.score>b.score?a:b).name} ניצח/ה!`;
+  dlg(`<h2>${esc(t)}</h2><p>${esc(a.name)}: ${a.score} נקודות</p><p>${esc(b.name)}: ${b.score} נקודות</p><div class="row"><button id="dNew">משחק חדש</button><button class="ghost" id="dClose">לצפייה בלוח</button></div>`,
+    d=>{d.querySelector('#dNew').onclick=()=>{close();leaveOnline();setup()};d.querySelector('#dClose').onclick=close});
+}
+function handoff(){
+  if(G.over)return;
+  P.hidden=true;render();
+  dlg(`<h2>התור של ${esc(cur().name)}</h2><p>העבירו את המכשיר. האותיות מוסתרות עד שתלחצו.</p><div class="row"><button id="dGo">הצג את האותיות שלי</button></div>`,
+    d=>{d.querySelector('#dGo').onclick=()=>{close();P.hidden=false;render()}});
+}
+
+// ============ Bonus boxes ============
+async function openBox(p){
+  let kind;
+  if(p.cpu){kind=G.pool.length?G.pool.pop():['p25','p40','p100','p1'][rnd(4)];}
+  else{
+    if(!G.pool.length||Math.random()<0.6)kind=['miss','cross','anag','mini','anag','miss'][rnd(6)];
+    else kind=G.pool.pop();
+  }
+  const info={p25:['25 נקודות','התיבה הייתה מלאה במטבעות: 25 נקודות מתנה.',25],p40:['40 נקודות','40 נקודות מתנה נכנסות לקופה.',40],p100:['100 נקודות!','הקופה הגדולה: 100 נקודות.',100],
+    p1:['נקודה אחת','התיבה כמעט ריקה. נקודה אחת, וגם היא נספרת.',1],
+    dbl:['כפל בשני התורות הבאים','הנקודות של שני התורות הבאים שלך יוכפלו פי 2.',0],x4:['תור נוסף פי 4','מקבלים מיד תור נוסף, והנקודות שבו יוכפלו פי 4.',0],extra:['תור נוסף','מקבלים מיד תור נוסף.',0]};
+  if(info[kind]){
+    const [t,d,v]=info[kind];p.score+=v;
+    if(kind==='dbl')p.dbl+=2;if(kind==='x4'){p.quad=true;G.extra.push(G.cur)}if(kind==='extra')G.extra.push(G.cur);
+    addLog(`🎁 <b>${esc(p.name)}</b> פתח/ה תיבה: ${esc(t)}`);render();
+    await askDlg(`תיבת הפתעה: ${t}`,`${p.cpu?'המחשב פתח תיבה. ':''}${d}`,'יופי');return}
+  const gained=await({miss:gMissing,cross:gCross,anag:gAnagram,mini:gMini})[kind]();
+  p.score+=gained;addLog(`🎁 <b>${esc(p.name)}</b> משחקון מילים: <b>+${gained}</b>`);render();
+}
+function timerRun(sec,el,onEnd){const t0=Date.now();const id=setInterval(()=>{const left=sec-(Date.now()-t0)/1000;if(el)el.style.width=Math.max(0,left/sec*100)+'%';const s=document.getElementById('tsec');if(s)s.textContent=Math.max(0,Math.ceil(left));if(left<=0){clearInterval(id);onEnd()}},200);return ()=>clearInterval(id)}
+function keysHtml(){return `<div class="keys">${[...LET].map(l=>`<button data-k="${l}">${l}</button>`).join('')}</div>`}
+function pick(arr){return arr[rnd(arr.length)]}
+function gMissing(){
+  // three 3-letter words sharing one missing letter
+  let words,X,pos;
+  for(let tries=0;tries<400;tries++){
+    X=pick([...LET]);const cand=shuffle((BYLEN[3]||[]).filter(w=>w.includes(X)).slice(0,3000));
+    if(cand.length<3)continue;words=cand.slice(0,3);pos=words.map(w=>{const ps=[...w].map((ch,i)=>ch===X?i:-1).filter(i=>i>=0);return pick(ps)});
+    const alt=[...LET].filter(Y=>Y!==X&&words.every((w,i)=>has(w.slice(0,pos[i])+Y+w.slice(pos[i]+1))));
+    if(!alt.length)break;words=null}
+  if(!words)return gAnagram();
+  return new Promise(res=>{let sel='',stop;
+    dlg(`<h2>האות החסרה</h2><p>לשלוש המילים חסרה אותה אות. מצאו אותה ואשרו לפני שהזמן נגמר. פרס: 100 נקודות.</p>
+      <div class="timer"><i id="tb"></i></div><div style="text-align:center">נותרו <span id="tsec">30</span> שניות</div>
+      <div class="mini3">${words.map((w,i)=>`<div class="mw">${[...w].map((ch,j)=>j===pos[i]?'<div class="tile blank">?</div>':tileHtml({l:ch})).join('')}</div>`).join('')}</div>
+      ${keysHtml()}<div class="row"><button id="dOk" disabled>אישור</button></div>`,d=>{
+      d.querySelectorAll('.keys button').forEach(b=>b.onclick=()=>{sel=b.dataset.k;d.querySelectorAll('.keys button').forEach(x=>x.classList.toggle('on',x===b));d.querySelector('#dOk').disabled=false;d.querySelectorAll('.blank').forEach(x=>x.textContent=sel)});
+      const done=async ok=>{stop();close();const pts=ok?100:0;await askDlg(ok?'נכון!':'לא הפעם',`${ok?'':'האות הייתה '+X+'. '}המילים: ${words.map(pretty).join(', ')}. ${ok?'קיבלתם 100 נקודות.':''}`,'המשך');res(pts)};
+      d.querySelector('#dOk').onclick=()=>done(sel===X);
+      stop=timerRun(30,d.querySelector('#tb'),()=>done(false));
+    })});
+}
+function gCross(){
+  let a,b;
+  for(let t=0;t<600;t++){
+    const L5=BYLEN[5]||[];a=pick(L5);const m=a[2];const cands=L5.filter(w=>w[2]===m&&w!==a);if(!cands.length){a=null;continue}b=pick(cands);
+    const alt=[...LET].filter(Y=>Y!==m&&has(a.slice(0,2)+Y+a.slice(3))&&has(b.slice(0,2)+Y+b.slice(3)));
+    if(!alt.length)break;a=null}
+  if(!a)return gMissing();
+  const X=a[2];
+  return new Promise(res=>{let sel='',stop;
+    let g='';for(let r=0;r<5;r++)for(let c=0;c<5;c++){
+      if(r===2&&c===2)g+='<div class="tile blank">?</div>';else if(r===2)g+=tileHtml({l:a[c]});else if(c===2)g+=tileHtml({l:b[r]});else g+='<div></div>'}
+    dlg(`<h2>שתי וערב</h2><p>מילה אחת במאוזן ומילה אחת במאונך, ואות האמצע משותפת לשתיהן. 20 שניות, פרס: 40 נקודות.</p>
+      <div class="timer"><i id="tb"></i></div><div style="text-align:center">נותרו <span id="tsec">20</span> שניות</div>
+      <div class="cross">${g}</div>${keysHtml()}<div class="row"><button id="dOk" disabled>אישור</button></div>`,d=>{
+      d.querySelectorAll('.keys button').forEach(btn=>btn.onclick=()=>{sel=btn.dataset.k;d.querySelectorAll('.keys button').forEach(x=>x.classList.toggle('on',x===btn));d.querySelector('#dOk').disabled=false;d.querySelector('.blank').textContent=sel});
+      const done=async ok=>{stop();close();await askDlg(ok?'נכון!':'לא הפעם',`המילים: ${pretty(a)} ו${pretty(b)}. ${ok?'קיבלתם 40 נקודות.':''}`,'המשך');res(ok?40:0)};
+      d.querySelector('#dOk').onclick=()=>done(sel===X);
+      stop=timerRun(20,d.querySelector('#tb'),()=>done(false));
+    })});
+}
+function gAnagram(){
+  const L=4+rnd(4);const prize={4:30,5:50,6:75,7:100}[L];
+  const pool=(BYLEN[L]||[]).slice(0,6000);const w=pick(pool);
+  let letters=shuffle([...w]);if(letters.join('')===w)letters.reverse();
+  return new Promise(res=>{const ans=[];let stop;
+    const draw_=d=>{d.querySelector('.ans').innerHTML=Array.from({length:L},(_,i)=>ans[i]!=null?tileHtml({l:letters[ans[i]]}):'<div class="slot"></div>').join('');
+      d.querySelector('.mrack').innerHTML=letters.map((l,i)=>`<div class="tile ${ans.includes(i)?'used':''}" data-i="${i}">${l}<small>${VAL[l]}</small></div>`).join('')};
+    dlg(`<h2>מילה מבולבלת</h2><p>סדרו את האותיות למילה. ${L} אותיות, 45 שניות, פרס: ${prize} נקודות.</p>
+      <div class="timer"><i id="tb"></i></div><div style="text-align:center">נותרו <span id="tsec">45</span> שניות</div>
+      <div class="ans"></div><div class="mrack"></div><div class="row"><button class="ghost" id="dDel">מחק אות</button><button id="dOk">אישור</button></div>`,d=>{
+      draw_(d);
+      d.querySelector('.mrack').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const i=+t.dataset.i;if(ans.includes(i)||ans.length>=L)return;ans.push(i);draw_(d)};
+      d.querySelector('#dDel').onclick=()=>{ans.pop();draw_(d)};
+      const done=async()=>{stop();close();const guess=ans.map(i=>letters[i]).join('');const ok=guess.length===L&&(guess===w||has(guess));
+        await askDlg(ok?'כל הכבוד!':'לא הפעם',ok?`"${pretty(guess)}" נכון. קיבלתם ${prize} נקודות.`:`המילה הייתה "${pretty(w)}".`,'המשך');res(ok?prize:0)};
+      d.querySelector('#dOk').onclick=done;
+      stop=timerRun(45,d.querySelector('#tb'),done);
+    })});
+}
+function gMini(){
+  const bag=[];for(const l of LET)for(let i=0;i<CNT[l];i++)bag.push(l);
+  const letters=Array.from({length:16},()=>pick(bag));
+  const R=5,C=10;const grid=Array.from({length:R},()=>Array(C).fill(-1));
+  return new Promise(res=>{let sel=-1,stop;
+    const used=()=>new Set(grid.flat().filter(x=>x>=0));
+    const draw_=d=>{const u=used();
+      d.querySelector('.mb').innerHTML=grid.map((row,r)=>row.map((v,c)=>`<div class="c" data-r="${r}" data-c="${c}">${v>=0?tileHtml({l:letters[v]}):''}</div>`).join('')).join('');
+      d.querySelector('.mrack').innerHTML=letters.map((l,i)=>`<div class="tile ${u.has(i)?'used':''} ${sel===i?'sel':''}" data-i="${i}">${l}<small>${VAL[l]}</small></div>`).join('')};
+    dlg(`<h2>לוח אישי</h2><p>יש לכם דקה אחת לשבץ מילים בלוח הקטן, איך שתרצו. כל המילים (במאוזן ובמאונך) חייבות להיות חוקיות, אחרת הבונוס מתאפס. הניקוד: סכום ערכי האותיות של כל המילים.</p>
+      <div class="timer"><i id="tb"></i></div><div style="text-align:center">נותרו <span id="tsec">60</span> שניות</div>
+      <div class="mb"></div><div class="mrack"></div><div class="row"><button id="dOk">סיימתי</button></div>`,d=>{
+      draw_(d);
+      d.querySelector('.mrack').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const i=+t.dataset.i;if(used().has(i))return;sel=sel===i?-1:i;draw_(d)};
+      d.querySelector('.mb').onclick=e=>{const t=e.target.closest('.c');if(!t)return;const r=+t.dataset.r,c=+t.dataset.c;
+        if(grid[r][c]>=0){grid[r][c]=-1;draw_(d);return}if(sel<0)return;grid[r][c]=sel;const u=used();sel=letters.findIndex((_,i)=>!u.has(i));draw_(d)};
+      const done=async()=>{stop();close();
+        const ws=[];const at=(r,c)=>r>=0&&r<R&&c>=0&&c<C&&grid[r][c]>=0?letters[grid[r][c]]:null;
+        for(let r=0;r<R;r++){let s='';for(let c=0;c<=C;c++){const l=at(r,c);if(l)s+=l;else{if(s.length>1)ws.push(s);s=''}}}
+        for(let c=0;c<C;c++){let s='';for(let r=0;r<=R;r++){const l=at(r,c);if(l)s+=l;else{if(s.length>1)ws.push(s);s=''}}}
+        const bad=ws.filter(w=>!has(w));const pts=bad.length?0:ws.reduce((s,w)=>s+[...w].reduce((a,l)=>a+VAL[l],0),0);
+        await askDlg(bad.length?'אוי, יש מילה לא חוקית':(ws.length?'כל הכבוד!':'לא שובצו מילים'),bad.length?`המילים ${bad.map(pretty).join(', ')} לא נמצאו במילון, ולכן הבונוס מתאפס.`:`${ws.length?'המילים: '+ws.map(pretty).join(', ')+'. ':''}קיבלתם ${pts} נקודות.`,'המשך');res(pts)};
+      d.querySelector('#dOk').onclick=done;
+      stop=timerRun(60,d.querySelector('#tb'),done);
+    })});
+}
+
+// ============ Computer player ============
+function crossInfo(board,first){
+  // for each empty usable cell and orientation of the main word: allowed letters for the perpendicular word
+  const at=(r,c)=>r>=0&&r<N&&c>=0&&c<N?board[r][c]:null;
+  const info={h:{},v:{}};
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    if(board[r][c]||!usable(r,c)||lockedAt(r,c))continue;
+    if(first&&!inner(r,c))continue;
+    for(const d of ['h','v']){ // d = main direction; cross is perpendicular
+      const dr=d==='h'?1:0,dc=d==='v'?1:0;
+      let pre='',suf='',rr=r-dr,cc=c-dc,base=0;
+      while(at(rr,cc)){pre=at(rr,cc).l+pre;base+=at(rr,cc).j?0:VAL[at(rr,cc).l];rr-=dr;cc-=dc}
+      rr=r+dr;cc=c+dc;while(at(rr,cc)){suf+=at(rr,cc).l;base+=at(rr,cc).j?0:VAL[at(rr,cc).l];rr+=dr;cc+=dc}
+      if(!pre&&!suf){info[d][r*N+c]={any:true};continue}
+      let ok='';for(const l of LET)if(has(pre+l+suf))ok+=l;
+      info[d][r*N+c]={any:false,ok,base};
+    }
+  }
+  return info;
+}
+async function cpuMoveSearch(p,timeLimit){
+  const board=G.board,first=G.first,ci=crossInfo(board,first);
+  const rc={};for(const t of p.rack)rc[t.l]=(rc[t.l]||0)+1;
+  const level=G.opts.cpuLevel;const vocabMax=level==='easy'?5000:1e9;
+  const best=[];const t0=Date.now();
+  const lines=[];for(let i=0;i<N;i++){lines.push(['h',i]);lines.push(['v',i])}
+  shuffle(lines);
+  for(const [d,i] of lines){
+    if(hurry||(timeLimit&&Date.now()-t0>timeLimit*1000))break;
+    const cell=k=>d==='h'?[i,k]:[k,i];
+    const st=[],letter=[],cx=[];
+    for(let k=0;k<N;k++){const [r,c]=cell(k);const t=board[r][c];
+      if(t){st[k]=1;letter[k]=t.l}else if(usable(r,c)&&!lockedAt(r,c)&&!(first&&!inner(r,c))){st[k]=0;cx[k]=ci[d][r*N+c]}else st[k]=-1}
+    for(let s=0;s<N;s++){
+      if(st[s]<0||(s>0&&st[s-1]===1))continue;
+      let empt=0,fill=0,conn=false;
+      for(let e=s;e<N;e++){
+        if(st[e]<0)break;
+        if(st[e]===0){empt++;if(cx[e]&&!cx[e].any)conn=true}else fill++;
+        if(empt>p.rack.length)break;
+        const L=e-s+1;if(L<2||empt===0)continue;
+        if(e+1<N&&st[e+1]===1)continue;
+        if(!first&&!fill&&!conn)continue;
+        const list=BYLEN[L];if(!list)continue;
+        const lim=Math.min(list.length,vocabMax);
+        for(let wi=0;wi<lim;wi++){const w=list[wi];let ok=true;const need={};let score=0,cross=0,boxes=0;
+          for(let k=0;k<L;k++){const ch=w[k],pos=s+k;
+            if(st[pos]===1){if(letter[pos]!==ch){ok=false;break}const [r,c]=cell(pos);score+=board[r][c].j?0:VAL[ch];continue}
+            need[ch]=(need[ch]||0)+1;if(need[ch]>(rc[ch]||0)){ok=false;break}
+            const x=cx[pos];if(!x.any){if(!x.ok.includes(ch)){ok=false;break}cross+=x.base+VAL[ch]}
+            score+=VAL[ch];const [r,c]=cell(pos);if(isBox(r,c))boxes++;}
+          if(!ok)continue;
+          const total=score+cross,val=total+boxes*30;
+          best.push({d,i,s,w,total,val});
+        }
+      }
+    }
+    await sleep(0);
+  }
+  if(!best.length)return null;
+  best.sort((a,b)=>b.val-a.val);
+  const pickM=level==='easy'?best[Math.min(best.length-1,rnd(Math.min(best.length,12)))]:best[0];
+  const cells=[];for(let k=0;k<pickM.w.length;k++){const [r,c]=pickM.d==='h'?[pickM.i,pickM.s+k]:[pickM.s+k,pickM.i];if(!board[r][c])cells.push({r,c,l:pickM.w[k],j:false})}
+  return cells;
+}
+async function cpuTurn(){
+  if(G.over)return;busy=true;hurry=false;render();
+  const p=cur();const minT=900,t0=Date.now();
+  const cells=await cpuMoveSearch(p,G.opts.cpuTime);
+  const wait=minT-(Date.now()-t0);if(wait>0)await sleep(wait);
+  busy=false;
+  if(cells){const ev=evaluate(G.board,cells,G.first);
+    if(!ev.err&&!ev.bad.length){await applyMove(cells,ev);return}}
+  // no move: exchange letters if possible, else pass
+  if(G.bag.length>=4&&p.score>=25){
+    const n=Math.min(p.rack.length,G.bag.length);const out=p.rack.splice(0,n);for(let k=0;k<n;k++)p.rack.push(G.bag.pop());G.bag.push(...out);shuffle(G.bag);
+    p.score-=25;addLog(`<b>${esc(p.name)}</b> החליף ${n} אותיות (‎-25)`);G.passes=0;
+  }else{addLog(`<b>${esc(p.name)}</b> ויתר על התור`);G.passes++}
+  endTurn();
+}
+
+// ============ Turn clock ============
+const TT=[[0,'ללא'],[60,'דקה'],[120,'2 דקות'],[180,'3 דקות'],[300,'5 דקות']];
+const ttLabel=v=>(TT.find(x=>x[0]===v)||[0,Math.round(v/60)+' דק׳'])[1];
+let timeLeft=0,lastTick=Date.now();
+function resetClock(){timeLeft=(G&&G.opts.turnTime)||0}
+setInterval(()=>{
+  const now=Date.now(),dt=(now-lastTick)/1000;lastTick=now;
+  const el=document.getElementById('tclock');
+  if(!G||G.over||!G.opts.turnTime){if(el)el.textContent='';return}
+  const p=cur();
+  if(!canPlay()){if(el)el.textContent='';return}
+  const paused=busy||P.hidden||document.querySelector('.overlay');
+  if(!paused)timeLeft-=dt;
+  const t=Math.max(0,Math.ceil(timeLeft));
+  if(el){el.textContent=`⏱ ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;el.style.color=t<=15?'#ff6b6b':'';el.style.fontWeight=t<=15?'800':''}
+  if(timeLeft<=0&&!paused){clearPending();G.passes++;addLog(`<b>${esc(p.name)}</b>: נגמר הזמן, התור עבר`);toast(`נגמר הזמן של ${p.name}`);endTurn()}
+},250);
+function timeDlg(){dlg(`<h2>זמן לכל תור</h2><p>כמה זמן יש לכל שחקן לשבץ מילה. כשהזמן נגמר, האותיות חוזרות למדף והתור עובר ליריב. השעון עוצר בזמן חלונות ומשחקוני בונוס.</p>
+  <div class="seg" id="tSeg">${TT.map(([v,t])=>`<button data-v="${v}" class="${G.opts.turnTime===v?'on':''}">${t}</button>`).join('')}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{
+  d.querySelector('#tSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;G.opts.turnTime=+b.dataset.v;resetClock();save();d.querySelectorAll('#tSeg button').forEach(x=>x.classList.toggle('on',x===b))};
+  d.querySelector('#dN').onclick=()=>{close();render()}})}
+
+// ============ Dialogs ============
+let closeFn=null;
+function dlg(html,init){close();const o=document.createElement('div');o.className='overlay';o.innerHTML=`<div class="dlg" role="dialog" aria-modal="true">${html}</div>`;document.body.appendChild(o);closeFn=()=>o.remove();init&&init(o.firstElementChild);const f=o.querySelector('button,input');f&&f.focus()}
+function close(){if(closeFn){closeFn();closeFn=null}}
+function askDlg(title,text,yes,no){return new Promise(res=>dlg(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button id="dY">${esc(yes)}</button>${no?`<button class="ghost" id="dN">${esc(no)}</button>`:''}</div>`,d=>{
+  d.querySelector('#dY').onclick=()=>{close();res(true)};if(no)d.querySelector('#dN').onclick=()=>{close();res(false)}}))}
+function confirmDlg(t,x,f){askDlg(t,x,'כן','ביטול').then(ok=>ok&&f())}
+function pickLetter(){return new Promise(res=>dlg(`<h2>ג׳וקר</h2><p>איזו אות הג׳וקר יהיה?</p>${keysHtml()}<div class="row"><button class="ghost" id="dN">ביטול</button></div>`,d=>{
+  d.querySelectorAll('.keys button').forEach(b=>b.onclick=()=>{close();res(b.dataset.k)});d.querySelector('#dN').onclick=()=>{close();res(null)}}))}
+function queryDlg(){dlg(`<h2>שאילתא</h2><p>בדקו אם מילה מתקבלת במשחק, לפני שמשבצים אותה.</p><label for="qw">מילה</label><input id="qw" autocomplete="off" style="width:100%"><p id="qr" style="font-weight:700;min-height:28px"></p><div class="row"><button id="dY">בדיקה</button><button class="ghost" id="dN">סגירה</button></div>`,d=>{
+  const go=()=>{const w=norm(d.querySelector('#qw').value.trim());const r=d.querySelector('#qr');if(w.length<2){r.textContent='הקלידו מילה של שתי אותיות לפחות';return}
+    r.textContent=has(w)?`✓ "${pretty(w)}" מתקבלת במשחק`:`✗ "${pretty(w)}" לא נמצאה במילון`};
+  d.querySelector('#dY').onclick=go;d.querySelector('#qw').onkeydown=e=>{if(e.key==='Enter')go()};d.querySelector('#dN').onclick=close})}
+function tableDlg(){const c={};for(const t of G.bag)c[t.j?'★':t.l]=(c[t.j?'★':t.l]||0)+1;
+  dlg(`<h2>טבלת אותיות</h2><p>מה נשאר בקופה (${G.bag.length} אותיות):</p><div class="ltab">${[...LET,'★'].filter(l=>l!=='★'||c['★']).map(l=>`<div><b>${l}</b>${c[l]||0} · ${l==='★'?0:VAL[l]} נק׳</div>`).join('')}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{d.querySelector('#dN').onclick=close})}
+function swapDlg(){const p=cur();clearPending();render();const sel=new Set();
+  dlg(`<h2>החלפת אותיות</h2><p>בחרו אילו אותיות להחזיר לקופה. כל החלפה עולה 25 נקודות, והתור עובר ליריב.</p><div class="mrack" id="sw"></div><div class="row"><button id="dY" disabled>החלפה</button><button class="ghost" id="dN">ביטול</button></div>`,d=>{
+    const dr=()=>{d.querySelector('#sw').innerHTML=p.rack.map((t,i)=>`<div class="tile ${sel.has(i)?'sel':''}" data-i="${i}">${t.j?'★':t.l}<small>${t.j?0:VAL[t.l]}</small></div>`).join('');d.querySelector('#dY').disabled=!sel.size||sel.size>G.bag.length};dr();
+    d.querySelector('#sw').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const i=+t.dataset.i;sel.has(i)?sel.delete(i):sel.add(i);dr()};
+    d.querySelector('#dN').onclick=close;
+    d.querySelector('#dY').onclick=()=>{close();const out=p.rack.filter((_,i)=>sel.has(i));p.rack=p.rack.filter((_,i)=>!sel.has(i));for(let k=0;k<out.length;k++)p.rack.push(G.bag.pop());G.bag.push(...out);shuffle(G.bag);
+      p.score-=25;addLog(`<b>${esc(p.name)}</b> החליף/ה ${out.length} אותיות (‎-25)`);G.passes=0;endTurn()};
+  })}
+function lockDlg(){const p=cur();dlg(`<h2>מנעול</h2><p>מנעול חוסם משבצת ריקה בלוח למספר תורות. בחרו מנעול, ואז הקישו על משבצת.</p><div class="seg">${p.locks.map((v,i)=>`<button data-i="${i}">מנעול ${v}</button>`).join('')}</div><div class="row"><button class="ghost" id="dN">ביטול</button></div>`,d=>{
+  d.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{P.lock=+b.dataset.i;close();render();toast('הקישו על משבצת ריקה כדי לנעול אותה')});d.querySelector('#dN').onclick=()=>{P.lock=-1;close();render()}})}
+const RULES=`<ul>
+<li>הלוח בגודל 10 על 10. כל שחקן מחזיק 8 אותיות, ובקופה 64 אותיות בתחילת המשחק.</li>
+<li>בכל תור משבצים מילה אחת, במאוזן או במאונך, שמתחברת לאות שכבר על הלוח. המילה הראשונה יכולה להיות בכל מקום.</li>
+<li>הניקוד הוא סכום ערכי האותיות של כל מילה שנוצרה במהלך. אותיות נדירות שוות יותר.</li>
+<li>אסור: תחיליות מש״ה וכל״ב (״הספר״, ״בבית״), כינויי שייכות (״ילדיכם״) וצורות סמיכות. הטיות פועל מותרות.</li>
+<li>מילה שלא נמצאה במילון: האותיות חוזרות והתור עובר ליריב. אם רק מילה אחת נפסלה אפשר לערער (עד 3 ערעורים לשחקן). השתמשו בשאילתא כדי לבדוק מילה מראש.</li>
+<li>החלפת אות על הלוח: בחרו אות מהמדף והקישו על אות שכבר על הלוח. חייבים להניח גם אות חדשה אחת לפחות, והאות שהוחלפה חוזרת אליכם. מקבלים נקודות גם על המילה שהשתנתה.</li>
+<li>תיבות הפתעה מסביב ללוח: אות שמונחת על תיבה פותחת אותה (לא במהלך הראשון). בתיבות: 25, 40 או 100 נקודות, נקודה אחת, כפל בשני התורות הבאים, תור נוסף, תור נוסף פי 4, ומשחקוני מילים: האות החסרה (100), שתי וערב (40), מילה מבולבלת (30 עד 100) ולוח אישי.</li>
+<li>החלפת אותיות מהמדף עולה 25 נקודות. במשחק שני שחקנים יש בקופה 2 ג׳וקרים, ולכל שחקן מנעולים (3, 3 ו־5 תורות).</li>
+<li>לכל תור יש שעון (ברירת מחדל: 2 דקות, אפשר לשנות בכלים). כשהזמן נגמר, התור עובר ליריב.</li>
+<li>אונליין: פותחים חדר, שולחים לחבר את הקוד או הקישור, וכל אחד משחק מהטלפון שלו. במשחק אונליין יש ג׳וקרים ומנעולים כמו בשני שחקנים.</li>
+<li>המשחק נגמר כשלשחקן לא נשארו אותיות והקופה ריקה, כשמחליטים לסיים, או אחרי ארבעה ויתורים ברצף.</li></ul>`;
+function rulesDlg(){dlg(`<h2>איך משחקים</h2><div style="font-size:15px">${RULES}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{d.querySelector('#dN').onclick=close})}
+
+// ============ Online play ============
+let ONLINE_OK=false,ON=null,pollT=null;
+async function api(method,path,body){
+  const r=await fetch(path,{method,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||('שגיאה '+r.status));e.status=r.status;e.data=j;throw e}return j;
+}
+function saveSess(){try{localStorage.setItem('teva-online',JSON.stringify({code:ON.code,seat:ON.seat,key:ON.key}))}catch(e){}}
+function leaveOnline(){if(pollT){clearInterval(pollT);pollT=null}ON=null;try{localStorage.removeItem('teva-online')}catch(e){}if(/^#room-/.test(location.hash))history.replaceState(null,'',location.pathname)}
+async function push(){
+  if(!ON)return;ON.dirty=true;
+  try{const r=await api('PUT',`api/room/${ON.code}`,{seat:ON.seat,key:ON.key,v:ON.v,G});ON.v=r.v;ON.dirty=false}
+  catch(e){if(e.status===409&&e.data&&e.data.G){ON.dirty=false;G=e.data.G;ON.v=e.data.v;render();toast('המשחק התעדכן מהשרת')}else toast('אין חיבור. ננסה לשלוח שוב בעוד רגע')}
+}
+async function poll(){
+  if(!ON)return;
+  if(ON.dirty){if(G)push();return}
+  try{const r=await api('GET',`api/room/${ON.code}?v=${ON.v}`);if(r.same||!r.G)return;
+    if(r.v>ON.v){const before=G?G.log.length:0;G=r.G;ON.v=r.v;save();
+      if(document.querySelector('.overlay')&&!document.querySelector('#dY,#dOk,#dGo,#dNew'))close();
+      P={placed:[],repl:[],sel:-1,lock:-1,hidden:false};uiMsg='';resetClock();render();
+      const nl=G.log.slice(before).map(x=>x.replace(/<[^>]+>/g,'')).join(' · ');if(nl)toast(nl,3500);
+      if(G.over){busy=false;showEnd()}}}catch(e){}
+}
+function startOnline(){saveSess();P={placed:[],repl:[],sel:-1,lock:-1,hidden:false};resetClock();render();if(pollT)clearInterval(pollT);pollT=setInterval(poll,2000)}
+function shareLink(){return location.origin+location.pathname+'#room-'+ON.code}
+async function createRoom(o){
+  let r;try{r=await api('POST','api/room',{name:o.n1})}catch(e){toast('לא הצלחנו לפתוח חדר. בדקו את החיבור');return}
+  ON={code:r.code,seat:0,key:r.key,v:0};saveSess();
+  let waiting=true;
+  dlg(`<h2>החדר מוכן</h2><p>שלחו לחבר את הקוד, או את הקישור. המשחק יתחיל ברגע שהוא יצטרף.</p>
+    <div style="font-family:'Secular One';font-size:56px;text-align:center;letter-spacing:6px;direction:ltr">${esc(r.code)}</div>
+    <p style="direction:ltr;text-align:center;font-size:14px;overflow-wrap:anywhere">${esc(shareLink())}</p>
+    <div class="think"><span class="spin"></span>ממתינים לשחקן השני…</div>
+    <div class="row"><button id="dCopy">העתקת הקישור</button><button class="ghost" id="dN">ביטול</button></div>`,d=>{
+    d.querySelector('#dCopy').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'משחק המילים',text:'בוא/י לשחק איתי! קוד החדר: '+r.code,url:shareLink()})}else{await navigator.clipboard.writeText(shareLink());toast('הקישור הועתק')}}catch(e){}};
+    d.querySelector('#dN').onclick=()=>{waiting=false;close();leaveOnline()}});
+  while(waiting&&ON){
+    await sleep(2000);if(!waiting||!ON)return;
+    try{const s=await api('GET',`api/room/${ON.code}`);if(s.names&&s.names[1]){waiting=false;close();
+      o.n2=s.names[1];newGame(o);startOnline();toast(`${s.names[1]} הצטרף/ה! מתחילים`)}}catch(e){}
+  }
+}
+async function joinRoom(o){
+  if(!/^\d{4,6}$/.test(o.code)){toast('הקלידו את קוד החדר שקיבלתם');return}
+  let r;try{r=await api('POST',`api/room/${o.code}/join`,{name:o.n1})}catch(e){toast(e.status===404?'לא מצאנו חדר עם הקוד הזה':e.status===409?'החדר כבר מלא':'לא הצלחנו להצטרף. בדקו את החיבור');return}
+  ON={code:o.code,seat:1,key:r.key,v:0};saveSess();
+  let waiting=true;
+  dlg(`<h2>הצטרפתם לחדר ${esc(o.code)}</h2><div class="think"><span class="spin"></span>המשחק מתחיל…</div><div class="row"><button class="ghost" id="dN">ביטול</button></div>`,d=>{d.querySelector('#dN').onclick=()=>{waiting=false;close();leaveOnline()}});
+  while(waiting&&ON){
+    await sleep(1500);if(!waiting||!ON)return;
+    try{const s=await api('GET',`api/room/${ON.code}`);if(s.G){waiting=false;close();G=s.G;ON.v=s.v;save();startOnline()}}catch(e){}
+  }
+}
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+
+// ============ Setup screen ============
+function setup(){
+  close();G=null;
+  const hr=/^#room-(\d{4,6})$/.exec(location.hash);
+  const o={mode:hr&&ONLINE_OK?'online':'cpu',room:hr?'join':'create',code:hr?hr[1]:'',appeal:true,approve:true,cpuTime:0,cpuLevel:'normal',turnTime:120};
+  const seg=(id,opts,key)=>`<div class="seg" id="${id}">${opts.map(([v,t])=>`<button data-v="${v}" class="${o[key]===v?'on':''}">${t}</button>`).join('')}</div>`;
+  $('app').innerHTML=`<div class="hero"><h1>משחק המילים</h1><p>משחק מילים בעברית על לוח של עשר על עשר. משבצים מילים, אוספים נקודות ופותחים תיבות הפתעה שמחכות מסביב ללוח.</p></div>
+  <div class="dlg" style="margin:0 auto">
+    <label>מצב משחק</label>${seg('sMode',[['cpu','נגד המחשב'],['two','שני שחקנים'],...(ONLINE_OK?[['online','אונליין']]:[])],'mode')}
+    <label for="n1">שם שחקן 1</label><input id="n1" value="אני" style="width:100%">
+    <div id="onl" hidden><label>חדר אונליין</label>${seg('sRoom',[['create','פתיחת חדר חדש'],['join','הצטרפות עם קוד']],'room')}
+      <div id="joinBox" hidden><label for="rcode">קוד החדר</label><input id="rcode" inputmode="numeric" maxlength="6" autocomplete="off" style="width:100%" value="${esc(o.code||'')}"></div>
+      <p style="font-size:14px;margin:8px 0 0">מי שפותח את החדר בוחר את ההגדרות, ושולח לחבר את הקוד.</p></div>
+    <div id="two2" hidden><label for="n2">שם שחקן 2</label><input id="n2" value="שחקן 2" style="width:100%"></div>
+    <div id="cpuOpts"><label>רמת המחשב</label>${seg('sLvl',[['easy','מתחילים'],['normal','חזק']],'cpuLevel')}
+    <label>הגבלת זמן למחשב</label>${seg('sTime',[[0,'ללא'],[5,'5 שניות'],[15,'15 שניות']],'cpuTime')}</div>
+    <div class="hostOnly"><label>זמן לכל תור</label>${seg('sTurn',TT,'turnTime')}
+    <label>ערעורים</label>${seg('sApp',[[true,'מותר לערער'],[false,'בלי ערעורים']],'appeal')}</div>
+    <div id="apprOpt" hidden><label>ערעור צריך אישור של היריב</label>${seg('sAppr',[[true,'כן'],[false,'לא']],'approve')}</div>
+    <label>מוזיקת רקע</label><div class="seg" id="sMus"><button data-v="1" class="${Music.on?'on':''}">עם מוזיקה</button><button data-v="0" class="${Music.on?'':'on'}">בלי</button></div>
+    <div class="row"><button id="go">יאללה, מתחילים</button><button class="ghost" id="rl">חוקים</button></div>
+  </div>`;
+  const wire=(id,key,cast)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;o[key]=cast(b.dataset.v);$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));upd()};
+  const upd=()=>{$('two2').hidden=o.mode!=='two';$('cpuOpts').hidden=o.mode!=='cpu';$('apprOpt').hidden=o.mode!=='two'||!o.appeal;$('onl').hidden=o.mode!=='online';$('joinBox').hidden=o.room!=='join';
+    document.querySelectorAll('.hostOnly').forEach(x=>x.hidden=o.mode==='online'&&o.room==='join')};
+  upd();
+  wire('sMode','mode',String);wire('sRoom','room',String);wire('sLvl','cpuLevel',String);wire('sTime','cpuTime',Number);wire('sTurn','turnTime',Number);wire('sApp','appeal',v=>v==='true');wire('sAppr','approve',v=>v==='true');
+  $('rl').onclick=rulesDlg;
+  $('sMus').onclick=e=>{const b=e.target.closest('button');if(!b)return;Music.set(b.dataset.v==='1');$('sMus').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+  $('go').onclick=()=>{o.n1=$('n1').value.trim()||'שחקן 1';o.n2=$('n2').value.trim()||'שחקן 2';Music.start();
+    if(o.mode==='online'){o.code=$('rcode').value.trim();(o.room==='join'?joinRoom:createRoom)(o);return}
+    newGame(o)};
+}
+function resume(saved){
+  Music.start();
+  G=saved;if(G.opts.turnTime==null)G.opts.turnTime=0;P={placed:[],repl:[],sel:-1,lock:-1,hidden:G.mode==='two'};resetClock();render();
+  if(G.over)return;
+  if(G.mode==='two')handoff();else if(G.mode!=='online'&&cur().cpu)cpuTurn();
+}
+async function start(data){
+  try{await loadDict()}catch(e){$('loading').querySelector('p').textContent='טעינת המילון נכשלה. נסו לרענן את הדף.';return}
+  try{const r=await fetch('api/room/ping');ONLINE_OK=r.ok&&(await r.json()).ok===true}catch(e){ONLINE_OK=false}
+  let sess=null;try{sess=JSON.parse(localStorage.getItem('teva-online')||'null')}catch(e){}
+  if(ONLINE_OK&&sess){
+    try{const r=await api('GET',`api/room/${sess.code}`);
+      if(r.G&&!r.G.over){setup();const ok=await askDlg('משחק אונליין פתוח',`להמשיך את המשחק בחדר ${sess.code}?`,'להמשיך','משחק חדש');
+        if(ok){ON={...sess,v:r.v};G=r.G;startOnline();return}leaveOnline();setup();return}}catch(e){}
+    leaveOnline();
+  }
+  let saved=data&&data.G;
+  if(!saved){try{saved=JSON.parse(localStorage.getItem('teva-game')||'null')}catch(e){}}
+  if(saved&&!saved.over&&saved.mode!=='online'){
+    setup();askDlg('יש משחק שמור','להמשיך את המשחק מהמקום שעצרתם?','להמשיך','משחק חדש').then(ok=>{if(ok)resume(saved)});
+  }else setup();
+}
+window.TEVA={get G(){return G},has,evaluate,cpuMoveSearch,BYLEN:()=>BYLEN,openBox,resetClock:()=>resetClock(),games:{miss:gMissing,cross:gCross,anag:gAnagram,mini:gMini}};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
