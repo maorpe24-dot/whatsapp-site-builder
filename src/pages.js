@@ -545,7 +545,7 @@ const LEADS_SCRIPT = String.raw`<script>
 })();
 </script>`.replace('__STATUS__', JSON.stringify(LEAD_STATUS));
 
-export function adminPage({ costs = null, sites, users: allUsers, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], now = Date.now() }) {
+export function adminPage({ ownerDelivery = null, costs = null, sites, users: allUsers, siteUrl, msg, requireApproval, webhookUrl, verifyToken, whatsappReady, serverIp = '', porkbunReady = false, incoming = [], now = Date.now() }) {
   // Archived customers are hidden from every list and count; they sit in their own box at the bottom of the customers tab.
   const users = allUsers.filter((u) => !u.archived);
   const archived = funnelSummary(allUsers.filter((u) => u.archived), now).rows;
@@ -577,6 +577,7 @@ export function adminPage({ costs = null, sites, users: allUsers, siteUrl, msg, 
 ${msg ? `<div class="msg" style="white-space:pre-line">${esc(msg)}</div>` : ''}
 
 <section class="pane" id="p-home">
+${ownerDelivery?.status === 'failed' ? `<div class="msg" style="background:#fde2e1;border-color:#e5a3a0">🔕 <b>ההתראה האחרונה אליך לא נמסרה בוואטסאפ</b> (${esc(ownerDelivery.reason || 'סיבה לא ידועה')}). כדי לקבל התראות ב-24 השעות הקרובות, שלח לבוט הודעה כלשהי (למשל "היי") מהמספר שלך.</div>` : ''}
 ${whatsappReady ? '' : `<div class="msg" style="background:#fff3cd;border-color:#f0d58c">
   <b>וואטסאפ עוד לא מחובר.</b> בהגדרות ה-Webhook של Meta:<br>
   Callback URL: <code dir="ltr">${esc(webhookUrl)}</code><br>

@@ -18,7 +18,7 @@ import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProd
 import { socialUrl } from './generator.js';
 import { missingLegal } from './sitelegal.js';
 import { ALERT_TEMPLATE, templateParam } from './whatsapp.js';
-import { alertOwner, who } from './ownerAlert.js';
+import { alertOwner, who, ownerWindowOpen } from './ownerAlert.js';
 import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
 import { isPreview, keepSite, previewEndsShort, previewDays } from './preview.js';
@@ -154,7 +154,7 @@ export async function alertNewContact(io, msg) {
   if (!to || msg.from === to) return;
   const first = msg.text || (msg.type === 'image' ? '[תמונה]' : `[${msg.type || 'הודעה'}]`);
   const tmpl = db.getSetting('alert_template_status');
-  if (io.sendTemplate && tmpl && tmpl !== 'REJECTED') {
+  if (io.sendTemplate && tmpl && tmpl !== 'REJECTED' && !ownerWindowOpen()) {
     try {
       return await io.sendTemplate(to, ALERT_TEMPLATE.name, ALERT_TEMPLATE.lang,
         [templateParam(msg.name || 'לא ידוע', 60), templateParam(`+${msg.from}`, 20), templateParam(first, 120)]);
