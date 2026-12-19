@@ -285,6 +285,7 @@ function newGame(o){
     size:SIZE,bag:newBag(np,two?np:0,SIZE),board:Array.from({length:N},()=>Array(N).fill(null)),locks:[],cur:0,turn:0,first:true,passes:0,
     pool:shuffle(['p25','p40','p100','p1','dbl','x4','extra']),log:[],over:false,last:[],extra:[]};
   for(const p of G.players)draw(p);
+  scrollTo(0,0);
   P={placed:[],repl:[],sel:-1,lock:-1,hidden:o.mode==='two'};resetClock();
   save();render();
   if(o.mode==='two')handoff();
@@ -859,7 +860,7 @@ async function poll(){
       const nl=G.log.slice(before).map(x=>x.replace(/<[^>]+>/g,'')).join(' · ');if(nl)toast(nl,3500);
       if(G.over){busy=false;showEnd()}}}catch(e){}
 }
-function startOnline(){saveSess();P={placed:[],repl:[],sel:-1,lock:-1,hidden:false};resetClock();render();if(pollT)clearInterval(pollT);pollT=setInterval(poll,1000)}
+function startOnline(){saveSess();scrollTo(0,0);P={placed:[],repl:[],sel:-1,lock:-1,hidden:false};resetClock();render();if(pollT)clearInterval(pollT);pollT=setInterval(poll,1000)}
 function shareLink(){return (IN_APP?HOME_URL:location.origin+location.pathname)+'#room-'+ON.code}
 async function createRoom(o){
   let r;try{r=await api('POST','api/room',{name:o.n1,max:o.np})}catch(e){toast('לא הצלחנו לפתוח חדר. בדקו את החיבור');return}
@@ -942,7 +943,7 @@ function setup(){
 }
 function resume(saved){
   Music.start();
-  G=saved;if(G.opts.turnTime==null)G.opts.turnTime=0;P={placed:[],repl:[],sel:-1,lock:-1,hidden:G.mode==='two'};resetClock();render();
+  scrollTo(0,0);G=saved;if(G.opts.turnTime==null)G.opts.turnTime=0;P={placed:[],repl:[],sel:-1,lock:-1,hidden:G.mode==='two'};resetClock();render();
   if(G.over)return;
   if(G.mode==='two')handoff();else if(G.mode!=='online'&&cur().cpu)cpuTurn();
 }
