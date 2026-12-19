@@ -1632,18 +1632,68 @@ test('admin data & leads tab: import CSV (re-import keeps progress), update stat
     assert.deepEqual(await r.json(), { added: 0, updated: 1, skipped: 1 });
     r = await fetch(`${base}/admin/leads/data`, { headers: auth });
     const d = await r.json();
-    assert.equal(d.leads.length, 2);
+    assert.equal(d.leads.filter((l) => l.src !== 'בוט SiteUp').length, 2); // plus unpaid bot contacts from earlier tests
     assert.equal(d.script, 'היי, מדבר עם [שם]?');
     const l2 = d.leads.find((l) => l.id === 2);
     assert.equal(l2.s, 'interested'); assert.equal(l2.cn, 'לשלוח דוגמה'); assert.equal(l2.n, 'מנעולן "המהיר"');
     assert.equal(d.leads.find((l) => l.id === 1).a, 'שפרינצק 8');
-    assert.equal(d.stats.leads.total, 2); assert.equal(d.stats.leads.called, 1); assert.equal(d.stats.leads.positive, 1);
+    assert.equal(d.stats.leads.total, d.leads.length); assert.equal(d.stats.leads.called, 1); assert.equal(d.stats.leads.positive, 1);
     assert.equal(d.stats.site.sitesPerWeek.length, 8); assert.equal(d.stats.site.sites, db.listSites().length);
     r = await fetch(`${base}/admin/leads/export.csv`, { headers: auth });
     const buf = Buffer.from(await r.arrayBuffer());
     assert.equal(buf.subarray(0, 3).toString('hex'), 'efbbbf'); // BOM so Excel shows Hebrew
     const out = buf.toString('utf8');
     assert.match(out, /#,אזור,שם העסק/); assert.match(out, /מעוניין,לשלוח דוגמה,2026-12-20/);
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('whoever wrote to the bot and has not paid shows up as a lead to call (admin and the rep), first in the list', async () => {
+  const { botLeads } = await import('../src/leads.js');
+  const app = createApp({ io: fakeIO() });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { authorization: 'Basic ' + Buffer.from('admin:pw').toString('base64') };
+  const post = (u, body) => fetch(base + u, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = async () => (await (await fetch(`${base}/admin/leads/data`, { headers: auth })).json()).leads;
+  try {
+    // a new number stopped at "business type"; one from the CSV list wrote too; one paid; one archived; one said "הסר"
+    db.saveUser({ ...db.getUser('972541230001'), state: 'ask_category', draft: { name: 'שיווק נכסים' } });
+    db.setUserName('972541230001', 'דני');
+    await post('/admin/leads/import', { csv: '#,שם העסק,תחום,עיר,טלפון\n9001,הנגר של עכו,נגר,עכו,054-1230002\n' });
+    await post('/admin/leads/9001', { call_note: 'שיחה ראשונה' });
+    db.saveUser({ ...db.getUser('972541230002'), state: 'await_payment', draft: { name: 'נגרות עכו' } });
+    db.getUser('972541230003'); db.setApproved('972541230003', true);
+    db.getUser('972541230004'); db.setArchived('972541230004', true);
+    db.getUser('972541230005'); db.setSetting('optout:972541230005', '1');
+    db.getUser(config.admin.whatsapp);
+    let leads = await data();
+    const byPhone = (p) => leads.filter((l) => l.p === p);
+    const a = byPhone('054-1230001')[0];
+    assert.equal(a.n, 'שיווק נכסים'); assert.equal(a.src, 'בוט SiteUp'); assert.equal(a.cu, 0); assert.ok(a.bot);
+    assert.match(a.bn, /עצר ב: תחום העסק/); assert.match(a.bn, /שם בוואטסאפ: דני/);
+    assert.equal(a.f, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }), 'shows under "לחזור היום"');
+    const b = leads.filter((l) => l.p === '054-1230002');
+    assert.equal(b.length, 1, 'already a lead: not added twice');
+    assert.equal(b[0].id, 9001); assert.equal(b[0].n, 'הנגר של עכו'); assert.equal(b[0].cn, 'שיחה ראשונה'); assert.ok(b[0].bot);
+    assert.match(b[0].bn, /מחכה לתשלום או לשיחה/);
+    assert.equal(byPhone('054-1230003').length, 0, 'paid customer is not a lead');
+    assert.equal(byPhone('054-1230004').length, 0, 'archived');
+    assert.equal(byPhone('054-1230005').length, 0, 'opted out');
+    assert.ok(!leads.some((l) => l.p.replace(/\D/g, '') === '0' + config.admin.whatsapp.slice(3)), "owner's own number");
+    // loading again changes nothing; # stays; moving on in the bot refreshes the note
+    const n = leads.length;
+    db.saveUser({ ...db.getUser('972541230001'), state: 'ask_phone' });
+    leads = await data();
+    assert.equal(leads.length, n); assert.equal(byPhone('054-1230001')[0].id, a.id);
+    assert.match(byPhone('054-1230001')[0].bn, /עצר ב: טלפון לאתר/);
+    // after paying they are a customer, not "unpaid"
+    db.setApproved('972541230001', true);
+    leads = await data();
+    assert.equal(byPhone('054-1230001')[0].cu, 1);
+    assert.equal(botLeads([{ phone: '972541230009', approved: 0, state: 'new', draft: '{}', created_at: '2026-12-19 10:00:00', updated_at: '2026-12-19 10:00:00' }])[0].name, 'פנה לבוט (בלי שם)');
+    // the page shows the "פנו לבוט" filter and puts them first
+    const page = await (await fetch(`${base}/admin`, { headers: auth })).text();
+    assert.match(page, /פנו לבוט ולא שילמו/);
   } finally { server.closeAllConnections(); server.close(); }
 });
 

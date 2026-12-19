@@ -109,7 +109,7 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
   if (!db.prepare('PRAGMA table_info(expenses)').all().some((c) => c.name === 'ref')) db.exec('ALTER TABLE expenses ADD COLUMN ref TEXT');
   // Who updated a lead (a sales rep's id; 0/null = the admin) and the commission of a deal a rep closed.
   const leadCols = db.prepare('PRAGMA table_info(leads)').all().map((c) => c.name);
-  for (const [c, t] of [['updated_by', 'INTEGER'], ['closed_by', 'INTEGER'], ['closed_at', 'TEXT'], ['commission', 'REAL'], ['commission_paid', 'TEXT'], ['commission_pct', 'REAL'], ['deal_amount', 'REAL']]) {
+  for (const [c, t] of [['updated_by', 'INTEGER'], ['closed_by', 'INTEGER'], ['closed_at', 'TEXT'], ['commission', 'REAL'], ['commission_paid', 'TEXT'], ['commission_pct', 'REAL'], ['deal_amount', 'REAL'], ['bot_at', 'TEXT'], ['bot_note', 'TEXT']]) {
     if (!leadCols.includes(c)) db.exec(`ALTER TABLE leads ADD COLUMN ${c} ${t}`);
   }
   if (!db.prepare('PRAGMA table_info(callers)').all().some((c) => c.name === 'kind')) db.exec("ALTER TABLE callers ADD COLUMN kind TEXT NOT NULL DEFAULT 'pct'");
@@ -266,6 +266,32 @@ export function markProcessed(id) {
 // ---------- leads (potential customers, imported from CSV) ----------
 export const listLeads = () => db.prepare('SELECT * FROM leads ORDER BY id').all();
 export const getLead = (id) => db.prepare('SELECT * FROM leads WHERE id = ?').get(id) || null;
+
+/**
+ * Someone who wrote to the bot and hasn't paid becomes a lead for the sales reps to call.
+ * New number: a lead is added at the end of the list (its # never changes). Already a lead
+ * (e.g. from the CSV): it is marked as a bot contact and keeps its name and call progress.
+ * The first time, the follow-up date is set to today so it shows under "לחזור היום".
+ * `note` (where they stopped in the bot) is refreshed every time.
+ */
+export function upsertBotLead({ phone, phone_key, name, trade, city, note, at, today }) {
+  const l = db.prepare('SELECT * FROM leads WHERE phone_key = ? ORDER BY id LIMIT 1').get(phone_key);
+  if (!l) {
+    const id = (db.prepare('SELECT MAX(id) AS m FROM leads').get().m || 0) + 1;
+    db.prepare(`INSERT INTO leads (id, name, trade, city, phone, phone_key, source, follow_up, bot_at, bot_note) VALUES (?, ?, ?, ?, ?, ?, 'בוט SiteUp', ?, ?, ?)`)
+      .run(id, name, trade || null, city || null, phone, phone_key, today, at, note || null);
+    return 'added';
+  }
+  if (!l.bot_at) {
+    db.prepare(`UPDATE leads SET bot_at = ?, bot_note = ?, follow_up = CASE WHEN status IN ('closed', 'no', 'dnc') THEN follow_up ELSE COALESCE(follow_up, ?) END WHERE id = ?`).run(at, note || null, today, l.id);
+    return 'marked';
+  }
+  if (l.bot_note !== (note || null) || (l.source === 'בוט SiteUp' && (l.name !== name || (l.trade || null) !== (trade || null)))) {
+    db.prepare(`UPDATE leads SET bot_note = ?, name = CASE WHEN source = 'בוט SiteUp' THEN ? ELSE name END, trade = CASE WHEN source = 'בוט SiteUp' THEN COALESCE(?, trade) ELSE trade END WHERE id = ?`).run(note || null, name, trade || null, l.id);
+    return 'updated';
+  }
+  return null;
+}
 
 /**
  * Adds or refreshes leads. A row keeps its number (#) so call progress survives a re-import;

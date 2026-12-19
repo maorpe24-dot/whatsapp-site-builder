@@ -7,6 +7,8 @@
  * from the admin and lives only in the server's database.
  */
 
+import { stageOf, ilTime } from './funnel.js';
+
 export const LEAD_STATUS = [
   ['', 'טרם התקשרו'],
   ['noans', 'אין מענה'],
@@ -105,7 +107,7 @@ function perWeek(items, getTime, now, weeks = 8) {
 
 /** Everything the "data & leads" tab shows, computed from the DB rows. */
 export function analytics({ leads = [], users = [], sites = [], now = Date.now() }) {
-  const userPhones = new Set(users.map((u) => u.phone));
+  const userPhones = new Set(users.filter((u) => u.approved).map((u) => u.phone)); // paid customers only (unpaid bot contacts are leads)
   const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   const byStatus = Object.fromEntries(LEAD_STATUS_KEYS.map((k) => [k, 0]));
   for (const l of leads) byStatus[l.status || '']++;
@@ -153,4 +155,31 @@ export function leadsToCsv(leads) {
   const head = ['#', 'אזור', 'שם העסק', 'תחום', 'עיר', 'כתובת', 'טלפון', 'סטטוס', 'הערות שיחה', 'מעקב', 'ניסיונות', 'שיחה אחרונה', 'מקור', 'הערה'];
   const rows = leads.map((l) => [l.id, l.region, l.name, l.trade, l.city, l.address, l.phone, label[l.status || ''], l.call_note, l.follow_up, l.attempts, l.last_call, l.source, l.note]);
   return '﻿' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+/** Israeli display form: 972501234567 -> 050-1234567. */
+export function localPhone(intl) {
+  const d = String(intl || '').replace(/\D/g, '');
+  const local = d.startsWith('972') ? `0${d.slice(3)}` : d;
+  return local.length === 10 ? `${local.slice(0, 3)}-${local.slice(3)}` : local;
+}
+
+/**
+ * People who wrote to the bot and haven't paid (not approved), as leads for the sales reps.
+ * Archived customers and numbers in `exclude` (the owner's own number, "הסר" opt-outs) are left out.
+ */
+export function botLeads(users, { exclude = new Set(), now = Date.now() } = {}) {
+  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+  return users.filter((u) => !u.approved && !u.archived && !exclude.has(u.phone)).map((u) => {
+    let d = {};
+    try { d = typeof u.draft === 'string' ? JSON.parse(u.draft || '{}') : (u.draft || {}); } catch {}
+    const stage = stageOf(u.state).label;
+    return {
+      phone: localPhone(u.phone), phone_key: phoneKey(u.phone),
+      name: d.name || u.name || 'פנה לבוט (בלי שם)',
+      trade: d.category || null, city: d.area || null,
+      note: `🤖 כתב לבוט ב-${ilTime(u.created_at)} · עצר ב: ${stage} · פעילות אחרונה ${ilTime(u.updated_at)}${u.name && d.name ? ` · שם בוואטסאפ: ${u.name}` : ''}`,
+      at: u.created_at, today,
+    };
+  });
 }
