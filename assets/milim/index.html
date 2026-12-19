@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>משחק המילים</title>
-<meta name="claude:search" content="משחק המילים הוא משחק מילים בעברית עם שעון לכל תור ומוזיקת רקע בעיבוד אלקטרוני לבדינרי של באך לשני שחקנים או נגד המחשב, על לוח של עשר על עשר משבצות. משבצים מילים מתוך שמונה אותיות, נגד המחשב, מול חבר על אותו מכשיר או אונליין,, צוברים נקודות ופותחים תיבות הפתעה שמסביב ללוח עם בונוסים ומשחקוני מילים קצרים בזמן. משחק לוח מילים בסגנון שבץ נא, בעיצוב שזיף וזהב.">
+<meta name="claude:search" content="משחק המילים הוא משחק מילים בעברית עם שעון לכל תור ומוזיקת רקע בעיבוד אלקטרוני לבדינרי של באך, לשניים עד ארבעה שחקנים או נגד המחשב, על לוח של עשר על עשר משבצות. משבצים מילים מתוך שמונה אותיות, נגד המחשב, מול חבר על אותו מכשיר או אונליין,, צוברים נקודות ופותחים תיבות הפתעה שמסביב ללוח עם בונוסים ומשחקוני מילים קצרים בזמן. משחק לוח מילים בסגנון שבץ נא, בעיצוב שזיף וזהב.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#6a1f55">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,7 +37,11 @@ header.top h1{white-space:nowrap;font-size:clamp(24px,6.5vw,42px);color:var(--go
 header.top .sub{color:var(--muted);font-size:14px}
 .game{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 @media(min-width:900px){.game{grid-template-columns:minmax(0,600px) minmax(0,1fr);align-items:start}}
-.scores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.scores{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:10px}
+.scores.many{gap:6px}.scores.many .sc{padding:6px 8px;border-radius:12px}.scores.many .pt{font-size:24px}.scores.many .nm{font-size:14px}.scores.many .ex{font-size:11px!important}
+.spec{position:fixed;inset:0;background:rgba(20,3,16,.6);display:grid;place-items:center;z-index:15;padding:16px}
+.spec .who{font-size:15px;color:light-dark(#6a1f55,var(--gold));font-weight:700;margin-bottom:4px}
+.spec .res{font-weight:800;font-size:20px;text-align:center;margin:8px 0}
 .sc{background:var(--bg2);border-radius:16px;padding:10px 14px;position:relative;border:2px solid transparent}
 .sc.on{border-color:var(--gold);box-shadow:0 0 0 4px rgba(255,201,60,.18)}
 .sc .nm{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -236,13 +240,17 @@ document.addEventListener('pointerdown',()=>{if(G&&Music.on)Music.start()},{once
 let G=null;           // saved game state (plain JSON)
 let P={placed:[],repl:[],sel:-1,lock:-1,hidden:false}; // pending UI state
 let busy=false, hurry=false, uiMsg='';
-function newBag(jokers){const b=[];for(const l of LET)for(let i=0;i<CNT[l];i++)b.push({l,j:false});for(let i=0;i<jokers;i++)b.push({l:'',j:true});return shuffle(b)}
+// 32 letters per player: the 64-letter set for two, one and a half sets for three, two sets for four
+function bagLetters(np){const one=[];for(const l of LET)for(let i=0;i<CNT[l];i++)one.push(l);const out=[];
+  for(let k=0;k<Math.floor(np/2);k++)out.push(...one);if(np%2)out.push(...one.filter((_,i)=>i%2===0));return out}
+function newBag(np,jokers){const b=bagLetters(np).map(l=>({l,j:false}));for(let i=0;i<jokers;i++)b.push({l:'',j:true});return shuffle(b)}
+const pnum=()=>G.players.length;
 function newGame(o){
-  const two=o.mode!=='cpu';
+  const two=o.mode!=='cpu',np=Math.min(4,Math.max(2,o.np||2));
+  const names=two?Array.from({length:np},(_,i)=>(o.names&&o.names[i])||'שחקן '+(i+1)):[o.n1||'שחקן 1',...Array.from({length:np-1},(_,i)=>np===2?'המחשב':'מחשב '+(i+1))];
   G={mode:o.mode,opts:{appeal:o.appeal,approve:o.approve,cpuTime:o.cpuTime,cpuLevel:o.cpuLevel,turnTime:o.turnTime},
-    players:[{name:o.n1||'שחקן 1',score:0,rack:[],cpu:false,appeals:3,locks:two?[3,3,5]:[],dbl:0,quad:false},
-             {name:two?(o.n2||'שחקן 2'):'המחשב',score:0,rack:[],cpu:!two,appeals:3,locks:two?[3,3,5]:[],dbl:0,quad:false}],
-    bag:newBag(two?2:0),board:Array.from({length:N},()=>Array(N).fill(null)),locks:[],cur:0,turn:0,first:true,passes:0,
+    players:names.map((name,i)=>({name,score:0,rack:[],cpu:!two&&i>0,appeals:3,locks:two?[3,3,5]:[],dbl:0,quad:false})),
+    bag:newBag(np,two?np:0),board:Array.from({length:N},()=>Array(N).fill(null)),locks:[],cur:0,turn:0,first:true,passes:0,
     pool:shuffle(['p25','p40','p100','p1','dbl','x4','extra']),log:[],over:false,last:[],extra:[]};
   for(const p of G.players)draw(p);
   P={placed:[],repl:[],sel:-1,lock:-1,hidden:o.mode==='two'};resetClock();
@@ -253,7 +261,7 @@ function newGame(o){
 function draw(p){while(p.rack.length<RACK&&G.bag.length)p.rack.push(G.bag.pop())}
 function save(){try{localStorage.setItem('teva-game',JSON.stringify(G))}catch(e){}}
 window.claude?.hot?.snapshot?.(()=>({G}));
-const cur=()=>G.players[G.cur], opp=()=>G.players[1-G.cur];
+const cur=()=>G.players[G.cur];
 const canPlay=()=>!!G&&!G.players[G.cur].cpu&&(G.mode!=='online'||(ON&&G.cur===ON.seat));
 const lockedAt=(r,c)=>G.locks.find(k=>k.r===r&&k.c===c);
 const usable=(r,c)=>(inner(r,c)||isBox(r,c));
@@ -323,7 +331,7 @@ function render(){
     const cls=(P.sel===i?'sel':'')+(usedRi.has(i)?' used':'');
     return `<div class="tile ${cls}${t.j?' jk':''}" data-ri="${i}" role="button" tabindex="0" aria-label="${t.j?'ג׳וקר':t.l}">${t.j?'★':esc(t.l)}<small>${t.j?0:VAL[t.l]}</small></div>`}).join('');
   const sc=G.players.map((q,i)=>`<div class="sc ${i===G.cur&&!G.over?'on':''}"><div class="nm">${esc(q.name)}${q.dbl>0?`<span class="badge">כפול ×${q.dbl}</span>`:''}${q.quad?'<span class="badge b2">תור פי 4</span>':''}</div><div class="pt">${q.score}</div>
-    <div style="font-size:13px;color:var(--muted)">${G.opts.appeal?`ערעורים: ${q.appeals}`:''}${q.locks.length?` · מנעולים: ${q.locks.join(', ')}`:''}</div></div>`).join('');
+    <div class="ex" style="font-size:13px;color:var(--muted)">${G.players.length>2?`${G.opts.appeal?`ערעורים: ${q.appeals}`:''}${q.locks.length?`<br>🔒 ${q.locks.join(',')}`:''}`:`${G.opts.appeal?`ערעורים: ${q.appeals}`:''}${q.locks.length?` · מנעולים: ${q.locks.join(', ')}`:''}`}</div></div>`).join('');
   const preview=P.placed.length?evaluate(G.board,pendingCells(),G.first):null;
   const pv=preview&&!preview.err?`במהלך: ${preview.words.map(w=>pretty(w.w)).join(', ')} · ${preview.score*mult(p)} נק׳`:'';
   const canAct=meHuman&&!busy&&!G.over&&!P.hidden;
@@ -331,7 +339,7 @@ function render(){
   <header class="top"><div><h1>משחק המילים</h1><div class="sub">${online&&ON?`חדר ${esc(ON.code)} · מחובר`:'משחק מילים עם תיבות הפתעה'}</div></div>
     <div style="display:flex;gap:6px"><button class="ghost" id="bMusic" aria-label="${Music.on?'השתקת מוזיקה':'הפעלת מוזיקה'}" style="${Music.on?'':'opacity:.45;text-decoration:line-through'}">♪</button><button class="ghost" id="bRules">חוקים</button><button class="ghost" id="bNew">חדש</button></div></header>
   <div class="game"><div>
-    <div class="scores">${sc}</div>
+    <div class="scores${G.players.length>2?' many':''}" style="--n:${G.players.length}">${sc}</div>
     <div class="meta"><span>${G.over?'המשחק הסתיים':(p.cpu?'המחשב חושב…':(online&&!meHuman?`ממתינים ל${esc(p.name)}…`:`תור: ${esc(p.name)}`))}</span><span id="tclock" aria-live="off"></span><span>בקופה: ${G.bag.length} אותיות</span></div>
     <div class="boardwrap"><div id="board">${cells}</div></div>
     <div class="rack ${showRack?'':'hidden'}" id="rack">${rack}</div>
@@ -366,7 +374,7 @@ function bind(){
   const on=(id,f)=>{const b=$(id);if(b)b.addEventListener('click',f)};
   on('bOk',commit);on('bBack',()=>{clearPending();render()});
   on('bShuf',()=>{if(P.placed.length||P.repl.length)clearPending();shuffle(cur().rack);P.sel=-1;render()});
-  on('bSwap',swapDlg);on('bPass',()=>confirmDlg('לוותר על התור?','התור יעבור ליריב בלי נקודות.',()=>{clearPending();G.passes++;addLog(`<b>${esc(cur().name)}</b> ויתר/ה על התור`);endTurn()}));
+  on('bSwap',swapDlg);on('bPass',()=>confirmDlg('לוותר על התור?','התור יעבור לשחקן הבא בלי נקודות.',()=>{clearPending();G.passes++;addLog(`<b>${esc(cur().name)}</b> ויתר/ה על התור`);endTurn()}));
   on('bLock',()=>{P.lock=P.lock>=0?-1:0;if(P.lock>=0)lockDlg();else render()});
   on('bQuery',queryDlg);on('bTime',timeDlg);on('bTable',tableDlg);on('bEnd',()=>confirmDlg('לסיים את המשחק?','המנצח יהיה מי שצבר יותר נקודות עד עכשיו.',()=>finish()));
   on('bNew',()=>confirmDlg('להתחיל משחק חדש?',G.mode==='online'?'תצאו מהחדר האונליין.':'המשחק הנוכחי יימחק.',()=>{leaveOnline();setup()}));on('bRules',rulesDlg);
@@ -417,13 +425,13 @@ async function commit(){
     const bw=ev.bad.map(x=>pretty(x.w)).join(', ');
     let ok=false;
     if(ev.bad.length===1&&G.opts.appeal&&p.appeals>0){
-      ok=await askDlg('המילה לא נמצאה במילון',`המילה "${bw}" לא מתקבלת. אפשר לערער (נותרו ${p.appeals} ערעורים). אם לא תערערו, האותיות יחזרו והתור יעבור ליריב.`,'לערער','לוותר על התור');
+      ok=await askDlg('המילה לא נמצאה במילון',`המילה "${bw}" לא מתקבלת. אפשר לערער (נותרו ${p.appeals} ערעורים). אם לא תערערו, האותיות יחזרו והתור יעבור לשחקן הבא.`,'לערער','לוותר על התור');
       if(ok){p.appeals--;
-        if(G.mode==='two'&&G.opts.approve){ok=await askDlg('אישור ערעור',`${opp().name}, האם לקבל את המילה "${bw}"?`,'לקבל','לדחות');}
+        if(G.mode==='two'&&G.opts.approve){ok=await askDlg('אישור ערעור',`${pnum()>2?'שאר השחקנים':G.players[(G.cur+1)%pnum()].name}, האם לקבל את המילה "${bw}"?`,'לקבל','לדחות');}
         if(ok){EXTRA.add(ev.bad[0].w);addLog(`<b>${esc(p.name)}</b> ערער/ה והמילה "${esc(bw)}" אושרה`)}
         else addLog(`הערעור של <b>${esc(p.name)}</b> על "${esc(bw)}" נדחה`)}
     }else{
-      await askDlg('המילה לא התקבלה',ev.bad.length>1?`המילים ${bw} לא נמצאו במילון, ולכן אי אפשר לערער. התור עובר ליריב.`:`המילה "${bw}" לא נמצאה במילון. התור עובר ליריב.`,'הבנתי');
+      await askDlg('המילה לא התקבלה',ev.bad.length>1?`המילים ${bw} לא נמצאו במילון, ולכן אי אפשר לערער. התור עובר לשחקן הבא.`:`המילה "${bw}" לא נמצאה במילון. התור עובר לשחקן הבא.`,'הבנתי');
     }
     if(!ok){clearPending();addLog(`<b>${esc(p.name)}</b> ניסה/תה "${esc(bw)}" והמילה נפסלה`);G.passes=0;endTurn();return}
   }
@@ -455,9 +463,9 @@ function endTurn(){
   G.locks.forEach(k=>k.left--);G.locks=G.locks.filter(k=>k.left>0);
   G.turn++;
   const p=cur();
-  if(G.passes>=4){finish();return}
+  if(G.passes>=2*pnum()){finish();return}
   if(G.extra.length&&G.extra[0]===G.cur){G.extra.shift();toast(`${p.name} מקבל/ת תור נוסף!`)}
-  else{G.cur=1-G.cur;}
+  else{G.cur=(G.cur+1)%pnum();}
   P={placed:[],repl:[],sel:-1,lock:-1,hidden:G.mode==='two'};uiMsg='';resetClock();
   save();render();
   if(G.mode==='online')push();
@@ -469,9 +477,9 @@ function finish(){
   showEnd();
 }
 function showEnd(){
-  const [a,b]=G.players;
-  const t=a.score===b.score?'תיקו!':`${(a.score>b.score?a:b).name} ניצח/ה!`;
-  dlg(`<h2>${esc(t)}</h2><p>${esc(a.name)}: ${a.score} נקודות</p><p>${esc(b.name)}: ${b.score} נקודות</p><div class="row"><button id="dNew">משחק חדש</button><button class="ghost" id="dClose">לצפייה בלוח</button></div>`,
+  const ps=G.players.slice().sort((a,b)=>b.score-a.score),top=ps.filter(q=>q.score===ps[0].score);
+  const t=top.length>1?(top.length===ps.length?'תיקו!':`תיקו בין ${top.map(q=>q.name).join(' ו')}!`):`${top[0].name} ניצח/ה!`;
+  dlg(`<h2>${esc(t)}</h2>${ps.map((q,i)=>`<p>${ps.length>2?(i+1)+'. ':''}${esc(q.name)}: ${q.score} נקודות</p>`).join('')}<div class="row"><button id="dNew">משחק חדש</button><button class="ghost" id="dClose">לצפייה בלוח</button></div>`,
     d=>{d.querySelector('#dNew').onclick=()=>{close();leaveOnline();setup()};d.querySelector('#dClose').onclick=close});
 }
 function handoff(){
@@ -495,7 +503,7 @@ async function openBox(p){
   if(info[kind]){
     const [t,d,v]=info[kind];p.score+=v;
     if(kind==='dbl')p.dbl+=2;if(kind==='x4'){p.quad=true;G.extra.push(G.cur)}if(kind==='extra')G.extra.push(G.cur);
-    addLog(`🎁 <b>${esc(p.name)}</b> פתח/ה תיבה: ${esc(t)}`);render();
+    addLog(`🎁 <b>${esc(p.name)}</b> פתח/ה תיבה: ${esc(t)}`);render();if(!p.cpu)liveSet({k:'box',t,done:true});
     await askDlg(`תיבת הפתעה: ${t}`,`${p.cpu?'המחשב פתח תיבה. ':''}${d}`,'יופי');return}
   const gained=await({miss:gMissing,cross:gCross,anag:gAnagram,mini:gMini})[kind]();
   p.score+=gained;addLog(`🎁 <b>${esc(p.name)}</b> משחקון מילים: <b>+${gained}</b>`);render();
@@ -517,8 +525,9 @@ function gMissing(){
       <div class="timer"><i id="tb"></i></div><div style="text-align:center">נותרו <span id="tsec">30</span> שניות</div>
       <div class="mini3">${words.map((w,i)=>`<div class="mw">${[...w].map((ch,j)=>j===pos[i]?'<div class="tile blank">?</div>':tileHtml({l:ch})).join('')}</div>`).join('')}</div>
       ${keysHtml()}<div class="row"><button id="dOk" disabled>אישור</button></div>`,d=>{
-      d.querySelectorAll('.keys button').forEach(b=>b.onclick=()=>{sel=b.dataset.k;d.querySelectorAll('.keys button').forEach(x=>x.classList.toggle('on',x===b));d.querySelector('#dOk').disabled=false;d.querySelectorAll('.blank').forEach(x=>x.textContent=sel)});
-      const done=async ok=>{stop();close();const pts=ok?100:0;await askDlg(ok?'נכון!':'לא הפעם',`${ok?'':'האות הייתה '+X+'. '}המילים: ${words.map(pretty).join(', ')}. ${ok?'קיבלתם 100 נקודות.':''}`,'המשך');res(pts)};
+      const t0=Date.now(),snap=(x={})=>liveSet({k:'miss',sec:30,left:30-(Date.now()-t0)/1000,words:words.map((w,i)=>[...w].map((ch,j)=>j===pos[i]?'':ch)),sel,...x});snap();
+      d.querySelectorAll('.keys button').forEach(b=>b.onclick=()=>{sel=b.dataset.k;d.querySelectorAll('.keys button').forEach(x=>x.classList.toggle('on',x===b));d.querySelector('#dOk').disabled=false;d.querySelectorAll('.blank').forEach(x=>x.textContent=sel);snap()});
+      const done=async ok=>{stop();close();const pts=ok?100:0;snap({done:true,ok,pts,sol:X,full:words.map(pretty)});await askDlg(ok?'נכון!':'לא הפעם',`${ok?'':'האות הייתה '+X+'. '}המילים: ${words.map(pretty).join(', ')}. ${ok?'קיבלתם 100 נקודות.':''}`,'המשך');res(pts)};
       d.querySelector('#dOk').onclick=()=>done(sel===X);
       stop=timerRun(30,d.querySelector('#tb'),()=>done(false));
     })});
@@ -537,8 +546,9 @@ function gCross(){
     dlg(`<h2>שתי וערב</h2><p>מילה אחת במאוזן ומילה אחת במאונך, ואות האמצע משותפת לשתיהן. 20 שניות, פרס: 40 נקודות.</p>
       <div class="timer"><i id="tb"></i></div><div style="text-align:center">נותרו <span id="tsec">20</span> שניות</div>
       <div class="cross">${g}</div>${keysHtml()}<div class="row"><button id="dOk" disabled>אישור</button></div>`,d=>{
-      d.querySelectorAll('.keys button').forEach(btn=>btn.onclick=()=>{sel=btn.dataset.k;d.querySelectorAll('.keys button').forEach(x=>x.classList.toggle('on',x===btn));d.querySelector('#dOk').disabled=false;d.querySelector('.blank').textContent=sel});
-      const done=async ok=>{stop();close();await askDlg(ok?'נכון!':'לא הפעם',`המילים: ${pretty(a)} ו${pretty(b)}. ${ok?'קיבלתם 40 נקודות.':''}`,'המשך');res(ok?40:0)};
+      const t0=Date.now(),blank=w=>[...w].map((ch,j)=>j===2?'':ch),snap=(x={})=>liveSet({k:'cross',sec:20,left:20-(Date.now()-t0)/1000,a:blank(a),b:blank(b),sel,...x});snap();
+      d.querySelectorAll('.keys button').forEach(btn=>btn.onclick=()=>{sel=btn.dataset.k;d.querySelectorAll('.keys button').forEach(x=>x.classList.toggle('on',x===btn));d.querySelector('#dOk').disabled=false;d.querySelector('.blank').textContent=sel;snap()});
+      const done=async ok=>{stop();close();snap({done:true,ok,pts:ok?40:0,sol:X,full:[pretty(a),pretty(b)]});await askDlg(ok?'נכון!':'לא הפעם',`המילים: ${pretty(a)} ו${pretty(b)}. ${ok?'קיבלתם 40 נקודות.':''}`,'המשך');res(ok?40:0)};
       d.querySelector('#dOk').onclick=()=>done(sel===X);
       stop=timerRun(20,d.querySelector('#tb'),()=>done(false));
     })});
@@ -547,8 +557,9 @@ function gAnagram(){
   const L=4+rnd(4);const prize={4:30,5:50,6:75,7:100}[L];
   const pool=(BYLEN[L]||[]).slice(0,6000);const w=pick(pool);
   let letters=shuffle([...w]);if(letters.join('')===w)letters.reverse();
-  return new Promise(res=>{const ans=[];let stop;
-    const draw_=d=>{d.querySelector('.ans').innerHTML=Array.from({length:L},(_,i)=>ans[i]!=null?tileHtml({l:letters[ans[i]]}):'<div class="slot"></div>').join('');
+  return new Promise(res=>{const ans=[];let stop;const t0=Date.now();
+    const snap=(x={})=>liveSet({k:'anag',sec:45,left:45-(Date.now()-t0)/1000,n:L,prize,letters,ans:ans.map(i=>letters[i]),used:letters.map((_,i)=>ans.includes(i)),...x});
+    const draw_=d=>{snap();d.querySelector('.ans').innerHTML=Array.from({length:L},(_,i)=>ans[i]!=null?tileHtml({l:letters[ans[i]]}):'<div class="slot"></div>').join('');
       d.querySelector('.mrack').innerHTML=letters.map((l,i)=>`<div class="tile ${ans.includes(i)?'used':''}" data-i="${i}">${l}<small>${VAL[l]}</small></div>`).join('')};
     dlg(`<h2>מילה מבולבלת</h2><p>סדרו את האותיות למילה. ${L} אותיות, 45 שניות, פרס: ${prize} נקודות.</p>
       <div class="timer"><i id="tb"></i></div><div style="text-align:center">נותרו <span id="tsec">45</span> שניות</div>
@@ -556,7 +567,7 @@ function gAnagram(){
       draw_(d);
       d.querySelector('.mrack').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const i=+t.dataset.i;if(ans.includes(i)||ans.length>=L)return;ans.push(i);draw_(d)};
       d.querySelector('#dDel').onclick=()=>{ans.pop();draw_(d)};
-      const done=async()=>{stop();close();const guess=ans.map(i=>letters[i]).join('');const ok=guess.length===L&&(guess===w||has(guess));
+      const done=async()=>{stop();close();const guess=ans.map(i=>letters[i]).join('');const ok=guess.length===L&&(guess===w||has(guess));snap({done:true,ok,pts:ok?prize:0,sol:pretty(ok?guess:w)});
         await askDlg(ok?'כל הכבוד!':'לא הפעם',ok?`"${pretty(guess)}" נכון. קיבלתם ${prize} נקודות.`:`המילה הייתה "${pretty(w)}".`,'המשך');res(ok?prize:0)};
       d.querySelector('#dOk').onclick=done;
       stop=timerRun(45,d.querySelector('#tb'),done);
@@ -566,9 +577,10 @@ function gMini(){
   const bag=[];for(const l of LET)for(let i=0;i<CNT[l];i++)bag.push(l);
   const letters=Array.from({length:16},()=>pick(bag));
   const R=5,C=10;const grid=Array.from({length:R},()=>Array(C).fill(-1));
-  return new Promise(res=>{let sel=-1,stop;
+  return new Promise(res=>{let sel=-1,stop;const t0=Date.now();
     const used=()=>new Set(grid.flat().filter(x=>x>=0));
-    const draw_=d=>{const u=used();
+    const snap=(x={})=>{const u=used();liveSet({k:'mini',sec:60,left:60-(Date.now()-t0)/1000,grid:grid.map(row=>row.map(v=>v>=0?letters[v]:'')),rack:letters,used:letters.map((_,i)=>u.has(i)),...x})};
+    const draw_=d=>{const u=used();snap();
       d.querySelector('.mb').innerHTML=grid.map((row,r)=>row.map((v,c)=>`<div class="c" data-r="${r}" data-c="${c}">${v>=0?tileHtml({l:letters[v]}):''}</div>`).join('')).join('');
       d.querySelector('.mrack').innerHTML=letters.map((l,i)=>`<div class="tile ${u.has(i)?'used':''} ${sel===i?'sel':''}" data-i="${i}">${l}<small>${VAL[l]}</small></div>`).join('')};
     dlg(`<h2>לוח אישי</h2><p>יש לכם דקה אחת לשבץ מילים בלוח הקטן, איך שתרצו. כל המילים (במאוזן ובמאונך) חייבות להיות חוקיות, אחרת הבונוס מתאפס. הניקוד: סכום ערכי האותיות של כל המילים.</p>
@@ -582,7 +594,7 @@ function gMini(){
         const ws=[];const at=(r,c)=>r>=0&&r<R&&c>=0&&c<C&&grid[r][c]>=0?letters[grid[r][c]]:null;
         for(let r=0;r<R;r++){let s='';for(let c=0;c<=C;c++){const l=at(r,c);if(l)s+=l;else{if(s.length>1)ws.push(s);s=''}}}
         for(let c=0;c<C;c++){let s='';for(let r=0;r<=R;r++){const l=at(r,c);if(l)s+=l;else{if(s.length>1)ws.push(s);s=''}}}
-        const bad=ws.filter(w=>!has(w));const pts=bad.length?0:ws.reduce((s,w)=>s+[...w].reduce((a,l)=>a+VAL[l],0),0);
+        const bad=ws.filter(w=>!has(w));const pts=bad.length?0:ws.reduce((s,w)=>s+[...w].reduce((a,l)=>a+VAL[l],0),0);snap({done:true,ok:!bad.length&&ws.length>0,pts,full:ws.map(pretty),bad:bad.map(pretty)});
         await askDlg(bad.length?'אוי, יש מילה לא חוקית':(ws.length?'כל הכבוד!':'לא שובצו מילים'),bad.length?`המילים ${bad.map(pretty).join(', ')} לא נמצאו במילון, ולכן הבונוס מתאפס.`:`${ws.length?'המילים: '+ws.map(pretty).join(', ')+'. ':''}קיבלתם ${pts} נקודות.`,'המשך');res(pts)};
       d.querySelector('#dOk').onclick=done;
       stop=timerRun(60,d.querySelector('#tb'),done);
@@ -687,7 +699,7 @@ setInterval(()=>{
   if(el){el.textContent=`⏱ ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;el.style.color=t<=15?'#ff6b6b':'';el.style.fontWeight=t<=15?'800':''}
   if(timeLeft<=0&&!paused){clearPending();G.passes++;addLog(`<b>${esc(p.name)}</b>: נגמר הזמן, התור עבר`);toast(`נגמר הזמן של ${p.name}`);endTurn()}
 },250);
-function timeDlg(){dlg(`<h2>זמן לכל תור</h2><p>כמה זמן יש לכל שחקן לשבץ מילה. כשהזמן נגמר, האותיות חוזרות למדף והתור עובר ליריב. השעון עוצר בזמן חלונות ומשחקוני בונוס.</p>
+function timeDlg(){dlg(`<h2>זמן לכל תור</h2><p>כמה זמן יש לכל שחקן לשבץ מילה. כשהזמן נגמר, האותיות חוזרות למדף והתור עובר לשחקן הבא. השעון עוצר בזמן חלונות ומשחקוני בונוס.</p>
   <div class="seg" id="tSeg">${TT.map(([v,t])=>`<button data-v="${v}" class="${G.opts.turnTime===v?'on':''}">${t}</button>`).join('')}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{
   d.querySelector('#tSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;G.opts.turnTime=+b.dataset.v;resetClock();save();d.querySelectorAll('#tSeg button').forEach(x=>x.classList.toggle('on',x===b))};
   d.querySelector('#dN').onclick=()=>{close();render()}})}
@@ -708,7 +720,7 @@ function queryDlg(){dlg(`<h2>שאילתא</h2><p>בדקו אם מילה מתקב
 function tableDlg(){const c={};for(const t of G.bag)c[t.j?'★':t.l]=(c[t.j?'★':t.l]||0)+1;
   dlg(`<h2>טבלת אותיות</h2><p>מה נשאר בקופה (${G.bag.length} אותיות):</p><div class="ltab">${[...LET,'★'].filter(l=>l!=='★'||c['★']).map(l=>`<div><b>${l}</b>${c[l]||0} · ${l==='★'?0:VAL[l]} נק׳</div>`).join('')}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{d.querySelector('#dN').onclick=close})}
 function swapDlg(){const p=cur();clearPending();render();const sel=new Set();
-  dlg(`<h2>החלפת אותיות</h2><p>בחרו אילו אותיות להחזיר לקופה. כל החלפה עולה 25 נקודות, והתור עובר ליריב.</p><div class="mrack" id="sw"></div><div class="row"><button id="dY" disabled>החלפה</button><button class="ghost" id="dN">ביטול</button></div>`,d=>{
+  dlg(`<h2>החלפת אותיות</h2><p>בחרו אילו אותיות להחזיר לקופה. כל החלפה עולה 25 נקודות, והתור עובר לשחקן הבא.</p><div class="mrack" id="sw"></div><div class="row"><button id="dY" disabled>החלפה</button><button class="ghost" id="dN">ביטול</button></div>`,d=>{
     const dr=()=>{d.querySelector('#sw').innerHTML=p.rack.map((t,i)=>`<div class="tile ${sel.has(i)?'sel':''}" data-i="${i}">${t.j?'★':t.l}<small>${t.j?0:VAL[t.l]}</small></div>`).join('');d.querySelector('#dY').disabled=!sel.size||sel.size>G.bag.length};dr();
     d.querySelector('#sw').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const i=+t.dataset.i;sel.has(i)?sel.delete(i):sel.add(i);dr()};
     d.querySelector('#dN').onclick=close;
@@ -718,17 +730,18 @@ function swapDlg(){const p=cur();clearPending();render();const sel=new Set();
 function lockDlg(){const p=cur();dlg(`<h2>מנעול</h2><p>מנעול חוסם משבצת ריקה בלוח למספר תורות. בחרו מנעול, ואז הקישו על משבצת.</p><div class="seg">${p.locks.map((v,i)=>`<button data-i="${i}">מנעול ${v}</button>`).join('')}</div><div class="row"><button class="ghost" id="dN">ביטול</button></div>`,d=>{
   d.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{P.lock=+b.dataset.i;close();render();toast('הקישו על משבצת ריקה כדי לנעול אותה')});d.querySelector('#dN').onclick=()=>{P.lock=-1;close();render()}})}
 const RULES=`<ul>
-<li>הלוח בגודל 10 על 10. כל שחקן מחזיק 8 אותיות, ובקופה 64 אותיות בתחילת המשחק.</li>
+<li>משחקים 2 עד 4 שחקנים: נגד המחשב (עד 3 מחשבים), על אותו מכשיר, או אונליין כשכל אחד בטלפון שלו.</li>
+<li>הלוח בגודל 10 על 10. כל שחקן מחזיק 8 אותיות, ובקופה 32 אותיות לכל שחקן: 64 בשניים, 96 בשלושה ו־128 בארבעה.</li>
 <li>בכל תור משבצים מילה אחת, במאוזן או במאונך, שמתחברת לאות שכבר על הלוח. המילה הראשונה יכולה להיות בכל מקום.</li>
 <li>הניקוד הוא סכום ערכי האותיות של כל מילה שנוצרה במהלך. אותיות נדירות שוות יותר.</li>
 <li>אסור: תחיליות מש״ה וכל״ב (״הספר״, ״בבית״), כינויי שייכות (״ילדיכם״) וצורות סמיכות. הטיות פועל מותרות.</li>
-<li>מילה שלא נמצאה במילון: האותיות חוזרות והתור עובר ליריב. אם רק מילה אחת נפסלה אפשר לערער (עד 3 ערעורים לשחקן). השתמשו בשאילתא כדי לבדוק מילה מראש.</li>
+<li>מילה שלא נמצאה במילון: האותיות חוזרות והתור עובר לשחקן הבא. אם רק מילה אחת נפסלה אפשר לערער (עד 3 ערעורים לשחקן). השתמשו בשאילתא כדי לבדוק מילה מראש.</li>
 <li>החלפת אות על הלוח: בחרו אות מהמדף והקישו על אות שכבר על הלוח. חייבים להניח גם אות חדשה אחת לפחות, והאות שהוחלפה חוזרת אליכם. מקבלים נקודות גם על המילה שהשתנתה.</li>
 <li>תיבות הפתעה מסביב ללוח: אות שמונחת על תיבה פותחת אותה (לא במהלך הראשון). בתיבות: 25, 40 או 100 נקודות, נקודה אחת, כפל בשני התורות הבאים, תור נוסף, תור נוסף פי 4, ומשחקוני מילים: האות החסרה (100), שתי וערב (40), מילה מבולבלת (30 עד 100) ולוח אישי.</li>
-<li>החלפת אותיות מהמדף עולה 25 נקודות. במשחק שני שחקנים יש בקופה 2 ג׳וקרים, ולכל שחקן מנעולים (3, 3 ו־5 תורות).</li>
-<li>לכל תור יש שעון (ברירת מחדל: 2 דקות, אפשר לשנות בכלים). כשהזמן נגמר, התור עובר ליריב.</li>
-<li>אונליין: פותחים חדר, שולחים לחבר את הקוד או הקישור, וכל אחד משחק מהטלפון שלו. במשחק אונליין יש ג׳וקרים ומנעולים כמו בשני שחקנים.</li>
-<li>המשחק נגמר כשלשחקן לא נשארו אותיות והקופה ריקה, כשמחליטים לסיים, או אחרי ארבעה ויתורים ברצף.</li></ul>`;
+<li>החלפת אותיות מהמדף עולה 25 נקודות. כשמשחקים בין אנשים יש בקופה ג׳וקר אחד לכל שחקן, ולכל שחקן מנעולים (3, 3 ו־5 תורות).</li>
+<li>לכל תור יש שעון (ברירת מחדל: 2 דקות, אפשר לשנות בכלים). כשהזמן נגמר, התור עובר לשחקן הבא.</li>
+<li>אונליין: פותחים חדר ל־2, 3 או 4 שחקנים ושולחים לחברים את הקוד או הקישור. המשחק מתחיל כשכולם הצטרפו, או כשפותח החדר לוחץ "מתחילים עכשיו". כששחקן פותח משחקון בונוס, שאר השחקנים רואים אותו בשידור חי.</li>
+<li>המשחק נגמר כשלשחקן לא נשארו אותיות והקופה ריקה, כשמחליטים לסיים, או אחרי שני סבבים שלמים של ויתורים ברצף.</li></ul>`;
 function rulesDlg(){dlg(`<h2>איך משחקים</h2><div style="font-size:15px">${RULES}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{d.querySelector('#dN').onclick=close})}
 
 // ============ Online play ============
@@ -742,50 +755,105 @@ async function api(method,path,body){
   const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||('שגיאה '+r.status));e.status=r.status;e.data=j;throw e}return j;
 }
 function saveSess(){try{localStorage.setItem('teva-online',JSON.stringify({code:ON.code,seat:ON.seat,key:ON.key}))}catch(e){}}
-function leaveOnline(){if(pollT){clearInterval(pollT);pollT=null}ON=null;try{localStorage.removeItem('teva-online')}catch(e){}if(/^#room-/.test(location.hash))history.replaceState(null,'',location.pathname)}
+function leaveOnline(){if(pollT){clearInterval(pollT);pollT=null}ON=null;specHide();try{localStorage.removeItem('teva-online')}catch(e){}if(/^#room-/.test(location.hash))history.replaceState(null,'',location.pathname)}
 async function push(){
   if(!ON)return;ON.dirty=true;
   try{const r=await api('PUT',`api/room/${ON.code}`,{seat:ON.seat,key:ON.key,v:ON.v,G});ON.v=r.v;ON.dirty=false}
   catch(e){if(e.status===409&&e.data&&e.data.G){ON.dirty=false;G=e.data.G;ON.v=e.data.v;render();toast('המשחק התעדכן מהשרת')}else toast('אין חיבור. ננסה לשלוח שוב בעוד רגע')}
 }
+// ---- Live bonus view: the player in a mini-game posts small snapshots, the others watch them ----
+const LV={last:0,pend:undefined,t:null,seen:0,hideT:null};
+function liveSet(d){
+  if(!G||G.mode!=='online'||!ON)return;
+  LV.pend=d;if(LV.t)return;
+  LV.t=setTimeout(async()=>{LV.t=null;const x=LV.pend;LV.pend=undefined;LV.last=Date.now();
+    try{await api('PUT',`api/room/${ON.code}/live`,{seat:ON.seat,key:ON.key,live:x})}catch(e){}},Math.max(0,400-(Date.now()-LV.last)));
+}
+const hl=x=>{x=String(x??'');return x.length===1&&LET.includes(x)?x:''}; // one Hebrew letter, or nothing
+const GNAME={miss:'האות החסרה',cross:'שתי וערב',anag:'מילה מבולבלת',mini:'לוח אישי'};
+function specHide(){const o=$('specOv');if(o)o.remove();clearInterval(LV.cd);LV.cd=null}
+function spectate(live){
+  if(!live||!G||live.seat===ON.seat||live.age>90000||(live.d&&live.d.done&&live.age>8000)){if(!live||live.age>90000)specHide();return}
+  if(live.n===LV.seen)return;LV.seen=live.n;
+  const d=live.d||{},who=G.players[live.seat]?G.players[live.seat].name:'שחקן',T=x=>{const l=hl(x);return l?tileHtml({l}):'<div class="tile blank">?</div>'};
+  clearTimeout(LV.hideT);
+  if(d.done&&d.k==='box'){specHide();toast(`🎁 ${who} פתח/ה תיבה: ${d.t||''}`,3500);return}
+  if(!GNAME[d.k])return;
+  const blank=hl(d.sel)||'?',fill=a=>(Array.isArray(a)?a:[]).slice(0,8).map(l=>l?T(l):`<div class="tile blank">${blank}</div>`).join('');
+  let body='';
+  if(d.k==='miss')body=`<div class="mini3">${(Array.isArray(d.words)?d.words:[]).slice(0,3).map(w=>`<div class="mw">${fill(w)}</div>`).join('')}</div>`;
+  else if(d.k==='cross'){const a=Array.isArray(d.a)?d.a:[],b=Array.isArray(d.b)?d.b:[];let g='';for(let r=0;r<5;r++)for(let c=0;c<5;c++){
+      if(r===2&&c===2)g+=`<div class="tile blank">${blank}</div>`;else if(r===2)g+=T(a[c]);else if(c===2)g+=T(b[r]);else g+='<div></div>'}
+    body=`<div class="cross">${g}</div>`}
+  else if(d.k==='anag')body=`<div class="ans">${Array.from({length:Math.min(+d.n||0,10)},(_,i)=>Array.isArray(d.ans)&&d.ans[i]?T(d.ans[i]):'<div class="slot"></div>').join('')}</div>
+    <div class="mrack">${(d.letters||[]).slice(0,10).map(hl).map((l,i)=>`<div class="tile ${d.used&&d.used[i]?'used':''}">${l}<small>${l?VAL[l]:''}</small></div>`).join('')}</div>`;
+  else if(d.k==='mini')body=`<div class="mb">${(Array.isArray(d.grid)?d.grid:[]).slice(0,5).map(row=>(Array.isArray(row)?row:[]).slice(0,10).map(l=>`<div class="c">${l?T(l):''}</div>`).join('')).join('')}</div>
+    <div class="mrack">${(d.rack||[]).slice(0,20).map(hl).map((l,i)=>`<div class="tile ${d.used&&d.used[i]?'used':''}">${l}<small>${l?VAL[l]:''}</small></div>`).join('')}</div>`;
+  let res='';
+  if(d.done){const pts=+d.pts||0;
+    res=`<div class="res">${d.ok?`${esc(who)} הצליח/ה! +${pts}`:`${esc(who)} לא הצליח/ה הפעם`}</div>`+
+      (d.sol&&!d.ok?`<p style="text-align:center">התשובה: <b>${esc(String(d.sol))}</b></p>`:'')+
+      (Array.isArray(d.full)&&d.full.length?`<p style="text-align:center">המילים: ${d.full.map(w=>esc(String(w))).join(', ')}</p>`:'')}
+  let o=$('specOv');if(!o){o=document.createElement('div');o.id='specOv';o.className='spec';o.setAttribute('aria-live','polite');document.body.appendChild(o)}
+  o.innerHTML=`<div class="dlg"><div class="who">🎁 ${esc(who)} פתח/ה תיבת הפתעה</div><h2>${GNAME[d.k]}</h2>
+    ${d.done?'':`<div class="timer"><i id="spB"></i></div><div style="text-align:center">נותרו <span id="spS"></span> שניות</div>`}${body}${res}
+    <div class="row"><button class="ghost" id="spX">הסתר</button></div></div>`;
+  o.querySelector('#spX').onclick=specHide;
+  clearInterval(LV.cd);LV.cd=null;
+  if(d.done){LV.hideT=setTimeout(specHide,6000);return}
+  const sec=+d.sec||60,end=Date.now()+Math.max(0,(+d.left||0)*1000-(live.age||0));
+  const tick=()=>{const left=Math.max(0,(end-Date.now())/1000),b=$('spB'),t=$('spS');if(b)b.style.width=left/sec*100+'%';if(t)t.textContent=Math.ceil(left)};
+  tick();LV.cd=setInterval(tick,250);
+}
 async function poll(){
   if(!ON)return;
   if(ON.dirty){if(G)push();return}
-  try{const r=await api('GET',`api/room/${ON.code}?v=${ON.v}`);if(r.same||!r.G)return;
+  ON.tick=(ON.tick||0)+1;if(!$('specOv')&&ON.tick%2)return; // every 2s, or every second while watching a bonus
+  try{const r=await api('GET',`api/room/${ON.code}?v=${ON.v}`);if(G&&G.mode==='online')spectate(r.live);if(r.same||!r.G)return;
     if(r.v>ON.v){const before=G?G.log.length:0;G=r.G;ON.v=r.v;save();
       if(document.querySelector('.overlay')&&!document.querySelector('#dY,#dOk,#dGo,#dNew'))close();
       P={placed:[],repl:[],sel:-1,lock:-1,hidden:false};uiMsg='';resetClock();render();
       const nl=G.log.slice(before).map(x=>x.replace(/<[^>]+>/g,'')).join(' · ');if(nl)toast(nl,3500);
       if(G.over){busy=false;showEnd()}}}catch(e){}
 }
-function startOnline(){saveSess();P={placed:[],repl:[],sel:-1,lock:-1,hidden:false};resetClock();render();if(pollT)clearInterval(pollT);pollT=setInterval(poll,2000)}
+function startOnline(){saveSess();P={placed:[],repl:[],sel:-1,lock:-1,hidden:false};resetClock();render();if(pollT)clearInterval(pollT);pollT=setInterval(poll,1000)}
 function shareLink(){return (IN_APP?HOME_URL:location.origin+location.pathname)+'#room-'+ON.code}
 async function createRoom(o){
-  let r;try{r=await api('POST','api/room',{name:o.n1})}catch(e){toast('לא הצלחנו לפתוח חדר. בדקו את החיבור');return}
+  let r;try{r=await api('POST','api/room',{name:o.n1,max:o.np})}catch(e){toast('לא הצלחנו לפתוח חדר. בדקו את החיבור');return}
   ON={code:r.code,seat:0,key:r.key,v:0};saveSess();
-  let waiting=true;
-  dlg(`<h2>החדר מוכן</h2><p>שלחו לחבר את הקוד, או את הקישור. המשחק יתחיל ברגע שהוא יצטרף.</p>
+  let waiting=true,names=[o.n1];const max=o.np||2;
+  const begin=()=>{if(!waiting)return;waiting=false;close();o.names=names.slice();newGame(o);startOnline();toast(names.length>2?'מתחילים!':`${names[1]} הצטרף/ה! מתחילים`)};
+  dlg(`<h2>החדר מוכן</h2><p>שלחו ${max>2?'לחברים':'לחבר'} את הקוד, או את הקישור. ${max>2?`החדר הוא ל־${max} שחקנים. המשחק יתחיל כשכולם יצטרפו, או כשתלחצו "מתחילים עכשיו".`:'המשחק יתחיל ברגע שהוא יצטרף.'}</p>
     <div style="font-family:'Secular One';font-size:56px;text-align:center;letter-spacing:6px;direction:ltr">${esc(r.code)}</div>
     <p style="direction:ltr;text-align:center;font-size:14px;overflow-wrap:anywhere">${esc(shareLink())}</p>
-    <div class="think"><span class="spin"></span>ממתינים לשחקן השני…</div>
-    <div class="row"><button id="dCopy">העתקת הקישור</button><button class="ghost" id="dN">ביטול</button></div>`,d=>{
-    d.querySelector('#dCopy').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'משחק המילים',text:'בוא/י לשחק איתי! קוד החדר: '+r.code,url:shareLink()})}else{await navigator.clipboard.writeText(shareLink());toast('הקישור הועתק')}}catch(e){}};
-    d.querySelector('#dN').onclick=()=>{waiting=false;close();leaveOnline()}});
+    <p id="dWho" style="text-align:center;font-weight:700"></p>
+    <div class="think"><span class="spin"></span><span id="dWait">ממתינים לשחקנים…</span></div>
+    <div class="row"><button id="dCopy">העתקת הקישור</button>${max>2?'<button class="ghost" id="dStart" disabled>מתחילים עכשיו</button>':''}<button class="ghost" id="dN">ביטול</button></div>`,d=>{
+    const who=()=>{d.querySelector('#dWho').textContent='בחדר: '+names.join(', ');d.querySelector('#dWait').textContent=`ממתינים ${max-names.length>1?'לשחקנים':'לשחקן'}… (${names.length} מתוך ${max})`;const st=d.querySelector('#dStart');if(st)st.disabled=names.length<2};who();
+    d.querySelector('#dCopy').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'משחק המילים',text:'בואו לשחק איתי! קוד החדר: '+r.code,url:shareLink()})}else{await navigator.clipboard.writeText(shareLink());toast('הקישור הועתק')}}catch(e){}};
+    const st=d.querySelector('#dStart');if(st)st.onclick=begin;
+    d.querySelector('#dN').onclick=()=>{waiting=false;close();leaveOnline()};
+    ON.who=who});
   while(waiting&&ON){
-    await sleep(2000);if(!waiting||!ON)return;
-    try{const s=await api('GET',`api/room/${ON.code}`);if(s.names&&s.names[1]){waiting=false;close();
-      o.n2=s.names[1];newGame(o);startOnline();toast(`${s.names[1]} הצטרף/ה! מתחילים`)}}catch(e){}
+    await sleep(1500);if(!waiting||!ON)return;
+    try{const s=await api('GET',`api/room/${ON.code}`);if(!waiting)return;
+      const joined=(s.names||[]).filter(Boolean);if(joined.length>names.length){names=joined;ON.who&&ON.who()}
+      if(names.length>=max)begin()}catch(e){}
   }
 }
 async function joinRoom(o){
   if(!/^\d{4,6}$/.test(o.code)){toast('הקלידו את קוד החדר שקיבלתם');return}
-  let r;try{r=await api('POST',`api/room/${o.code}/join`,{name:o.n1})}catch(e){toast(e.status===404?'לא מצאנו חדר עם הקוד הזה':e.status===409?'החדר כבר מלא':'לא הצלחנו להצטרף. בדקו את החיבור');return}
-  ON={code:o.code,seat:1,key:r.key,v:0};saveSess();
+  let r;try{r=await api('POST',`api/room/${o.code}/join`,{name:o.n1})}catch(e){toast(e.status===404?'לא מצאנו חדר עם הקוד הזה':e.status===409?(e.data&&e.data.error==='started'?'המשחק בחדר הזה כבר התחיל':'החדר כבר מלא'):'לא הצלחנו להצטרף. בדקו את החיבור');return}
+  ON={code:o.code,seat:r.seat,key:r.key,v:0};saveSess();
   let waiting=true;
-  dlg(`<h2>הצטרפתם לחדר ${esc(o.code)}</h2><div class="think"><span class="spin"></span>המשחק מתחיל…</div><div class="row"><button class="ghost" id="dN">ביטול</button></div>`,d=>{d.querySelector('#dN').onclick=()=>{waiting=false;close();leaveOnline()}});
+  dlg(`<h2>הצטרפתם לחדר ${esc(o.code)}</h2><p id="dWho" style="font-weight:700"></p><div class="think"><span class="spin"></span>ממתינים שמי שפתח את החדר יתחיל…</div><div class="row"><button class="ghost" id="dN">ביטול</button></div>`,d=>{d.querySelector('#dN').onclick=()=>{waiting=false;close();leaveOnline()}});
   while(waiting&&ON){
     await sleep(1500);if(!waiting||!ON)return;
-    try{const s=await api('GET',`api/room/${ON.code}`);if(s.G){waiting=false;close();G=s.G;ON.v=s.v;save();startOnline()}}catch(e){}
+    try{const s=await api('GET',`api/room/${ON.code}`);
+      const w=$('dWho');if(w&&s.names)w.textContent='בחדר: '+s.names.filter(Boolean).join(', ');
+      if(s.G){waiting=false;close();
+        if(!s.G.players||ON.seat>=s.G.players.length){leaveOnline();askDlg('המשחק התחיל בלעדיכם','מי שפתח את החדר התחיל את המשחק רגע לפני שהצטרפתם. אפשר לפתוח חדר חדש.','הבנתי').then(setup);return}
+        G=s.G;ON.v=s.v;save();startOnline()}}catch(e){}
   }
 }
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!IN_APP){navigator.serviceWorker.register('sw.js').catch(()=>{})}
@@ -794,16 +862,17 @@ if('serviceWorker' in navigator&&location.protocol==='https:'&&!IN_APP){navigato
 function setup(){
   close();G=null;
   const hr=/^#room-(\d{4,6})$/.exec(location.hash);
-  const o={mode:hr&&ONLINE_OK?'online':'cpu',room:hr?'join':'create',code:hr?hr[1]:'',appeal:true,approve:true,cpuTime:0,cpuLevel:'normal',turnTime:120};
+  const o={mode:hr&&ONLINE_OK?'online':'cpu',room:hr?'join':'create',code:hr?hr[1]:'',appeal:true,approve:true,cpuTime:0,cpuLevel:'normal',turnTime:120,np:2};
   const seg=(id,opts,key)=>`<div class="seg" id="${id}">${opts.map(([v,t])=>`<button data-v="${v}" class="${o[key]===v?'on':''}">${t}</button>`).join('')}</div>`;
   $('app').innerHTML=`<div class="hero"><h1>משחק המילים</h1><p>משחק מילים בעברית על לוח של עשר על עשר. משבצים מילים, אוספים נקודות ופותחים תיבות הפתעה שמחכות מסביב ללוח.</p></div>
   <div class="dlg" style="margin:0 auto">
-    <label>מצב משחק</label>${seg('sMode',[['cpu','נגד המחשב'],['two','שני שחקנים'],...(ONLINE_OK?[['online','אונליין']]:[])],'mode')}
+    <label>מצב משחק</label>${seg('sMode',[['cpu','נגד המחשב'],['two','על אותו מכשיר'],...(ONLINE_OK?[['online','אונליין']]:[])],'mode')}
+    <div id="npBox"><label>מספר שחקנים</label>${seg('sNp',[[2,'2'],[3,'3'],[4,'4']],'np')}<p id="npHint" style="font-size:14px;margin:6px 0 0"></p></div>
     <label for="n1">שם שחקן 1</label><input id="n1" value="אני" style="width:100%">
     <div id="onl" hidden><label>חדר אונליין</label>${seg('sRoom',[['create','פתיחת חדר חדש'],['join','הצטרפות עם קוד']],'room')}
       <div id="joinBox" hidden><label for="rcode">קוד החדר</label><input id="rcode" inputmode="numeric" maxlength="6" autocomplete="off" style="width:100%" value="${esc(o.code||'')}"></div>
       <p style="font-size:14px;margin:8px 0 0">מי שפותח את החדר בוחר את ההגדרות, ושולח לחבר את הקוד.</p></div>
-    <div id="two2" hidden><label for="n2">שם שחקן 2</label><input id="n2" value="שחקן 2" style="width:100%"></div>
+    <div id="two2" hidden>${[2,3,4].map(k=>`<div id="nb${k}"><label for="n${k}">שם שחקן ${k}</label><input id="n${k}" value="שחקן ${k}" style="width:100%"></div>`).join('')}</div>
     <div id="cpuOpts"><label>רמת המחשב</label>${seg('sLvl',[['easy','מתחילים'],['normal','חזק']],'cpuLevel')}
     <label>הגבלת זמן למחשב</label>${seg('sTime',[[0,'ללא'],[5,'5 שניות'],[15,'15 שניות']],'cpuTime')}</div>
     <div class="hostOnly"><label>זמן לכל תור</label>${seg('sTurn',TT,'turnTime')}
@@ -813,13 +882,15 @@ function setup(){
     <div class="row"><button id="go">יאללה, מתחילים</button><button class="ghost" id="rl">חוקים</button></div>
   </div>`;
   const wire=(id,key,cast)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;o[key]=cast(b.dataset.v);$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));upd()};
-  const upd=()=>{$('two2').hidden=o.mode!=='two';$('cpuOpts').hidden=o.mode!=='cpu';$('apprOpt').hidden=o.mode!=='two'||!o.appeal;$('onl').hidden=o.mode!=='online';$('joinBox').hidden=o.room!=='join';
+  const upd=()=>{$('two2').hidden=o.mode!=='two';[3,4].forEach(k=>$('nb'+k).hidden=k>o.np);
+    $('npBox').hidden=o.mode==='online'&&o.room==='join';
+    $('npHint').textContent=o.mode==='cpu'?(o.np===2?'את/ה נגד המחשב.':`את/ה נגד ${o.np-1} מחשבים.`):`בקופה ${o.np*32} אותיות ו־${o.np} ג׳וקרים.`;$('cpuOpts').hidden=o.mode!=='cpu';$('apprOpt').hidden=o.mode!=='two'||!o.appeal;$('onl').hidden=o.mode!=='online';$('joinBox').hidden=o.room!=='join';
     document.querySelectorAll('.hostOnly').forEach(x=>x.hidden=o.mode==='online'&&o.room==='join')};
   upd();
-  wire('sMode','mode',String);wire('sRoom','room',String);wire('sLvl','cpuLevel',String);wire('sTime','cpuTime',Number);wire('sTurn','turnTime',Number);wire('sApp','appeal',v=>v==='true');wire('sAppr','approve',v=>v==='true');
+  wire('sMode','mode',String);wire('sNp','np',Number);wire('sRoom','room',String);wire('sLvl','cpuLevel',String);wire('sTime','cpuTime',Number);wire('sTurn','turnTime',Number);wire('sApp','appeal',v=>v==='true');wire('sAppr','approve',v=>v==='true');
   $('rl').onclick=rulesDlg;
   $('sMus').onclick=e=>{const b=e.target.closest('button');if(!b)return;Music.set(b.dataset.v==='1');$('sMus').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
-  $('go').onclick=()=>{o.n1=$('n1').value.trim()||'שחקן 1';o.n2=$('n2').value.trim()||'שחקן 2';Music.start();
+  $('go').onclick=()=>{o.n1=$('n1').value.trim()||'שחקן 1';o.names=[o.n1,...[2,3,4].slice(0,o.np-1).map(k=>$('n'+k).value.trim()||'שחקן '+k)];Music.start();
     if(o.mode==='online'){o.code=$('rcode').value.trim();(o.room==='join'?joinRoom:createRoom)(o);return}
     newGame(o)};
 }
