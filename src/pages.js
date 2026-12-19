@@ -203,6 +203,8 @@ const LEADS_STYLE = `<style>
   .lead .gift button,.lead .gift .btn{margin:0;padding:5px 10px;font-size:12px}
   .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#eef2ff;color:#3730a3;margin-inline-start:4px}
   .pill.cu{background:#d1f2dc;color:#14532d}
+  .pill.bot{background:#ede9fe;color:#5b21b6}
+  .lead .botnote{color:#5b21b6}
   .tools select{padding:9px;border:1px solid #d9dce1;border-radius:10px;font-size:14px;background:#fff;max-width:200px}
   .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
   .chart h3{margin:0 0 10px;font-size:15px} .chart .sub{color:#666;font-size:12px;margin:-6px 0 10px}
@@ -268,6 +270,8 @@ const LEADS_SCRIPT = String.raw`<script>
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   const intl = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '972' + d.slice(1); return d; };
   const isDue = (l) => l.f && l.f <= today && !['closed', 'no', 'dnc'].includes(l.s);
+  // Wrote to the bot, hasn't paid and wasn't ruled out: these come first in the list.
+  const isBot = (l) => !!l.bot && !l.cu && !['closed', 'no', 'dnc'].includes(l.s);
   const pct = (a, b) => { if (!b) return '0%'; const v = (a / b) * 100; return (v > 0 && v < 10 ? v.toFixed(1) : Math.round(v)) + '%'; };
 
   function load(){
@@ -289,22 +293,23 @@ const LEADS_SCRIPT = String.raw`<script>
     const B = recount(), total = D.leads.length, called = total - B[''];
     const M = D.me;
     $('leadTiles').innerHTML = (M ? tile(M.deals, 'עסקאות שסגרת 🎉', false, 'mine') + tile(nis(M.earned), 'עמלות שהרווחת') + tile(nis(M.earned - M.paid), 'עמלות שעוד לא שולמו', M.earned > M.paid) : '')
-      + tile(total, 'לידים בסך הכול', false, 'all') + tile(called, 'התקשרנו (' + pct(called, total) + ')') + tile(D.leads.filter(isDue).length, 'לחזור אליהם היום', true, 'due')
+      + tile(D.leads.filter(isBot).length, 'פנו לבוט ולא שילמו 🤖', D.leads.some(isBot), 'bot') + tile(total, 'לידים בסך הכול', false, 'all') + tile(called, 'התקשרנו (' + pct(called, total) + ')') + tile(D.leads.filter(isDue).length, 'לחזור אליהם היום', true, 'due')
       + tile(B.interested + B.sent, 'מעוניינים / נשלחה דוגמה', false, 'interested') + (M ? '' : tile(B.closed, 'נסגרו', false, 'closed') + tile(D.leads.filter((l) => l.cu).length, 'כבר לקוחות SiteUp', false, 'cu'));
     $('scriptBox').style.display = D.script ? '' : 'none';
     $('scriptBox').querySelector('.script').textContent = D.script;
     const fill = (sel, key, label) => { const cur = sel.value; const m = {}; D.leads.forEach((l) => { const k = l[key] || ''; if (k) m[k] = (m[k] || 0) + 1; });
       sel.innerHTML = '<option value="">' + label + '</option>' + Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, n]) => '<option value="' + esc(k) + '">' + esc(k) + ' (' + n + ')</option>').join(''); sel.value = cur; };
     fill($('ltrade'), 't', 'כל התחומים'); fill($('lcity'), 'c', 'כל הערים');
-    const cnt = { all: D.leads.length, due: D.leads.filter(isDue).length, gift: D.leads.filter((l) => l.g).length };
+    const cnt = { all: D.leads.length, bot: D.leads.filter(isBot).length, due: D.leads.filter(isDue).length, gift: D.leads.filter((l) => l.g).length };
     STATUS.forEach(([k]) => { cnt['s:' + k] = D.leads.filter((l) => (l.s || '') === k).length; });
-    $('lchips').innerHTML = [['all', 'הכל'], ['due', '⏰ לחזור היום'], ['gift', '🎁 אתרי מתנה']].concat(STATUS.map(([k, l]) => ['s:' + k, l])).filter(([k]) => k === 'all' || cnt[k])
+    $('lchips').innerHTML = [['all', 'הכל'], ['bot', '🤖 פנו לבוט ולא שילמו'], ['due', '⏰ לחזור היום'], ['gift', '🎁 אתרי מתנה']].concat(STATUS.map(([k, l]) => ['s:' + k, l])).filter(([k]) => k === 'all' || cnt[k])
       .map(([k, l]) => '<button type="button" class="chip' + (filt.s === k ? ' on' : '') + '" data-f="' + k + '">' + esc(l) + ' (' + cnt[k] + ')</button>').join('');
     list();
   }
 
   function match(l){
     if (filt.s === 'due' && !isDue(l)) return false;
+    if (filt.s === 'bot' && !isBot(l)) return false;
     if (filt.s === 'cu' && !l.cu) return false;
     if (filt.s === 'gift' && !l.g) return false;
     if (filt.s === 'mine' && !(D.me && l.cb === D.me.id)) return false;
@@ -318,9 +323,9 @@ const LEADS_SCRIPT = String.raw`<script>
   function card(l){
     const wa = intl(l.p);
     return '<div class="card lead' + (isDue(l) ? ' due' : '') + '" data-id="' + l.id + '"><div class="row"><div class="main">'
-      + '<div class="t">' + esc(l.n) + (l.cu ? ' <span class="pill cu">✅ כבר לקוח SiteUp</span>' : '') + (l.s ? ' <span class="pill">' + esc(SN[l.s]) + '</span>' : '') + (l.ub && !REP ? ' <span class="pill who" title="עדכון אחרון">👩‍💼 ' + esc(l.ub) + ' · ' + esc(dmy(l.ua)) + '</span>' : '') + '</div>'
-      + '<small>' + esc([l.t, l.c, l.a].filter(Boolean).join(' · ')) + ' · #' + l.id + (l.at ? ' · ' + l.at + ' שיחות' : '') + (l.lc ? ' · אחרונה ' + esc(new Date(l.lc.replace(' ', 'T') + 'Z').toLocaleDateString('he-IL')) : '') + '</small>'
-      + (l.note ? '<br><small class="muted">ℹ️ ' + esc(l.note) + '</small>' : '') + '</div>'
+      + '<div class="t">' + esc(l.n) + (l.cu ? ' <span class="pill cu">✅ כבר לקוח SiteUp</span>' : '') + (isBot(l) ? ' <span class="pill bot">🤖 פנה לבוט, עוד לא שילם</span>' : '') + (l.s ? ' <span class="pill">' + esc(SN[l.s]) + '</span>' : '') + (l.ub && !REP ? ' <span class="pill who" title="עדכון אחרון">👩‍💼 ' + esc(l.ub) + ' · ' + esc(dmy(l.ua)) + '</span>' : '') + '</div>'
+      + '<small>' + esc([l.t, l.c, l.a, '#' + l.id].filter(Boolean).join(' · ')) + (l.at ? ' · ' + l.at + ' שיחות' : '') + (l.lc ? ' · אחרונה ' + esc(new Date(l.lc.replace(' ', 'T') + 'Z').toLocaleDateString('he-IL')) : '') + '</small>'
+      + (l.bn ? '<br><small class="botnote">' + esc(l.bn) + '</small>' : '') + (l.note ? '<br><small class="muted">ℹ️ ' + esc(l.note) + '</small>' : '') + '</div>'
       + '<div class="acts"><a class="btn blue" href="tel:' + esc(String(l.p).replace(/[^\d+]/g, '')) + '" dir="ltr">📞 ' + esc(l.p) + '</a>'
       + (/^9725\d{8}$/.test(wa) ? '<a class="btn" href="https://wa.me/' + wa + '" target="_blank" rel="noopener" title="רק אחרי שהסכים בטלפון לקבל הודעה">💬 וואטסאפ</a>' : '')
       + (/^https:\/\//.test(l.src || '') ? '<a class="btn" href="' + esc(l.src) + '" target="_blank" rel="noopener noreferrer">מקור</a>' : '')
@@ -421,7 +426,7 @@ const LEADS_SCRIPT = String.raw`<script>
       .catch((e) => { box.querySelector('[data-r="msg"]').textContent = '⚠️ ' + e.message; });
   }
   function list(){
-    const rows = D.leads.filter(match).sort((a, b) => (isDue(b) - isDue(a)) || a.id - b.id);
+    const rows = D.leads.filter(match).sort((a, b) => (isBot(b) - isBot(a)) || (isBot(a) && String(b.bot).localeCompare(String(a.bot))) || (isDue(b) - isDue(a)) || a.id - b.id);
     $('leadList').innerHTML = rows.slice(0, shown).map(card).join('');
     $('leadNone').style.display = rows.length ? 'none' : '';
     $('leadMore').style.display = rows.length > shown ? '' : 'none';

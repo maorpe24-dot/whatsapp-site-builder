@@ -23,7 +23,7 @@ import { homeWithLaunchOffer } from './launch.js';
 import { homeWithPortfolio, homeWithHowItWorks, ensureDemoSites } from './demos.js';
 import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
 import { buildGiftSite, giftMessage, giftWaLink, giftForLead } from './gifts.js';
-import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS } from './leads.js';
+import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS, botLeads } from './leads.js';
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
 import * as billing from './billing.js';
@@ -249,7 +249,12 @@ export function createApp({ io = whatsappIO } = {}) {
     const who = (id) => (id ? names[id] || 'נציג שנמחק' : '');
     return { id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0,
       ub: who(l.updated_by), ua: l.updated_at, cb: l.closed_by || 0, cbn: who(l.closed_by), ca: l.closed_at, cm: l.commission, cp: l.commission_paid, cpct: l.commission_pct, da: l.deal_amount,
-      mo: (monthly[l.id] || []).map((m) => ({ id: m.id, d: m.day, b: m.base, a: m.amount, p: m.paid })) };
+      mo: (monthly[l.id] || []).map((m) => ({ id: m.id, d: m.day, b: m.base, a: m.amount, p: m.paid })), bot: l.bot_at || null, bn: l.bot_note || null };
+  };
+  // Whoever wrote to the bot and hasn't paid shows up as a lead to call (done each time the lead list loads).
+  const syncBotLeads = (users = db.listUsers()) => {
+    const exclude = new Set([config.admin.whatsapp, ...users.filter((u) => db.getSetting(`optout:${u.phone}`)).map((u) => u.phone)].filter(Boolean));
+    for (const r of botLeads(users, { exclude })) db.upsertBotLead(r);
   };
   const monthlyByLead = () => { const m = {}; for (const r of db.listRepMonthly()) (m[r.lead_id] ||= []).push(r); return m; };
   // A rep's totals: deal commissions plus her share of monthly payments.
@@ -278,7 +283,7 @@ export function createApp({ io = whatsappIO } = {}) {
       alertOwner(io, { title: `🎉 עסקה נסגרה ע"י ${by.name}`, customer: `${l.name} ${l.phone}`, detail: `${l.city ? `${l.city}. ` : ''}${fee}`,
         text: `🎉 עסקה נסגרה ע"י ${by.name}!\n${l.name} (${l.phone})${l.city ? `, ${l.city}` : ''}\n${fee}\nבפאנל: ${config.publicUrl}/admin#data` });
     }
-    res.json(leadOut(l, new Set(db.listUsers().map((u) => u.phone))));
+    res.json(leadOut(l, new Set(db.listUsers().filter((u) => u.approved).map((u) => u.phone))));
   };
 
   app.get('/calls', (req, res) => {
@@ -302,7 +307,8 @@ export function createApp({ io = whatsappIO } = {}) {
   });
   // The rep's page loads the leads and her own deals (no customers, costs or site data).
   app.get('/calls/data', callerAuth, (req, res) => {
-    const customers = new Set(db.listUsers().map((u) => u.phone));
+    syncBotLeads();
+    const customers = new Set(db.listUsers().filter((u) => u.approved).map((u) => u.phone));
     const leads = db.listLeads();
     const monthly = monthlyByLead();
     res.set('Cache-Control', 'no-store').json({
@@ -545,9 +551,10 @@ export function createApp({ io = whatsappIO } = {}) {
   // ---------- data analytics + potential customers (leads) ----------
   // The tab loads this once when opened (about 2,000 leads is too much to put in the admin page itself).
   app.get('/admin/leads/data', adminAuth, (req, res) => {
-    const leads = db.listLeads();
     const users = db.listUsers();
-    const customers = new Set(users.map((u) => u.phone));
+    syncBotLeads(users);
+    const leads = db.listLeads();
+    const customers = new Set(users.filter((u) => u.approved).map((u) => u.phone));
     const sites = db.listSites();
     const callers = db.listCallers();
     const monthly = monthlyByLead();
@@ -586,7 +593,7 @@ export function createApp({ io = whatsappIO } = {}) {
     if (b.paid !== undefined) f.paid = !!b.paid;
     const l = db.setCommission(Number(req.params.id), f);
     if (!l) return res.status(404).json({ error: 'not found' });
-    res.json(leadOut(l, new Set(db.listUsers().map((u) => u.phone))));
+    res.json(leadOut(l, new Set(db.listUsers().filter((u) => u.approved).map((u) => u.phone))));
   });
 
   // A rep's share of a monthly payment: added by hand (customer's WhatsApp differs from the lead's
@@ -598,7 +605,7 @@ export function createApp({ io = whatsappIO } = {}) {
     else if (b.action === 'delete') db.deleteRepMonthly(Number(b.id));
     else if (b.action === 'payall') db.payAllFor(Number(b.caller_id));
     else return res.status(400).json({ error: 'bad action' });
-    const customers = new Set(db.listUsers().map((u) => u.phone));
+    const customers = new Set(db.listUsers().filter((u) => u.approved).map((u) => u.phone));
     const monthly = monthlyByLead();
     res.json({ leads: db.listLeads().filter((l) => l.closed_by || monthly[l.id]).map((l) => leadOut(l, customers, monthly)) });
   });
