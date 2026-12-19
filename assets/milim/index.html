@@ -27,7 +27,7 @@
 :root[data-skin=forest]{--line2:#9fd3ab;--line:light-dark(#8fcf9f,#4d8a5c);--bg:light-dark(#22553a,#10301f);--bg2:light-dark(#1a432d,#0a2215);--muted:#cfe8d4;--cell:light-dark(#2d6e4a,#1a4a30);--cell2:light-dark(#347c54,#1f5738);--accent:#22553a;--glow:light-dark(#3b8a5c,#1d5434);--gold:#ffd76a;--panel:light-dark(#f5faf2,#173a27);--pink:light-dark(#123322,#eefaf0)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html{min-height:100%}body{min-height:100vh}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,"Arial Hebrew",Arial,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;
 background-image:radial-gradient(circle at 80% -10%,var(--glow) 0,transparent 55%);}
 button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:8px 14px;background:var(--gold);color:#3a0f2e;font-weight:700}
@@ -68,7 +68,8 @@ font-weight:800;font-size:clamp(14px,4.4vw,26px);box-shadow:inset 0 -3px 0 #e2c5
 #board .tile{font-size:min(26px,calc(var(--bw,min(100vw,600px)) / var(--N) * .55))}
 .tile small{position:absolute;bottom:1px;left:3px;font-size:clamp(7px,1.7vw,11px);font-weight:700;opacity:.75}
 #board .tile small{font-size:min(11px,calc(var(--bw,min(100vw,600px)) / var(--N) * .24));left:2px}
-.boardscroll{width:100%;max-width:600px;margin:0 auto;overflow:auto;-webkit-overflow-scrolling:touch;border-radius:8px}
+.boardscroll{width:100%;max-width:600px;margin:0 auto;border-radius:8px}
+.boardscroll.zoom{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .boardscroll.zoom .boardwrap{width:175%;max-width:none;--bw:calc(min(100vw,600px) * 1.75)}
 .mine{max-width:600px;margin:12px auto 0;text-align:center}.mine button{width:100%}.mine p{margin:6px 0 0;font-size:14px;color:var(--muted)}
 .zoombtn{min-height:32px;padding:2px 10px;font-size:14px}
@@ -89,7 +90,7 @@ font-weight:800;font-size:clamp(14px,4.4vw,26px);box-shadow:inset 0 -3px 0 #e2c5
 .side{display:grid;gap:12px}
 .card{background:var(--bg2);border-radius:16px;padding:14px}
 .card h3{font-size:22px;color:var(--gold);margin-bottom:6px}
-#log{max-height:260px;overflow:auto;font-size:15px;display:grid;gap:4px}
+#log{font-size:15px;display:grid;gap:4px}
 #log div{border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:4px}
 #log b{color:var(--gold)}
 .msg{min-height:26px;text-align:center;font-weight:500;color:var(--gold)}
@@ -397,7 +398,7 @@ function render(){
         <button class="ghost" id="bSkin">צבעים</button>
         <button class="ghost" id="bTime">זמן לתור: ${ttLabel(G.opts.turnTime)}</button>
         <button class="ghost" id="bEnd" ${G.over?'disabled':''}>סיום משחק</button></div></div>
-      <div class="card"><h3>מהלכים</h3><div id="log">${G.log.slice().reverse().map(x=>`<div>${x}</div>`).join('')||'<div>עוד לא שובצו מילים. המילה הראשונה יכולה להיות בכל מקום בלוח.</div>'}</div></div>
+      <div class="card"><h3>מהלכים</h3><div id="log">${G.log.slice(-30).reverse().map(x=>`<div>${x}</div>`).join('')||'<div>עוד לא שובצו מילים. המילה הראשונה יכולה להיות בכל מקום בלוח.</div>'}</div></div>
     </div></div>`;
   bind();
   if(keep&&zoomed){const sc=$('bScroll');sc.scrollLeft=keep[0];sc.scrollTop=keep[1]}
@@ -909,7 +910,7 @@ function setup(){
   const o={mode:hr&&ONLINE_OK?'online':'cpu',room:hr?'join':'create',code:hr?hr[1]:'',appeal:true,approve:true,cpuTime:0,cpuLevel:'normal',turnTime:120,np:2,size:10};
   const seg=(id,opts,key)=>`<div class="seg" id="${id}">${opts.map(([v,t])=>`<button data-v="${v}" class="${o[key]===v?'on':''}">${t}</button>`).join('')}</div>`;
   $('app').innerHTML=`<div class="hero"><h1>משחק המילים</h1><p>משחק מילים בעברית על לוח של עשר על עשר, או גדול יותר. משבצים מילים, אוספים נקודות ופותחים תיבות הפתעה שמחכות מסביב ללוח.</p></div>
-  <div class="dlg" style="margin:0 auto">
+  <div class="dlg" style="margin:0 auto;max-height:none;overflow:visible">
     <label>מצב משחק</label>${seg('sMode',[['cpu','נגד המחשב'],['two','על אותו מכשיר'],...(ONLINE_OK?[['online','אונליין']]:[])],'mode')}
     <div id="npBox"><label>מספר שחקנים</label>${seg('sNp',[[2,'2'],[3,'3'],[4,'4'],[5,'5']],'np')}<p id="npHint" style="font-size:14px;margin:6px 0 0"></p></div>
     <label for="n1">שם שחקן 1</label><input id="n1" value="אני" style="width:100%">
