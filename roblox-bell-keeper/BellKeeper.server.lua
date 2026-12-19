@@ -15,6 +15,24 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
+local MarketplaceService = game:GetService("MarketplaceService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+---------------------------------------------------------------------------
+-- SHOP: Developer Products. Create them in the Creator Dashboard
+-- (Monetization > Developer Products), set the price there (e.g. 1 Robux)
+-- and paste each ID here. 0 = not set up yet.
+---------------------------------------------------------------------------
+local PRODUCTS = {
+	EXTRA_LIFE = 0, -- +1 life
+	REFILL_CANDLE = 0, -- candle back to full time
+	SKIP_STAGE = 0, -- jump to the next stage
+}
+local SHOP_TEXT = {
+	EXTRA_LIFE = { "+1 Life", 1 },
+	REFILL_CANDLE = { "Refill Candle", 2 },
+	SKIP_STAGE = { "Skip Stage", 3 },
+}
 
 ---------------------------------------------------------------------------
 -- Settings (change these to tune the difficulty)
@@ -612,6 +630,72 @@ local function onPlayerAdded(player)
 	if player.Character then
 		task.spawn(onCharacter, player, player.Character)
 	end
+end
+
+---------------------------------------------------------------------------
+-- Shop: what each Developer Product does
+---------------------------------------------------------------------------
+local shopFolder = Instance.new("Folder")
+shopFolder.Name = "BellKeeperShop"
+for key, id in PRODUCTS do
+	local value = Instance.new("IntValue")
+	value.Name = key
+	value.Value = id
+	value:SetAttribute("Title", SHOP_TEXT[key][1])
+	value:SetAttribute("Order", SHOP_TEXT[key][2])
+	value.Parent = shopFolder
+end
+shopFolder.Parent = ReplicatedStorage
+
+local productHandlers = {
+	EXTRA_LIFE = function(player, st)
+		st.lives += 1
+		showBanner(player, "+1 Life! Thank you!", 2.5)
+	end,
+	REFILL_CANDLE = function(player, st)
+		st.candle = CANDLE_SECONDS
+		showBanner(player, "Candle refilled! Thank you!", 2.5)
+	end,
+	SKIP_STAGE = function(player, st)
+		if st.stage >= #stageNames then
+			st.stats.Wins.Value += 1
+			st.stage = 1
+			st.lives = LIVES
+			showBanner(player, "Skipped to the end - YOU WIN! Thank you!", 4)
+		else
+			st.stage += 1
+			showBanner(player, "Skipped to stage " .. st.stage .. ": " .. stageNames[st.stage], 2.5)
+		end
+		st.candle = CANDLE_SECONDS
+		sendToStageStart(player)
+	end,
+}
+local handlerById = {}
+for key, id in PRODUCTS do
+	if id ~= 0 then
+		handlerById[id] = productHandlers[key]
+	end
+end
+local grantedPurchases = {} -- never give the same purchase twice
+
+MarketplaceService.ProcessReceipt = function(receipt)
+	if grantedPurchases[receipt.PurchaseId] then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	local st = player and state[player]
+	local handler = handlerById[receipt.ProductId]
+	if not st or not handler then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local ok, err = pcall(handler, player, st)
+	if not ok then
+		warn("BellKeeper: purchase failed", err)
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	grantedPurchases[receipt.PurchaseId] = true
+	updateHud(player)
+	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)

@@ -4,11 +4,33 @@
 
 ## איך מכניסים אותו ל-Roblox Studio (בערך 2 דקות)
 
+**הדרך הקלה:** ב-Studio עושים **File ← Open from File** ופותחים את `BellKeeper.rbxlx`. שני הסקריפטים כבר בפנים, אז לא צריך את השלבים שבהמשך.
+
+**או ידנית:**
+
 1. פותחים את **Roblox Studio** ← **New** ← **Baseplate**.
 2. בחלון **Explorer** מימין לוחצים על הפלוס שליד **ServerScriptService** ← **Script**.
 3. מוחקים את השורה `print("Hello world!")` שבתוך הסקריפט.
 4. מעתיקים את **כל** התוכן של הקובץ `BellKeeper.server.lua` ומדביקים בסקריפט.
-5. לוחצים **Play**. המשחק בונה את כל השלב לבד.
+5. **StarterPlayer** ← **StarterPlayerScripts** ← **+** ← **LocalScript**. מדביקים את כל `BellKeeperShop.client.lua`. זה הסקריפט של כפתורי הקנייה.
+6. לוחצים **Play**. המשחק בונה את כל השלב לבד.
+
+## קניות במשחק (Developer Products)
+
+בצד ימין של המסך יש שלושה כפתורים:
+
+| כפתור | מה מקבלים |
+|---|---|
+| +1 Life | עוד חיים |
+| Refill Candle | הנר חוזר לזמן מלא |
+| Skip Stage | מעבר לשלב הבא |
+
+**איך מפעילים:**
+1. מפרסמים את המשחק (File ← Publish to Roblox).
+2. ב-create.roblox.com ← **Creations** ← המשחק ← **Monetization ← Developer Products** ← **Create**. יוצרים שלושה מוצרים וקובעים לכל אחד מחיר, למשל 1 רובקס.
+3. מעתיקים את ה-ID של כל מוצר לטבלה `PRODUCTS` בראש `BellKeeper.server.lua`.
+
+את המחיר משנים רק באתר ולא בקוד. אפשר לשנות אותו מתי שרוצים.
 
 ## איך משחקים
 
