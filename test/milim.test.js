@@ -55,12 +55,54 @@ test('word game rooms: create, join, take turns, stale and foreign writes are re
     assert.deepEqual(room.names, ['מאור', 'דנה']);
     assert.equal(room.v, 1);
     assert.equal(room.keys, undefined, 'keys are never sent out');
-    assert.deepEqual(await (await call(`/${host.code}?v=1`)).json(), { same: true, v: 1 });
+    assert.deepEqual(await (await call(`/${host.code}?v=1`)).json(), { same: true, v: 1, live: null });
     assert.equal((await call('/99999')).status, 404);
     assert.equal((await call('/../x')).status, 404);
 
     assert.equal(deleteOldRooms(Date.now() + 31 * 864e5), 1);
     assert.equal((await call(`/${host.code}`)).status, 404);
+  } finally { server.close(); }
+});
+
+test('word game rooms: up to four seats, no joining once started, live mini-game snapshots', async () => {
+  const server = createApp().listen(0);
+  const base = `http://localhost:${server.address().port}/milim/api/room`;
+  const call = (url, method = 'GET', body) => fetch(base + url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  try {
+    const host = await (await call('', 'POST', { name: 'א', max: 4 })).json();
+    const seats = [];
+    for (const name of ['ב', 'ג', 'ד']) seats.push(await (await call(`/${host.code}/join`, 'POST', { name })).json());
+    assert.deepEqual(seats.map((s) => s.seat), [1, 2, 3]);
+    assert.equal((await call(`/${host.code}/join`, 'POST', { name: 'ה' })).status, 409, 'a fifth player is refused');
+    let room = await (await call(`/${host.code}`)).json();
+    assert.deepEqual(room.names, ['א', 'ב', 'ג', 'ד']);
+    assert.equal(room.max, 4);
+
+    // seat 3 may write with its own key; a seat beyond the room is refused
+    assert.equal((await call(`/${host.code}`, 'PUT', { seat: 3, key: seats[2].key, v: 0, G: { cur: 0 } })).status, 200);
+    assert.equal((await call(`/${host.code}`, 'PUT', { seat: 4, key: seats[2].key, v: 1, G: { cur: 0 } })).status, 403);
+
+    // live view: only the seat's own key, any player sees it with the version check, and it can be cleared
+    assert.equal((await call(`/${host.code}/live`, 'PUT', { seat: 2, key: host.key, live: { k: 'miss' } })).status, 403);
+    assert.equal((await call(`/${host.code}/live`, 'PUT', { seat: 2, key: seats[1].key, live: 'x' })).status, 400);
+    assert.equal((await call(`/${host.code}/live`, 'PUT', { seat: 2, key: seats[1].key, live: { k: 'miss', sel: 'א' } })).status, 200);
+    const same = await (await call(`/${host.code}?v=1`)).json();
+    assert.equal(same.same, true);
+    assert.equal(same.live.seat, 2);
+    assert.deepEqual(same.live.d, { k: 'miss', sel: 'א' });
+    assert.ok(same.live.age >= 0 && same.live.age < 5000);
+    await call(`/${host.code}/live`, 'PUT', { seat: 2, key: seats[1].key, live: null });
+    assert.equal((await (await call(`/${host.code}?v=1`)).json()).live, null);
+
+    // a two-seat room (the default) still fills at two, and a started room takes nobody new
+    const small = await (await call('', 'POST', { name: 'א' })).json();
+    await call(`/${small.code}/join`, 'POST', { name: 'ב' });
+    assert.equal((await (await call(`/${small.code}/join`, 'POST', { name: 'ג' })).json()).error, 'full');
+    const big = await (await call('', 'POST', { name: 'א', max: 9 })).json();
+    assert.equal((await (await call(`/${big.code}`)).json()).max, 4, 'room size is capped at four');
+    await call(`/${big.code}/join`, 'POST', { name: 'ב' });
+    await call(`/${big.code}`, 'PUT', { seat: 0, key: big.key, v: 0, G: { cur: 0 } });
+    assert.equal((await (await call(`/${big.code}/join`, 'POST', { name: 'ג' })).json()).error, 'started');
   } finally { server.close(); }
 });
 
