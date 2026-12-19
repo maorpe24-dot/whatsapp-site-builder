@@ -7,7 +7,7 @@ import { config } from './config.js';
 
 /**
  * "משחק המילים": a Hebrew word game served at /milim, installable on a phone's home screen.
- * Two to four players on different phones share a room: the room keeps the whole game state, only
+ * Two to five players on different phones share a room: the room keeps the whole game state, only
  * the seat whose secret key matches may write, and a write must name the version it was based on,
  * so a stale phone cannot overwrite a newer move. Rooms are small JSON files under DATA_DIR.
  * While a player is in a bonus mini-game, their phone also posts a small "live" snapshot of it,
@@ -18,7 +18,7 @@ const roomsDir = () => path.join(config.dataDir, 'milim-rooms');
 const roomFile = (code) => path.join(roomsDir(), `${code}.json`);
 const ROOM_DAYS = 30;
 
-const MAX_SEATS = 4;
+const MAX_SEATS = 5;
 const LIVE_LIMIT = '16kb';
 
 const rid = () => crypto.randomBytes(16).toString('hex');

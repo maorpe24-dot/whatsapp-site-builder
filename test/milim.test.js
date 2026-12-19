@@ -99,7 +99,7 @@ test('word game rooms: up to four seats, no joining once started, live mini-game
     await call(`/${small.code}/join`, 'POST', { name: 'ב' });
     assert.equal((await (await call(`/${small.code}/join`, 'POST', { name: 'ג' })).json()).error, 'full');
     const big = await (await call('', 'POST', { name: 'א', max: 9 })).json();
-    assert.equal((await (await call(`/${big.code}`)).json()).max, 4, 'room size is capped at four');
+    assert.equal((await (await call(`/${big.code}`)).json()).max, 5, 'room size is capped at five');
     await call(`/${big.code}/join`, 'POST', { name: 'ב' });
     await call(`/${big.code}`, 'PUT', { seat: 0, key: big.key, v: 0, G: { cur: 0 } });
     assert.equal((await (await call(`/${big.code}/join`, 'POST', { name: 'ג' })).json()).error, 'started');
