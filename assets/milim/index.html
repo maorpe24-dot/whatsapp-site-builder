@@ -19,17 +19,22 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#6a1f55,#2a0b22);--bg2:light-dark(#53173f,#1c0617);--ink:#fff6ea;--muted:light-dark(#f2cfe2,#c9a2b9);
 --gold:#ffc93c;--tile:#fff3d6;--tileInk:#3a0f2e;--cell:light-dark(#7d2a66,#3a1231);--cell2:light-dark(#8c3373,#451639);
---mint:#5ee3b5;--bad:#ff6b6b;--panel:light-dark(#fff8ee,#3a1530);--pink:light-dark(#3a0f2e,#fff0f7)}
+--mint:#5ee3b5;--bad:#ff6b6b;--panel:light-dark(#fff8ee,#3a1530);--pink:light-dark(#3a0f2e,#fff0f7);
+--accent:#6a1f55;--glow:light-dark(#8e2f70,#45123a);--line:light-dark(#c98bb3,#7a4a6c);--line2:#c98bb3}
+/* colour sets the player can pick (saved on each phone) */
+:root[data-skin=night]{--line2:#9fb3e0;--line:light-dark(#7f9ad6,#4a5f93);--bg:light-dark(#16264a,#0b1428);--bg2:light-dark(#0f1c38,#070e1e);--muted:#c3cfee;--cell:light-dark(#24386a,#16244a);--cell2:light-dark(#2b4279,#1b2c58);--accent:#1d3a78;--glow:light-dark(#2d4b8f,#1a2d5c);--gold:#ffd166;--panel:light-dark(#f4f7ff,#1d2a4a);--pink:light-dark(#13203f,#eef3ff)}
+:root[data-skin=sea]{--line2:#8fd3dc;--line:light-dark(#7fd0db,#3f8792);--bg:light-dark(#0b6170,#063a44);--bg2:light-dark(#084b57,#042a31);--muted:#c6eef2;--cell:light-dark(#13798a,#0c4d58);--cell2:light-dark(#178a9c,#0f5a66);--accent:#0b6170;--glow:light-dark(#1b98a8,#0d5c68);--gold:#ffcf70;--panel:light-dark(#f2fbfc,#103a42);--pink:light-dark(#073640,#eafcff)}
+:root[data-skin=forest]{--line2:#9fd3ab;--line:light-dark(#8fcf9f,#4d8a5c);--bg:light-dark(#22553a,#10301f);--bg2:light-dark(#1a432d,#0a2215);--muted:#cfe8d4;--cell:light-dark(#2d6e4a,#1a4a30);--cell2:light-dark(#347c54,#1f5738);--accent:#22553a;--glow:light-dark(#3b8a5c,#1d5434);--gold:#ffd76a;--panel:light-dark(#f5faf2,#173a27);--pink:light-dark(#123322,#eefaf0)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,"Arial Hebrew",Arial,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;
-background-image:radial-gradient(circle at 80% -10%,light-dark(#8e2f70,#45123a) 0,transparent 55%);}
+background-image:radial-gradient(circle at 80% -10%,var(--glow) 0,transparent 55%);}
 button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:8px 14px;background:var(--gold);color:#3a0f2e;font-weight:700}
 button:focus-visible,.cell:focus-visible,.tile:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
-button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px light-dark(#c98bb3,#7a4a6c)}
+button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
 button:disabled{opacity:.45;cursor:default}
-input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid #c98bb3;padding:6px 10px;background:#fff;color:#3a0f2e}
+input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid var(--line2);padding:6px 10px;background:#fff;color:#3a0f2e}
 h1,h2,h3{font-family:"Secular One",Rubik,sans-serif;font-weight:400;margin:0;line-height:1.05}
 #app{max-width:1100px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
@@ -40,7 +45,7 @@ header.top .sub{color:var(--muted);font-size:14px}
 .scores{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:10px}
 .scores.many{gap:6px}.scores.many .sc{padding:6px 8px;border-radius:12px}.scores.many .pt{font-size:24px}.scores.many .nm{font-size:14px}.scores.many .ex{font-size:11px!important}
 .spec{position:fixed;inset:0;background:rgba(20,3,16,.6);display:grid;place-items:center;z-index:15;padding:16px}
-.spec .who{font-size:15px;color:light-dark(#6a1f55,var(--gold));font-weight:700;margin-bottom:4px}
+.spec .who{font-size:15px;color:light-dark(var(--accent),var(--gold));font-weight:700;margin-bottom:4px}
 .spec .res{font-weight:800;font-size:20px;text-align:center;margin:8px 0}
 .sc{background:var(--bg2);border-radius:16px;padding:10px 14px;position:relative;border:2px solid transparent}
 .sc.on{border-color:var(--gold);box-shadow:0 0 0 4px rgba(255,201,60,.18)}
@@ -50,7 +55,7 @@ header.top .sub{color:var(--muted);font-size:14px}
 .badge.b2{background:#ff9ec8;color:#4a0f33}
 .meta{display:flex;justify-content:space-between;color:var(--muted);font-size:14px;margin:6px 2px}
 .boardwrap{position:relative;width:100%;max-width:600px;margin:0 auto;aspect-ratio:1}
-#board{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(12,minmax(0,1fr));gap:3px;width:100%;height:100%;direction:rtl}
+#board{--N:12;display:grid;grid-template-columns:repeat(var(--N),minmax(0,1fr));grid-template-rows:repeat(var(--N),minmax(0,1fr));gap:calc(36px / var(--N));width:100%;height:100%;direction:rtl}
 .cell{border-radius:6px;background:var(--cell);position:relative;display:grid;place-items:center;user-select:none;touch-action:manipulation}
 .cell.alt{background:var(--cell2)}
 .cell.void{background:transparent}
@@ -60,7 +65,12 @@ header.top .sub{color:var(--muted);font-size:14px}
 .cell.locked span{font-weight:800;color:var(--gold);font-size:clamp(10px,2.6vw,15px)}
 .tile{width:100%;height:100%;border-radius:6px;background:var(--tile);color:var(--tileInk);display:grid;place-items:center;position:relative;
 font-weight:800;font-size:clamp(14px,4.4vw,26px);box-shadow:inset 0 -3px 0 #e2c58e,0 2px 0 rgba(0,0,0,.25);user-select:none}
+#board .tile{font-size:min(26px,calc(var(--bw,min(100vw,600px)) / var(--N) * .55))}
 .tile small{position:absolute;bottom:1px;left:3px;font-size:clamp(7px,1.7vw,11px);font-weight:700;opacity:.75}
+#board .tile small{font-size:min(11px,calc(var(--bw,min(100vw,600px)) / var(--N) * .24));left:2px}
+.boardscroll{width:100%;max-width:600px;margin:0 auto;overflow:auto;-webkit-overflow-scrolling:touch;border-radius:8px}
+.boardscroll.zoom .boardwrap{width:175%;max-width:none;--bw:calc(min(100vw,600px) * 1.75)}
+.zoombtn{min-height:32px;padding:2px 10px;font-size:14px}
 .tile.new{background:#ffe27a;box-shadow:inset 0 -3px 0 #d9a92a,0 0 0 2px var(--gold)}
 .tile.rep{background:#a8f0d6;box-shadow:inset 0 -3px 0 #57b893,0 0 0 2px var(--mint)}
 .tile.last{box-shadow:inset 0 -3px 0 #e2c58e,0 0 0 2px #ff9ec8}
@@ -85,34 +95,34 @@ font-weight:800;font-size:clamp(14px,4.4vw,26px);box-shadow:inset 0 -3px 0 #e2c5
 .think{display:flex;gap:8px;align-items:center;justify-content:center}
 .overlay{position:fixed;inset:0;background:rgba(20,3,16,.72);display:grid;place-items:center;z-index:20;padding:16px}
 .dlg{background:var(--panel);color:var(--pink);border-radius:20px;padding:20px;width:min(560px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-.dlg h2{font-size:30px;margin-bottom:10px;color:light-dark(#6a1f55,var(--gold))}
+.dlg h2{font-size:30px;margin-bottom:10px;color:light-dark(var(--accent),var(--gold))}
 .dlg p{margin:6px 0}
 .dlg .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .dlg .row button{flex:1}
 .dlg button.ghost{color:var(--pink)}
 .dlg label{display:block;margin:10px 0 4px;font-weight:500}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{flex:1;background:transparent;color:var(--pink);box-shadow:inset 0 0 0 2px #c98bb3;font-weight:500}
-.seg button.on{background:#6a1f55;color:#fff;box-shadow:none}
+.seg button{flex:1;background:transparent;color:var(--pink);box-shadow:inset 0 0 0 2px var(--line2);font-weight:500}
+.seg button.on{background:var(--accent);color:#fff;box-shadow:none}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;direction:rtl;margin-top:10px}
 .keys button{padding:0;font-size:22px;background:#f4dcc0}
-.keys button.on{background:var(--gold);box-shadow:0 0 0 3px #6a1f55}
+.keys button.on{background:var(--gold);box-shadow:0 0 0 3px var(--accent)}
 .timer{height:10px;border-radius:6px;background:#e8cfdc;overflow:hidden;margin:8px 0}
-.timer i{display:block;height:100%;background:#6a1f55;width:100%;transition:width .25s linear}
+.timer i{display:block;height:100%;background:var(--accent);width:100%;transition:width .25s linear}
 .mini3{display:grid;gap:8px;justify-content:center;margin:10px 0}
 .mw{display:flex;gap:4px;direction:rtl;justify-content:center}
 .mw .tile,.cross .tile{width:46px;height:46px;font-size:26px}
-.mw .tile.blank,.cross .tile.blank{background:#6a1f55;color:var(--gold)}
+.mw .tile.blank,.cross .tile.blank{background:var(--accent);color:var(--gold)}
 .cross{display:grid;grid-template-columns:repeat(5,46px);grid-template-rows:repeat(5,46px);gap:4px;justify-content:center;direction:rtl;margin:10px auto}
 .ans{display:flex;gap:4px;justify-content:center;direction:rtl;min-height:50px;margin:10px 0}
 .ans .tile{width:44px;height:44px;font-size:24px}
-.ans .slot{width:44px;height:44px;border-radius:6px;border:2px dashed #c98bb3}
+.ans .slot{width:44px;height:44px;border-radius:6px;border:2px dashed var(--line2)}
 .mb{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;direction:rtl;margin:8px 0}
 .mb .c{aspect-ratio:1;border-radius:5px;background:#e8cfdc;display:grid;place-items:center}
 .mb .tile{font-size:clamp(14px,4vw,22px)}
 .mrack{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;direction:rtl}
 .mrack .tile{width:40px;height:40px;font-size:22px;cursor:pointer}
-.mrack .tile.sel{background:var(--gold);box-shadow:0 0 0 3px #6a1f55}
+.mrack .tile.sel{background:var(--gold);box-shadow:0 0 0 3px var(--accent)}
 .mrack .tile.used{opacity:.2}
 .ltab{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;direction:rtl}
 .ltab div{background:#f4dcc0;border-radius:8px;padding:4px;text-align:center;color:#3a0f2e}
@@ -145,17 +155,31 @@ const LET='אבגדהוזחטיכלמנסעפצקרשת';
 const VAL={'א':7,'ב':4,'ג':8,'ד':5,'ה':2,'ו':1,'ז':9,'ח':5,'ט':7,'י':1,'כ':7,'ל':2,'מ':2,'נ':3,'ס':6,'ע':5,'פ':6,'צ':7,'ק':5,'ר':3,'ש':3,'ת':3};
 const CNT={'א':3,'ב':3,'ג':1,'ד':2,'ה':5,'ו':7,'ז':1,'ח':2,'ט':1,'י':7,'כ':2,'ל':4,'מ':4,'נ':3,'ס':1,'ע':2,'פ':2,'צ':1,'ק':2,'ר':4,'ש':3,'ת':4};
 const SOF={'כ':'ך','מ':'ם','נ':'ן','פ':'ף','צ':'ץ'};
-const N=12, RACK=8;
-const BOXES=[[0,2],[0,5],[0,9],[2,11],[5,11],[9,11],[11,9],[11,6],[11,2],[9,0],[6,0],[2,0]];
+const RACK=8;
+// The playing area is SIZE x SIZE (10, 12 or 15); around it a ring of N=SIZE+2 cells holds the gift boxes.
+let SIZE=10,N=12,BOXES=[];
+function setBoard(size){
+  size=[10,12,15].includes(size)?size:10;if(size===SIZE&&BOXES.length)return;SIZE=size;N=size+2;
+  const k=size>=15?4:3,pos=size===10?[2,5,9]:Array.from({length:k},(_,i)=>Math.round(2+i*(size-3)/(k-1)));
+  BOXES=[...pos.map(p=>[0,p]),...pos.map(p=>[p,N-1]),...pos.map(p=>[N-1,N-1-p]),...pos.map(p=>[N-1-p,0])];
+}
+setBoard(10);
 const BOXC=['#ffc93c','#5ee3b5','#ff9ec8','#7cc7ff','#ff8a5c','#c6a2ff'];
 const isBox=(r,c)=>BOXES.some(b=>b[0]===r&&b[1]===c);
-const inner=(r,c)=>r>=1&&r<=10&&c>=1&&c<=10;
+const inner=(r,c)=>r>=1&&r<=SIZE&&c>=1&&c<=SIZE;
 const pretty=w=>w.length>1&&SOF[w[w.length-1]]?w.slice(0,-1)+SOF[w[w.length-1]]:w;
 const norm=w=>w.replace(/[ךםןףץ]/g,ch=>({'ך':'כ','ם':'מ','ן':'נ','ף':'פ','ץ':'צ'})[ch]).replace(/[^א-ת]/g,'');
 const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 const rnd=n=>Math.floor(Math.random()*n);
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 const $=id=>document.getElementById(id);
+const SKINS=[['plum','שזיף','#6a1f55','#ffc93c'],['night','לילה','#16264a','#ffd166'],['sea','ים','#0b6170','#ffcf70'],['forest','יער','#22553a','#ffd76a']];
+let SKIN='plum';try{SKIN=localStorage.getItem('teva-skin')||'plum'}catch(e){}
+function setSkin(k){if(!SKINS.some(x=>x[0]===k))k='plum';SKIN=k;document.documentElement.dataset.skin=k;
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=SKINS.find(x=>x[0]===k)[2];try{localStorage.setItem('teva-skin',k)}catch(e){}}
+setSkin(SKIN);
+const skinSeg=()=>`<div class="seg skins">${SKINS.map(([k,t,bg,g])=>`<button data-v="${k}" class="${SKIN===k?'on':''}"><i style="display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-inline-end:6px;background:${bg};box-shadow:inset 0 0 0 3px ${g}"></i>${t}</button>`).join('')}</div>`;
+const wireSkins=(el,after)=>el.querySelector('.skins').onclick=e=>{const b=e.target.closest('button');if(!b)return;setSkin(b.dataset.v);el.querySelectorAll('.skins button').forEach(x=>x.classList.toggle('on',x===b));after&&after()};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 // ============ Dictionary ============
@@ -243,14 +267,17 @@ let busy=false, hurry=false, uiMsg='';
 // 64 letters for two players and 16 more for each extra player up to four (64, 80, 96; five players online also get 96)
 function bagLetters(np){const one=[];for(const l of LET)for(let i=0;i<CNT[l];i++)one.push(l);const out=one.slice();
   for(let k=0;k<Math.min(np,4)-2;k++)out.push(...one.filter((_,i)=>i%4===k*2));return out}
-function newBag(np,jokers){const b=bagLetters(np).map(l=>({l,j:false}));for(let i=0;i<jokers;i++)b.push({l:'',j:true});return shuffle(b)}
+// a bigger board needs more letters: 12x12 has one and a half times the letters of 10x10, 15x15 twice as many
+function boardLetters(np,size){const one=bagLetters(np);if(size>=15)return [...one,...one];if(size>=12)return [...one,...one.filter((_,i)=>i%2===0)];return one}
+function newBag(np,jokers,size){const b=boardLetters(np,size||10).map(l=>({l,j:false}));for(let i=0;i<jokers;i++)b.push({l:'',j:true});return shuffle(b)}
 const pnum=()=>G.players.length;
 function newGame(o){
+  setBoard(o.size||10);
   const two=o.mode!=='cpu',np=Math.min(o.mode==='online'?5:4,Math.max(2,o.np||2));
   const names=two?Array.from({length:np},(_,i)=>(o.names&&o.names[i])||'שחקן '+(i+1)):[o.n1||'שחקן 1',...Array.from({length:np-1},(_,i)=>np===2?'המחשב':'מחשב '+(i+1))];
   G={mode:o.mode,opts:{appeal:o.appeal,approve:o.approve,cpuTime:o.cpuTime,cpuLevel:o.cpuLevel,turnTime:o.turnTime},
     players:names.map((name,i)=>({name,score:0,rack:[],cpu:!two&&i>0,appeals:3,locks:two?[3,3,5]:[],dbl:0,quad:false})),
-    bag:newBag(np,two?np:0),board:Array.from({length:N},()=>Array(N).fill(null)),locks:[],cur:0,turn:0,first:true,passes:0,
+    size:SIZE,bag:newBag(np,two?np:0,SIZE),board:Array.from({length:N},()=>Array(N).fill(null)),locks:[],cur:0,turn:0,first:true,passes:0,
     pool:shuffle(['p25','p40','p100','p1','dbl','x4','extra']),log:[],over:false,last:[],extra:[]};
   for(const p of G.players)draw(p);
   P={placed:[],repl:[],sel:-1,lock:-1,hidden:o.mode==='two'};resetClock();
@@ -308,8 +335,10 @@ function boxSvg(i){
   <text x="20" y="30" text-anchor="middle" font-size="9" font-weight="800" fill="#3a0f2e" font-family="Rubik">?</text></svg>`;
 }
 function tileHtml(t,cls=''){return `<div class="tile ${cls}${t.j?' jk':''}">${t.l?esc(t.l):'★'}<small>${t.j?0:(VAL[t.l]??'')}</small></div>`}
+let zoomed=false;
 function render(){
   if(!G){return}
+  setBoard(G.size||10);
   const p=cur(),meHuman=canPlay(),online=G.mode==='online';
   const pend=new Map();P.placed.forEach(x=>pend.set(x.r*N+x.c,{t:{l:x.l,j:x.j},cls:'new'}));P.repl.forEach(x=>pend.set(x.r*N+x.c,{t:{l:x.l,j:x.j},cls:'rep'}));
   const lastSet=new Set((G.last||[]).map(([r,c])=>r*N+c));
@@ -335,13 +364,14 @@ function render(){
   const preview=P.placed.length?evaluate(G.board,pendingCells(),G.first):null;
   const pv=preview&&!preview.err?`במהלך: ${preview.words.map(w=>pretty(w.w)).join(', ')} · ${preview.score*mult(p)} נק׳`:'';
   const canAct=meHuman&&!busy&&!G.over&&!P.hidden;
+  const sc0=$('bScroll'),keep=sc0?[sc0.scrollLeft,sc0.scrollTop]:null;
   $('app').innerHTML=`
   <header class="top"><div><h1>משחק המילים</h1><div class="sub">${online&&ON?`חדר ${esc(ON.code)} · מחובר`:'משחק מילים עם תיבות הפתעה'}</div></div>
     <div style="display:flex;gap:6px"><button class="ghost" id="bMusic" aria-label="${Music.on?'השתקת מוזיקה':'הפעלת מוזיקה'}" style="${Music.on?'':'opacity:.45;text-decoration:line-through'}">♪</button><button class="ghost" id="bRules">חוקים</button><button class="ghost" id="bNew">חדש</button></div></header>
   <div class="game"><div>
     <div class="scores${G.players.length>2?' many':''}" style="--n:${G.players.length}">${sc}</div>
-    <div class="meta"><span>${G.over?'המשחק הסתיים':(p.cpu?'המחשב חושב…':(online&&!meHuman?`ממתינים ל${esc(p.name)}…`:`תור: ${esc(p.name)}`))}</span><span id="tclock" aria-live="off"></span><span>בקופה: ${G.bag.length} אותיות</span></div>
-    <div class="boardwrap"><div id="board">${cells}</div></div>
+    <div class="meta"><span>${G.over?'המשחק הסתיים':(p.cpu?'המחשב חושב…':(online&&!meHuman?`ממתינים ל${esc(p.name)}…`:`תור: ${esc(p.name)}`))}</span><span id="tclock" aria-live="off"></span><span>בקופה: ${G.bag.length} אותיות${SIZE>10?` <button class="ghost zoombtn" id="bZoom" aria-pressed="${zoomed}">${zoomed?'הקטנה':'🔍 זום'}</button>`:''}</span></div>
+    <div class="boardscroll${zoomed?' zoom':''}" id="bScroll"><div class="boardwrap"><div id="board" style="--N:${N}">${cells}</div></div></div>
     <div class="rack ${showRack?'':'hidden'}" id="rack">${rack}</div>
     <div class="msg" id="msg">${busy&&p.cpu?`<div class="think"><span class="spin"></span>המחשב מחפש מילה… <button id="bHurry" class="ghost" style="min-height:36px;padding:4px 12px">זרז</button></div>`:esc(uiMsg||pv)}</div>
     <div class="acts">
@@ -356,11 +386,13 @@ function render(){
       <div class="card"><h3>כלים</h3><div class="acts" style="justify-content:flex-start">
         <button class="ghost" id="bQuery">שאילתא: האם המילה חוקית?</button>
         <button class="ghost" id="bTable">טבלת אותיות</button>
+        <button class="ghost" id="bSkin">צבעים</button>
         <button class="ghost" id="bTime">זמן לתור: ${ttLabel(G.opts.turnTime)}</button>
         <button class="ghost" id="bEnd" ${G.over?'disabled':''}>סיום משחק</button></div></div>
       <div class="card"><h3>מהלכים</h3><div id="log">${G.log.slice().reverse().map(x=>`<div>${x}</div>`).join('')||'<div>עוד לא שובצו מילים. המילה הראשונה יכולה להיות בכל מקום בלוח.</div>'}</div></div>
     </div></div>`;
   bind();
+  if(keep&&zoomed){const sc=$('bScroll');sc.scrollLeft=keep[0];sc.scrollTop=keep[1]}
 }
 function mult(p){return p.quad?4:(p.dbl>0?2:1)}
 function pendingCells(){return [...P.placed.map(x=>({r:x.r,c:x.c,l:x.l,j:x.j})),...P.repl.map(x=>({r:x.r,c:x.c,l:x.l,j:x.j,rep:true}))]}
@@ -380,6 +412,8 @@ function bind(){
   on('bNew',()=>confirmDlg('להתחיל משחק חדש?',G.mode==='online'?'תצאו מהחדר האונליין.':'המשחק הנוכחי יימחק.',()=>{leaveOnline();setup()}));on('bRules',rulesDlg);
   on('bHurry',()=>{hurry=true});
   on('bMusic',()=>{Music.toggle();render()});
+  on('bZoom',()=>{zoomed=!zoomed;render();if(zoomed){const sc=$('bScroll');sc.scrollLeft=-(sc.scrollWidth-sc.clientWidth)/2;sc.scrollTop=(sc.scrollHeight-sc.clientHeight)/2}});
+  on('bSkin',skinDlg);
 }
 function clearPending(){P.placed=[];P.repl=[];P.sel=-1;uiMsg=''}
 function rackTap(i){
@@ -731,7 +765,7 @@ function lockDlg(){const p=cur();dlg(`<h2>מנעול</h2><p>מנעול חוסם 
   d.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{P.lock=+b.dataset.i;close();render();toast('הקישו על משבצת ריקה כדי לנעול אותה')});d.querySelector('#dN').onclick=()=>{P.lock=-1;close();render()}})}
 const RULES=`<ul>
 <li>משחקים 2 עד 4 שחקנים נגד המחשב (עד 3 מחשבים) או על אותו מכשיר, ועד 5 שחקנים אונליין כשכל אחד בטלפון שלו.</li>
-<li>הלוח בגודל 10 על 10. כל שחקן מחזיק 8 אותיות, ובקופה 64 אותיות בשניים, 80 בשלושה ו־96 בארבעה או בחמישה.</li>
+<li>הלוח בגודל 10 על 10, 12 על 12 או 15 על 15 (בוחרים בפתיחת המשחק). כל שחקן מחזיק 8 אותיות. בלוח 10 על 10 יש בקופה 64 אותיות בשניים, 80 בשלושה ו־96 בארבעה או בחמישה. בלוח 12 על 12 יש פי אחד וחצי אותיות, ובלוח 15 על 15 פי שניים. בלוח גדול אפשר ללחוץ על "זום" כדי להגדיל אותו.</li>
 <li>בכל תור משבצים מילה אחת, במאוזן או במאונך, שמתחברת לאות שכבר על הלוח. המילה הראשונה יכולה להיות בכל מקום.</li>
 <li>הניקוד הוא סכום ערכי האותיות של כל מילה שנוצרה במהלך. אותיות נדירות שוות יותר.</li>
 <li>אסור: תחיליות מש״ה וכל״ב (״הספר״, ״בבית״), כינויי שייכות (״ילדיכם״) וצורות סמיכות. הטיות פועל מותרות.</li>
@@ -742,6 +776,7 @@ const RULES=`<ul>
 <li>לכל תור יש שעון (ברירת מחדל: 2 דקות, אפשר לשנות בכלים). כשהזמן נגמר, התור עובר לשחקן הבא.</li>
 <li>אונליין: פותחים חדר ל־2 עד 5 שחקנים ושולחים לחברים את הקוד או הקישור. המשחק מתחיל כשכולם הצטרפו, או כשפותח החדר לוחץ "מתחילים עכשיו". כששחקן פותח משחקון בונוס, שאר השחקנים רואים אותו בשידור חי.</li>
 <li>המשחק נגמר כשלשחקן לא נשארו אותיות והקופה ריקה, כשמחליטים לסיים, או אחרי שני סבבים שלמים של ויתורים ברצף.</li></ul>`;
+function skinDlg(){dlg(`<h2>צבעים</h2><p>בחרו ערכת צבעים. הבחירה נשמרת בטלפון הזה בלבד.</p>${skinSeg()}<div class="row"><button id="dN">סגירה</button></div>`,d=>{wireSkins(d);d.querySelector('#dN').onclick=close})}
 function rulesDlg(){dlg(`<h2>איך משחקים</h2><div style="font-size:15px">${RULES}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{d.querySelector('#dN').onclick=close})}
 
 // ============ Online play ============
@@ -862,9 +897,9 @@ if('serviceWorker' in navigator&&location.protocol==='https:'&&!IN_APP){navigato
 function setup(){
   close();G=null;
   const hr=/^#room-(\d{4,6})$/.exec(location.hash);
-  const o={mode:hr&&ONLINE_OK?'online':'cpu',room:hr?'join':'create',code:hr?hr[1]:'',appeal:true,approve:true,cpuTime:0,cpuLevel:'normal',turnTime:120,np:2};
+  const o={mode:hr&&ONLINE_OK?'online':'cpu',room:hr?'join':'create',code:hr?hr[1]:'',appeal:true,approve:true,cpuTime:0,cpuLevel:'normal',turnTime:120,np:2,size:10};
   const seg=(id,opts,key)=>`<div class="seg" id="${id}">${opts.map(([v,t])=>`<button data-v="${v}" class="${o[key]===v?'on':''}">${t}</button>`).join('')}</div>`;
-  $('app').innerHTML=`<div class="hero"><h1>משחק המילים</h1><p>משחק מילים בעברית על לוח של עשר על עשר. משבצים מילים, אוספים נקודות ופותחים תיבות הפתעה שמחכות מסביב ללוח.</p></div>
+  $('app').innerHTML=`<div class="hero"><h1>משחק המילים</h1><p>משחק מילים בעברית על לוח של עשר על עשר, או גדול יותר. משבצים מילים, אוספים נקודות ופותחים תיבות הפתעה שמחכות מסביב ללוח.</p></div>
   <div class="dlg" style="margin:0 auto">
     <label>מצב משחק</label>${seg('sMode',[['cpu','נגד המחשב'],['two','על אותו מכשיר'],...(ONLINE_OK?[['online','אונליין']]:[])],'mode')}
     <div id="npBox"><label>מספר שחקנים</label>${seg('sNp',[[2,'2'],[3,'3'],[4,'4'],[5,'5']],'np')}<p id="npHint" style="font-size:14px;margin:6px 0 0"></p></div>
@@ -875,9 +910,11 @@ function setup(){
     <div id="two2" hidden>${[2,3,4].map(k=>`<div id="nb${k}"><label for="n${k}">שם שחקן ${k}</label><input id="n${k}" value="שחקן ${k}" style="width:100%"></div>`).join('')}</div>
     <div id="cpuOpts"><label>רמת המחשב</label>${seg('sLvl',[['easy','מתחילים'],['normal','חזק']],'cpuLevel')}
     <label>הגבלת זמן למחשב</label>${seg('sTime',[[0,'ללא'],[5,'5 שניות'],[15,'15 שניות']],'cpuTime')}</div>
-    <div class="hostOnly"><label>זמן לכל תור</label>${seg('sTurn',TT,'turnTime')}
+    <div class="hostOnly"><label>גודל הלוח</label>${seg('sSize',[[10,'10×10'],[12,'12×12'],[15,'15×15']],'size')}
+    <label>זמן לכל תור</label>${seg('sTurn',TT,'turnTime')}
     <label>ערעורים</label>${seg('sApp',[[true,'מותר לערער'],[false,'בלי ערעורים']],'appeal')}</div>
     <div id="apprOpt" hidden><label>ערעור צריך אישור של היריב</label>${seg('sAppr',[[true,'כן'],[false,'לא']],'approve')}</div>
+    <label>צבעים</label>${skinSeg()}
     <label>מוזיקת רקע</label><div class="seg" id="sMus"><button data-v="1" class="${Music.on?'on':''}">עם מוזיקה</button><button data-v="0" class="${Music.on?'':'on'}">בלי</button></div>
     <div class="row"><button id="go">יאללה, מתחילים</button><button class="ghost" id="rl">חוקים</button></div>
   </div>`;
@@ -885,10 +922,10 @@ function setup(){
   const upd=()=>{if(o.mode!=='online'&&o.np>4){o.np=4;$('sNp').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v==='4'))}
     $('sNp').querySelector('[data-v="5"]').hidden=o.mode!=='online';$('two2').hidden=o.mode!=='two';[3,4].forEach(k=>$('nb'+k).hidden=k>o.np);
     $('npBox').hidden=o.mode==='online'&&o.room==='join';
-    $('npHint').textContent=o.mode==='cpu'?(o.np===2?'את/ה נגד המחשב.':`את/ה נגד ${o.np-1} מחשבים.`):`בקופה ${32+Math.min(o.np,4)*16} אותיות ו־${o.np} ג׳וקרים.`;$('cpuOpts').hidden=o.mode!=='cpu';$('apprOpt').hidden=o.mode!=='two'||!o.appeal;$('onl').hidden=o.mode!=='online';$('joinBox').hidden=o.room!=='join';
+    $('npHint').textContent=o.mode==='cpu'?(o.np===2?'את/ה נגד המחשב.':`את/ה נגד ${o.np-1} מחשבים.`):`בקופה ${(32+Math.min(o.np,4)*16)*({10:1,12:1.5,15:2}[o.size]||1)} אותיות ו־${o.np} ג׳וקרים.`;$('cpuOpts').hidden=o.mode!=='cpu';$('apprOpt').hidden=o.mode!=='two'||!o.appeal;$('onl').hidden=o.mode!=='online';$('joinBox').hidden=o.room!=='join';
     document.querySelectorAll('.hostOnly').forEach(x=>x.hidden=o.mode==='online'&&o.room==='join')};
   upd();
-  wire('sMode','mode',String);wire('sNp','np',Number);wire('sRoom','room',String);wire('sLvl','cpuLevel',String);wire('sTime','cpuTime',Number);wire('sTurn','turnTime',Number);wire('sApp','appeal',v=>v==='true');wire('sAppr','approve',v=>v==='true');
+  wire('sMode','mode',String);wire('sSize','size',Number);wireSkins($('app'));wire('sNp','np',Number);wire('sRoom','room',String);wire('sLvl','cpuLevel',String);wire('sTime','cpuTime',Number);wire('sTurn','turnTime',Number);wire('sApp','appeal',v=>v==='true');wire('sAppr','approve',v=>v==='true');
   $('rl').onclick=rulesDlg;
   $('sMus').onclick=e=>{const b=e.target.closest('button');if(!b)return;Music.set(b.dataset.v==='1');$('sMus').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
   $('go').onclick=()=>{o.n1=$('n1').value.trim()||'שחקן 1';o.names=[o.n1,...[2,3,4].slice(0,o.np-1).map(k=>$('n'+k).value.trim()||'שחקן '+k)];Music.start();
