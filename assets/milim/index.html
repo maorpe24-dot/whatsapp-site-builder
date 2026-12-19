@@ -240,13 +240,13 @@ document.addEventListener('pointerdown',()=>{if(G&&Music.on)Music.start()},{once
 let G=null;           // saved game state (plain JSON)
 let P={placed:[],repl:[],sel:-1,lock:-1,hidden:false}; // pending UI state
 let busy=false, hurry=false, uiMsg='';
-// 64 letters for two players and 16 more for each extra player (64, 80, 96), in the same proportions
+// 64 letters for two players and 16 more for each extra player up to four (64, 80, 96; five players online also get 96)
 function bagLetters(np){const one=[];for(const l of LET)for(let i=0;i<CNT[l];i++)one.push(l);const out=one.slice();
-  for(let k=0;k<np-2;k++)out.push(...one.filter((_,i)=>i%4===k*2));return out}
+  for(let k=0;k<Math.min(np,4)-2;k++)out.push(...one.filter((_,i)=>i%4===k*2));return out}
 function newBag(np,jokers){const b=bagLetters(np).map(l=>({l,j:false}));for(let i=0;i<jokers;i++)b.push({l:'',j:true});return shuffle(b)}
 const pnum=()=>G.players.length;
 function newGame(o){
-  const two=o.mode!=='cpu',np=Math.min(4,Math.max(2,o.np||2));
+  const two=o.mode!=='cpu',np=Math.min(o.mode==='online'?5:4,Math.max(2,o.np||2));
   const names=two?Array.from({length:np},(_,i)=>(o.names&&o.names[i])||'שחקן '+(i+1)):[o.n1||'שחקן 1',...Array.from({length:np-1},(_,i)=>np===2?'המחשב':'מחשב '+(i+1))];
   G={mode:o.mode,opts:{appeal:o.appeal,approve:o.approve,cpuTime:o.cpuTime,cpuLevel:o.cpuLevel,turnTime:o.turnTime},
     players:names.map((name,i)=>({name,score:0,rack:[],cpu:!two&&i>0,appeals:3,locks:two?[3,3,5]:[],dbl:0,quad:false})),
@@ -730,8 +730,8 @@ function swapDlg(){const p=cur();clearPending();render();const sel=new Set();
 function lockDlg(){const p=cur();dlg(`<h2>מנעול</h2><p>מנעול חוסם משבצת ריקה בלוח למספר תורות. בחרו מנעול, ואז הקישו על משבצת.</p><div class="seg">${p.locks.map((v,i)=>`<button data-i="${i}">מנעול ${v}</button>`).join('')}</div><div class="row"><button class="ghost" id="dN">ביטול</button></div>`,d=>{
   d.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{P.lock=+b.dataset.i;close();render();toast('הקישו על משבצת ריקה כדי לנעול אותה')});d.querySelector('#dN').onclick=()=>{P.lock=-1;close();render()}})}
 const RULES=`<ul>
-<li>משחקים 2 עד 4 שחקנים: נגד המחשב (עד 3 מחשבים), על אותו מכשיר, או אונליין כשכל אחד בטלפון שלו.</li>
-<li>הלוח בגודל 10 על 10. כל שחקן מחזיק 8 אותיות, ובקופה 64 אותיות בשניים, 80 בשלושה ו־96 בארבעה.</li>
+<li>משחקים 2 עד 4 שחקנים נגד המחשב (עד 3 מחשבים) או על אותו מכשיר, ועד 5 שחקנים אונליין כשכל אחד בטלפון שלו.</li>
+<li>הלוח בגודל 10 על 10. כל שחקן מחזיק 8 אותיות, ובקופה 64 אותיות בשניים, 80 בשלושה ו־96 בארבעה או בחמישה.</li>
 <li>בכל תור משבצים מילה אחת, במאוזן או במאונך, שמתחברת לאות שכבר על הלוח. המילה הראשונה יכולה להיות בכל מקום.</li>
 <li>הניקוד הוא סכום ערכי האותיות של כל מילה שנוצרה במהלך. אותיות נדירות שוות יותר.</li>
 <li>אסור: תחיליות מש״ה וכל״ב (״הספר״, ״בבית״), כינויי שייכות (״ילדיכם״) וצורות סמיכות. הטיות פועל מותרות.</li>
@@ -740,7 +740,7 @@ const RULES=`<ul>
 <li>תיבות הפתעה מסביב ללוח: אות שמונחת על תיבה פותחת אותה (לא במהלך הראשון). בתיבות: 25, 40 או 100 נקודות, נקודה אחת, כפל בשני התורות הבאים, תור נוסף, תור נוסף פי 4, ומשחקוני מילים: האות החסרה (100), שתי וערב (40), מילה מבולבלת (30 עד 100) ולוח אישי.</li>
 <li>החלפת אותיות מהמדף עולה 25 נקודות. כשמשחקים בין אנשים יש בקופה ג׳וקר אחד לכל שחקן, ולכל שחקן מנעולים (3, 3 ו־5 תורות).</li>
 <li>לכל תור יש שעון (ברירת מחדל: 2 דקות, אפשר לשנות בכלים). כשהזמן נגמר, התור עובר לשחקן הבא.</li>
-<li>אונליין: פותחים חדר ל־2, 3 או 4 שחקנים ושולחים לחברים את הקוד או הקישור. המשחק מתחיל כשכולם הצטרפו, או כשפותח החדר לוחץ "מתחילים עכשיו". כששחקן פותח משחקון בונוס, שאר השחקנים רואים אותו בשידור חי.</li>
+<li>אונליין: פותחים חדר ל־2 עד 5 שחקנים ושולחים לחברים את הקוד או הקישור. המשחק מתחיל כשכולם הצטרפו, או כשפותח החדר לוחץ "מתחילים עכשיו". כששחקן פותח משחקון בונוס, שאר השחקנים רואים אותו בשידור חי.</li>
 <li>המשחק נגמר כשלשחקן לא נשארו אותיות והקופה ריקה, כשמחליטים לסיים, או אחרי שני סבבים שלמים של ויתורים ברצף.</li></ul>`;
 function rulesDlg(){dlg(`<h2>איך משחקים</h2><div style="font-size:15px">${RULES}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{d.querySelector('#dN').onclick=close})}
 
@@ -867,7 +867,7 @@ function setup(){
   $('app').innerHTML=`<div class="hero"><h1>משחק המילים</h1><p>משחק מילים בעברית על לוח של עשר על עשר. משבצים מילים, אוספים נקודות ופותחים תיבות הפתעה שמחכות מסביב ללוח.</p></div>
   <div class="dlg" style="margin:0 auto">
     <label>מצב משחק</label>${seg('sMode',[['cpu','נגד המחשב'],['two','על אותו מכשיר'],...(ONLINE_OK?[['online','אונליין']]:[])],'mode')}
-    <div id="npBox"><label>מספר שחקנים</label>${seg('sNp',[[2,'2'],[3,'3'],[4,'4']],'np')}<p id="npHint" style="font-size:14px;margin:6px 0 0"></p></div>
+    <div id="npBox"><label>מספר שחקנים</label>${seg('sNp',[[2,'2'],[3,'3'],[4,'4'],[5,'5']],'np')}<p id="npHint" style="font-size:14px;margin:6px 0 0"></p></div>
     <label for="n1">שם שחקן 1</label><input id="n1" value="אני" style="width:100%">
     <div id="onl" hidden><label>חדר אונליין</label>${seg('sRoom',[['create','פתיחת חדר חדש'],['join','הצטרפות עם קוד']],'room')}
       <div id="joinBox" hidden><label for="rcode">קוד החדר</label><input id="rcode" inputmode="numeric" maxlength="6" autocomplete="off" style="width:100%" value="${esc(o.code||'')}"></div>
@@ -882,9 +882,10 @@ function setup(){
     <div class="row"><button id="go">יאללה, מתחילים</button><button class="ghost" id="rl">חוקים</button></div>
   </div>`;
   const wire=(id,key,cast)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;o[key]=cast(b.dataset.v);$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));upd()};
-  const upd=()=>{$('two2').hidden=o.mode!=='two';[3,4].forEach(k=>$('nb'+k).hidden=k>o.np);
+  const upd=()=>{if(o.mode!=='online'&&o.np>4){o.np=4;$('sNp').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v==='4'))}
+    $('sNp').querySelector('[data-v="5"]').hidden=o.mode!=='online';$('two2').hidden=o.mode!=='two';[3,4].forEach(k=>$('nb'+k).hidden=k>o.np);
     $('npBox').hidden=o.mode==='online'&&o.room==='join';
-    $('npHint').textContent=o.mode==='cpu'?(o.np===2?'את/ה נגד המחשב.':`את/ה נגד ${o.np-1} מחשבים.`):`בקופה ${32+o.np*16} אותיות ו־${o.np} ג׳וקרים.`;$('cpuOpts').hidden=o.mode!=='cpu';$('apprOpt').hidden=o.mode!=='two'||!o.appeal;$('onl').hidden=o.mode!=='online';$('joinBox').hidden=o.room!=='join';
+    $('npHint').textContent=o.mode==='cpu'?(o.np===2?'את/ה נגד המחשב.':`את/ה נגד ${o.np-1} מחשבים.`):`בקופה ${32+Math.min(o.np,4)*16} אותיות ו־${o.np} ג׳וקרים.`;$('cpuOpts').hidden=o.mode!=='cpu';$('apprOpt').hidden=o.mode!=='two'||!o.appeal;$('onl').hidden=o.mode!=='online';$('joinBox').hidden=o.room!=='join';
     document.querySelectorAll('.hostOnly').forEach(x=>x.hidden=o.mode==='online'&&o.room==='join')};
   upd();
   wire('sMode','mode',String);wire('sNp','np',Number);wire('sRoom','room',String);wire('sLvl','cpuLevel',String);wire('sTime','cpuTime',Number);wire('sTurn','turnTime',Number);wire('sApp','appeal',v=>v==='true');wire('sAppr','approve',v=>v==='true');
