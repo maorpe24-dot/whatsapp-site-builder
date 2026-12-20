@@ -22,6 +22,7 @@ import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithLaunchOffer } from './launch.js';
 import { homeWithPortfolio, homeWithHowItWorks, ensureDemoSites } from './demos.js';
 import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
+import { homeWithGuides, landingRoutes, landingPaths } from './landing.js';
 import { buildGiftSite, giftMessage, giftWaLink, giftForLead } from './gifts.js';
 import { sendLeadInvite } from './leadInvite.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS, botLeads } from './leads.js';
@@ -1065,11 +1066,13 @@ export function createApp({ io = whatsappIO } = {}) {
   const HOME = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'home');
   app.use('/home', express.static(HOME, { maxAge: '1d', index: false }));
   app.get('/', (req, res, next) => (fs.existsSync(path.join(HOME, 'index.html'))
-    ? res.set('Cache-Control', 'no-cache').type('html').send(withClickScript(homeWithLaunchOffer(homeSeo(homeWithLiveHero(homeWithHowItWorks(homeWithPortfolio(fs.readFileSync(path.join(HOME, 'index.html'), 'utf8')))))))) : next()));
+    ? res.set('Cache-Control', 'no-cache').type('html').send(withClickScript(homeWithLaunchOffer(homeWithGuides(homeSeo(homeWithLiveHero(homeWithHowItWorks(homeWithPortfolio(fs.readFileSync(path.join(HOME, 'index.html'), 'utf8'))))))))) : next()));
+  // Search landing pages ("בניית אתר למאפייה"...) and short articles, for free Google traffic.
+  landingRoutes(app, withClickScript);
   app.get('/', (req, res) => res.send('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>בונה אתרים בוואטסאפ</title><body style="font-family:system-ui;text-align:center;padding:60px"><h1>אתר לעסק שלך, ישר מהוואטסאפ</h1><p>שלחו לנו הודעה ונבנה לכם אתר תוך דקות.</p><p style="margin-top:40px;font-size:.9rem"><a href="/privacy">מדיניות פרטיות</a> · <a href="/terms">תנאי שימוש</a> · <a href="/data-deletion">מחיקת מידע</a> · <a href="/accessibility">הצהרת נגישות</a></p></body></html>'));
   // Search engines: what to crawl on the main domain, and a list of every page to index (incl. customer sites).
   app.get('/robots.txt', (req, res) => res.type('text/plain').set('Cache-Control', 'max-age=3600').send(robotsTxt()));
-  app.get('/sitemap.xml', (req, res) => res.type('application/xml').set('Cache-Control', 'max-age=3600').send(sitemapXml(db.listSites())));
+  app.get('/sitemap.xml', (req, res) => res.type('application/xml').set('Cache-Control', 'max-age=3600').send(sitemapXml(db.listSites(), undefined, landingPaths())));
   app.get('/healthz', (req, res) => res.send('ok'));
   app.get('/privacy', (req, res) => res.send(privacyPage()));
   app.get('/terms', (req, res) => res.send(termsPage()));
