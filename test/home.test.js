@@ -47,3 +47,22 @@ test('launch offer: spots left = 10 minus customers whose payment was confirmed 
   assert.equal(launchSpots().left, 0);
   config.promo.spots = '10';
 });
+
+test('live hero: the bot-chat demo + one big WhatsApp button at the top, "how it works" folded in, once', async () => {
+  const { homeWithLiveHero } = await import('../src/hero.js');
+  const { homeWithLaunchOffer } = await import('../src/launch.js');
+  const html = homeWithLiveHero(homeWithHowItWorks(home));
+  assert.equal(html.match(/<header class="hero/g).length, 1);
+  assert.match(html, /<header class="hero live" id="how">/);
+  assert.equal(html.match(/how-it-works\.mp4/g).length, 1); // the reel is in the hero, not shown twice
+  assert.doesNotMatch(html, /<section id="how"|id="promo"/);
+  assert.ok(html.indexOf('id="liveDemo"') < html.indexOf('class="btn-wa"') && html.indexOf('class="btn-wa"') < html.indexOf('<main'));
+  assert.match(html, /class="btn-wa" href="https:\/\/wa\.me\/972552669264\?text=/);
+  assert.match(html, /<div class="facts">[\s\S]*055-2669264[\s\S]*<\/header>/);
+  assert.equal(homeWithLiveHero(html), html);
+  // The launch offer goes under the button (the button stays near the top on phones), sticky bar still added.
+  const withOffer = homeWithLaunchOffer(html, { total: 10, taken: 3, left: 7 });
+  assert.ok(withOffer.indexOf('class="btn-wa"') < withOffer.indexOf('class="launch"'));
+  assert.doesNotMatch(withOffer, /<!--launch-->/);
+  assert.match(withOffer, /id="stickyWa"/);
+});
