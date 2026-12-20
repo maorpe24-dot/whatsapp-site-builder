@@ -99,6 +99,16 @@ export function createApp({ io = whatsappIO } = {}) {
   });
   setInterval(() => deleteOldRooms(), 864e5).unref();
 
+  // ---------- "אנגלית בכיף": kids' English game (one static page), on the main address only ----------
+  const ENGLISH_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'english');
+  app.get('/english', (req, res, next) => (req.originalUrl === '/english' ? res.redirect(301, '/english/') : next()));
+  const english = express.static(ENGLISH_DIR, { maxAge: 0 });
+  app.use('/english', (req, res, next) => {
+    const host = req.hostname?.toLowerCase();
+    if (host && host !== 'localhost' && ourHost(host) !== '') return next();
+    return english(req, res, next);
+  });
+
   // ---------- WhatsApp webhook ----------
   app.get('/webhook', (req, res) => {
     if (req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === config.whatsapp.verifyToken) {

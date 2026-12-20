@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>אנגלית בכיף</title>
+<meta name="claude:search" content="A playful English learning app for young Hebrew-speaking kids, with a Hebrew interface. Kids pick a profile, choose a topic like animals, colors or food, and play short games: picture flashcards they can hear, listening quizzes, word matching, spelling with letter tiles, saying words out loud, and chatting with a friendly AI English buddy. Stars and a daily streak track progress. Similar to Duolingo or Learna for children.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Varela+Round&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff6e0,#1b1530);--card:light-dark(#ffffff,#2a2246);--ink:light-dark(#2b1d3a,#fff4dc);--soft:light-dark(#6b5a7a,#c9bfdc);
+--main:#ff6b4a;--sup:light-dark(#ffd23f,#ffc61a);--acc:#2a9df4;--ok:#22b573;--bad:#e8435a;--line:light-dark(#f0dfb8,#3d3363)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Varela Round","Fredoka",system-ui,sans-serif;overflow-x:clip}
+.en{font-family:"Fredoka","Varela Round",system-ui,sans-serif;direction:ltr;unicode-bidi:isolate}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input{font:inherit;font-size:17px}
+header{background:var(--main);color:#fff;padding:12px max(16px,4vw);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font:700 26px/1.05 "Fredoka","Varela Round",sans-serif;flex:1}
+.pill{background:rgba(255,255,255,.22);border-radius:99px;padding:6px 14px;font-weight:600;white-space:nowrap}
+#back{background:#fff;color:var(--main);border-radius:99px;padding:0 16px;font-weight:700}
+main{max-width:1000px;margin:0 auto;padding:20px max(16px,4vw) 48px}
+h2{font:700 clamp(28px,5vw,40px)/1.1 "Fredoka","Varela Round",sans-serif;margin:8px 0 6px}
+p.sub{color:var(--soft);margin:0 0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.tile{background:var(--card);border:3px solid var(--line);border-radius:22px;padding:16px 10px;text-align:center;box-shadow:0 5px 0 var(--line);transition:transform .12s}
+.tile:hover{transform:translateY(-3px)}
+.tile:active{transform:translateY(2px);box-shadow:0 2px 0 var(--line)}
+.tile .pic{font-size:52px;line-height:1.1;display:block}
+.tile b{display:block;font-size:19px;margin-top:6px}
+.tile small{color:var(--soft);display:block}
+.bar{height:10px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:9px}
+.hero{background:var(--sup);border-radius:28px;padding:22px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;margin-bottom:22px;color:#2b1d3a}
+.hero .big{font-size:84px;line-height:1}
+.hero h2{margin:0}
+.kids{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 20px}
+.kid{background:var(--card);border:3px solid var(--line);border-radius:24px;padding:18px 22px;min-width:150px;text-align:center;box-shadow:0 5px 0 var(--line)}
+.kid .pic{font-size:60px;display:block}
+.kid b{font-size:22px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{background:var(--main);color:#fff;border-radius:18px;padding:10px 22px;font-weight:700;box-shadow:0 4px 0 #c94a2e}
+.btn.blue{background:var(--acc);box-shadow:0 4px 0 #1b6fb0}
+.btn.ghost{background:var(--card);color:var(--ink);border:2px solid var(--line);box-shadow:none}
+.btn:disabled{opacity:.5;cursor:default}
+.stage{background:var(--card);border:3px solid var(--line);border-radius:28px;padding:24px 18px;text-align:center;box-shadow:0 6px 0 var(--line)}
+.stage .pic{font-size:clamp(90px,22vw,150px);line-height:1.1}
+.word{font:700 clamp(36px,8vw,56px)/1.1 "Fredoka",sans-serif;margin:6px 0}
+.he{color:var(--soft);font-size:20px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.opt{background:var(--bg);border:3px solid var(--line);border-radius:20px;padding:12px;font-size:24px;font-weight:600}
+.opt .pic{font-size:56px}
+.opt.good{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.wrong{background:var(--bad);border-color:var(--bad);color:#fff;animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.slots{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:16px 0;direction:ltr}
+.slot,.letter{width:48px;height:56px;border-radius:14px;font:700 28px/56px "Fredoka",sans-serif;text-align:center}
+.slot{border-bottom:4px solid var(--main);background:var(--bg)}
+.letter{background:var(--sup);color:#2b1d3a;box-shadow:0 4px 0 #d6a800;padding:0}
+.letter:disabled{opacity:.25}
+.prog{display:flex;gap:6px;justify-content:center;margin-bottom:14px}
+.prog i{width:28px;height:8px;border-radius:9px;background:var(--line)}
+.prog i.on{background:var(--main)}
+.msg{min-height:34px;font-size:22px;font-weight:700;margin-top:12px}
+.msg.ok{color:var(--ok)}.msg.no{color:var(--bad)}
+.speak{background:var(--acc);color:#fff;border-radius:50%;width:64px;height:64px;font-size:28px;box-shadow:0 4px 0 #1b6fb0}
+.mic{width:92px;height:92px;font-size:40px;background:var(--main);box-shadow:0 5px 0 #c94a2e}
+.mic.on{animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.chat{display:flex;flex-direction:column;gap:10px;min-height:280px;max-height:55vh;overflow-y:auto;padding:6px}
+.bub{max-width:85%;padding:12px 16px;border-radius:20px;white-space:pre-wrap}
+.bub.me{align-self:flex-start;background:var(--acc);color:#fff;border-bottom-right-radius:6px}
+.bub.ai{align-self:flex-end;background:var(--sup);color:#2b1d3a;border-bottom-left-radius:6px;direction:ltr;text-align:left}
+.bub .tr{display:block;direction:rtl;text-align:right;font-size:15px;color:#6b4a00;margin-top:4px}
+.chatin{display:flex;gap:8px;margin-top:12px}
+.chatin input{flex:1;border:3px solid var(--line);border-radius:18px;padding:10px 14px;background:var(--bg);color:var(--ink);direction:ltr}
+.done{font-size:90px}
+.note{color:var(--soft);font-size:14px;margin-top:14px}
+[hidden]{display:none!important}
+.modal{position:fixed;inset:0;background:rgba(20,10,40,.55);display:grid;place-items:center;padding:16px}
+.modal>div{background:var(--card);border-radius:24px;padding:22px;width:min(420px,100%)}
+.modal input{width:100%;border:3px solid var(--line);border-radius:16px;padding:10px;background:var(--bg);color:var(--ink);margin:8px 0 14px}
+.faces{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.faces button{font-size:34px;width:54px;border-radius:14px;border:3px solid transparent}
+.faces button.sel{border-color:var(--main)}
+@media(max-width:500px){.hero{grid-template-columns:1fr;text-align:center}.hero .big{font-size:64px}.opt{font-size:20px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <button id="back" hidden>חזרה</button>
+  <h1>אנגלית בכיף</h1>
+  <span class="pill" id="stars" hidden></span>
+  <span class="pill" id="streak" hidden></span>
+</header>
+<main id="app"><p>טוען…</p></main>
+<div class="modal" id="modal" hidden></div>
+
+<script>
+{
+const TOPICS=[
+ {id:'animals',he:'חיות',pic:'🐶',w:[['🐶','dog','כלב'],['🐱','cat','חתול'],['🐟','fish','דג'],['🐦','bird','ציפור'],['🐴','horse','סוס'],['🐮','cow','פרה'],['🐘','elephant','פיל'],['🦁','lion','אריה'],['🐵','monkey','קוף'],['🐰','rabbit','ארנב']]},
+ {id:'colors',he:'צבעים',pic:'🎨',w:[['🔴','red','אדום'],['🔵','blue','כחול'],['🟢','green','ירוק'],['🟡','yellow','צהוב'],['🟠','orange','כתום'],['🟣','purple','סגול'],['🩷','pink','ורוד'],['⚫','black','שחור'],['⚪','white','לבן'],['🟤','brown','חום']]},
+ {id:'numbers',he:'מספרים',pic:'🔢',w:[['1️⃣','one','אחת'],['2️⃣','two','שתיים'],['3️⃣','three','שלוש'],['4️⃣','four','ארבע'],['5️⃣','five','חמש'],['6️⃣','six','שש'],['7️⃣','seven','שבע'],['8️⃣','eight','שמונה'],['9️⃣','nine','תשע'],['🔟','ten','עשר']]},
+ {id:'food',he:'אוכל',pic:'🍎',w:[['🍎','apple','תפוח'],['🍌','banana','בננה'],['🍞','bread','לחם'],['🧀','cheese','גבינה'],['🥛','milk','חלב'],['🥚','egg','ביצה'],['🍕','pizza','פיצה'],['🍦','ice cream','גלידה'],['🍇','grapes','ענבים'],['💧','water','מים']]},
+ {id:'family',he:'משפחה',pic:'👪',w:[['👩','mom','אמא'],['👨','dad','אבא'],['👧','sister','אחות'],['👦','brother','אח'],['👵','grandma','סבתא'],['👴','grandpa','סבא'],['👶','baby','תינוק'],['👪','family','משפחה']]},
+ {id:'body',he:'הגוף',pic:'✋',w:[['👁️','eye','עין'],['👂','ear','אוזן'],['👃','nose','אף'],['👄','mouth','פה'],['✋','hand','יד'],['🦶','foot','כף רגל'],['🦷','tooth','שן'],['💪','arm','זרוע']]},
+ {id:'home',he:'בית ובית ספר',pic:'🏠',w:[['🏠','house','בית'],['🚪','door','דלת'],['🪟','window','חלון'],['🛏️','bed','מיטה'],['🪑','chair','כיסא'],['📚','book','ספר'],['✏️','pencil','עיפרון'],['🎒','bag','תיק']]},
+ {id:'nature',he:'טבע ומזג אוויר',pic:'☀️',w:[['☀️','sun','שמש'],['🌙','moon','ירח'],['⭐','star','כוכב'],['🌧️','rain','גשם'],['☁️','cloud','ענן'],['🌳','tree','עץ'],['🌸','flower','פרח'],['🌊','sea','ים']]},
+ {id:'phrases',he:'משפטים שימושיים',pic:'👋',w:[['👋','hello','שלום'],['🌅','good morning','בוקר טוב'],['🙏','thank you','תודה'],['😊','please','בבקשה'],['🤗','how are you','מה שלומך'],['❤️','i love you','אני אוהבת אותך'],['👋','goodbye','להתראות'],['🙋','my name is','קוראים לי']]}
+];
+const GAMES=[
+ {id:'learn',he:'לומדים מילים',pic:'📖',d:'רואים, שומעים וחוזרים'},
+ {id:'listen',he:'מקשיבים ובוחרים',pic:'👂',d:'שומעים מילה ובוחרים תמונה'},
+ {id:'read',he:'קוראים ומתאימים',pic:'🔤',d:'רואים תמונה ובוחרים מילה'},
+ {id:'spell',he:'מאייתים',pic:'✏️',d:'בונים את המילה מאותיות'},
+ {id:'say',he:'אומרים בקול',pic:'🎤',d:'אומרים את המילה באנגלית'}
+];
+const FACES=['👧','👩‍🦰','👱‍♀️','🧒','🦄','🐱','🐼','🦊','🐸','🌟'];
+const $=s=>document.querySelector(s);
+const app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const norm=s=>s.toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+
+/* ---------- storage: localStorage now, cloud db when it answers ---------- */
+let S={kids:[{id:'k1',name:'בת ראשונה',face:'👧'},{id:'k2',name:'בת שנייה',face:'👩‍🦰'}],prog:{}};
+try{const v=JSON.parse(localStorage.getItem('engfun')||'null');if(v&&v.kids)S=v}catch(e){}
+let db=null,saveT=null;
+function save(){
+  try{localStorage.setItem('engfun',JSON.stringify(S))}catch(e){}
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>{if(db)db.doc('app/state').set(JSON.parse(JSON.stringify(S))).catch(()=>{})},800);
+}
+const P=id=>S.prog[id]||(S.prog[id]={stars:0,words:{},days:[]});
+
+/* ---------- voice ---------- */
+let tts=null,dict=null,sample=null;
+let enVoice=null;
+function pickVoice(){try{const vs=speechSynthesis.getVoices();enVoice=vs.find(v=>/en[-_]US/i.test(v.lang)&&/female|samantha|google us/i.test(v.name))||vs.find(v=>/^en/i.test(v.lang))||null}catch(e){}}
+try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+function say(text){
+  if(tts){return tts.speak(text,{language:'en',rate:0.85,voice:'airy'}).catch(()=>webSay(text))}
+  return webSay(text);
+}
+function webSay(text){
+  return new Promise(r=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.8;if(enVoice)u.voice=enVoice;u.onend=r;u.onerror=r;speechSynthesis.speak(u)}catch(e){r()}});
+}
+let ac=null;
+function ding(ok){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.connect(g);g.connect(ac.destination);
+  const t=ac.currentTime;o.type='sine';o.frequency.setValueAtTime(ok?660:220,t);if(ok)o.frequency.setValueAtTime(880,t+.12);
+  g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.35);o.start(t);o.stop(t+.36)}catch(e){}
+}
+
+/* ---------- state ---------- */
+let kid=null,topic=null,view='home';
+function award(word,n=1){
+  const p=P(kid.id);p.stars+=n;p.words[word]=(p.words[word]||0)+1;
+  const t=today();if(!p.days.includes(t)){p.days.push(t);if(p.days.length>60)p.days.shift()}
+  save();bar();
+}
+function streak(p){let n=0;const d=new Date();for(;;){const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');if(p.days.includes(k)){n++;d.setDate(d.getDate()-1)}else if(n===0&&k===today()){d.setDate(d.getDate()-1)}else break}return n}
+function bar(){
+  const on=!!kid;$('#stars').hidden=!on;$('#streak').hidden=!on;
+  if(on){const p=P(kid.id);$('#stars').textContent='⭐ '+p.stars;$('#streak').textContent='🔥 '+streak(p)+' ימים ברצף'}
+  $('#back').hidden=view==='home';
+}
+function known(t){const p=P(kid.id);return t.w.filter(w=>(p.words[w[1]]||0)>=3).length}
+function go(v){view=v;bar();window.scrollTo(0,0);R[v]()}
+$('#back').addEventListener('click',()=>{stopAll();go(view==='game'||view==='chat'?(view==='chat'?'kidhome':'topic'):view==='topic'?'kidhome':'home')});
+function stopAll(){try{tts&&tts.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}try{dict&&dict.stop()}catch(e){}}
+
+/* ---------- screens ---------- */
+const R={};
+R.home=()=>{
+  kid=null;bar();
+  app.innerHTML=`<div class="hero"><div class="big">🦉</div><div><h2>מי משחקת היום?</h2><p style="margin:4px 0 0">בוחרים שחקנית ומתחילים ללמוד אנגלית עם משחקים, כוכבים והרבה כיף.</p></div></div>
+  <div class="kids">${S.kids.map((k,i)=>`<button class="kid" data-k="${i}"><span class="pic">${esc(k.face)}</span><b>${esc(k.name)}</b><br><small>⭐ ${P(k.id).stars}</small></button>`).join('')}
+  <button class="kid" id="addkid"><span class="pic">➕</span><b>שחקנית חדשה</b></button></div>
+  <div class="row">${S.kids.map((k,i)=>`<button class="btn ghost" data-e="${i}" style="font-size:15px">עריכת ${esc(k.name)}</button>`).join('')}</div>`;
+  app.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>{kid=S.kids[b.dataset.k];go('kidhome')}));
+  $('#addkid').addEventListener('click',()=>editKid(null));
+  app.querySelectorAll('[data-e]').forEach(b=>b.addEventListener('click',()=>editKid(S.kids[b.dataset.e])));
+};
+function editKid(k){
+  const m=$('#modal');let face=k?k.face:FACES[0];
+  m.innerHTML=`<div><h2 style="font-size:26px">${k?'עריכת שחקנית':'שחקנית חדשה'}</h2><label for="kn">שם</label><input id="kn" maxlength="20" value="${k?esc(k.name):''}">
+  <div class="faces">${FACES.map(f=>`<button data-f="${f}" class="${f===face?'sel':''}">${f}</button>`).join('')}</div>
+  <div class="row"><button class="btn" id="ks">שמירה</button><button class="btn ghost" id="kc">ביטול</button>${k&&S.kids.length>1?'<button class="btn ghost" id="kd">מחיקה</button>':''}</div></div>`;
+  m.hidden=false;$('#kn').focus();
+  m.querySelectorAll('[data-f]').forEach(b=>b.addEventListener('click',()=>{face=b.dataset.f;m.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('sel',x===b))}));
+  $('#kc').addEventListener('click',()=>{m.hidden=true});
+  $('#ks').addEventListener('click',()=>{const n=$('#kn').value.trim()||'שחקנית';if(k){k.name=n;k.face=face}else S.kids.push({id:'k'+Date.now(),name:n,face});save();m.hidden=true;R.home()});
+  const d=$('#kd');if(d)d.addEventListener('click',()=>{if(d.dataset.sure){S.kids=S.kids.filter(x=>x!==k);save();m.hidden=true;R.home()}else{d.dataset.sure=1;d.textContent='בטוח? לחצו שוב'}});
+}
+R.kidhome=()=>{
+  const p=P(kid.id);
+  app.innerHTML=`<div class="hero"><div class="big">${esc(kid.face)}</div><div><h2>היי ${esc(kid.name)}!</h2><p style="margin:4px 0 0">יש לך ${p.stars} כוכבים. מה לומדים היום?</p>
+  ${sample?'<button class="btn blue" id="chatb" style="margin-top:10px">💬 לדבר עם Ollie, החבר באנגלית</button>':''}</div></div>
+  <div class="grid">${TOPICS.map((t,i)=>{const k=known(t);return`<button class="tile" data-t="${i}"><span class="pic">${t.pic}</span><b>${t.he}</b><small>${k} מתוך ${t.w.length} מילים</small><div class="bar"><i style="width:${k/t.w.length*100}%"></i></div></button>`}).join('')}</div>
+  <p class="note">מילה נחשבת "יודעים" אחרי 3 תשובות נכונות.</p>`;
+  app.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{topic=TOPICS[b.dataset.t];go('topic')}));
+  const c=$('#chatb');if(c)c.addEventListener('click',()=>go('chat'));
+};
+R.topic=()=>{
+  app.innerHTML=`<h2>${topic.pic} ${topic.he}</h2><p class="sub">בוחרים משחק</p>
+  <div class="grid">${GAMES.map(g=>`<button class="tile" data-g="${g.id}"><span class="pic">${g.pic}</span><b>${g.he}</b><small>${g.d}</small></button>`).join('')}</div>`;
+  app.querySelectorAll('[data-g]').forEach(b=>b.addEventListener('click',()=>startGame(b.dataset.g)));
+};
+
+/* ---------- games ---------- */
+let G=null;
+function startGame(id){
+  const words=id==='learn'?topic.w.slice():shuf(topic.w).slice(0,6);
+  G={id,words,i:0,right:0,tries:0};view='game';bar();window.scrollTo(0,0);round();
+}
+function progDots(){return`<div class="prog">${G.words.map((_,i)=>`<i class="${i<G.i?'on':''}"></i>`).join('')}</div>`}
+function next(ok){if(ok)G.right++;G.i++;G.tries=0;setTimeout(round,ok?900:1400)}
+function round(){
+  if(G.i>=G.words.length)return finish();
+  const w=G.words[G.i];
+  ({learn,listen,read,spell,say:sayGame})[G.id](w);
+}
+function finish(){
+  const n=G.id==='learn'?G.words.length:G.right;
+  app.innerHTML=`<div class="stage"><div class="done">🏆</div><div class="word">כל הכבוד!</div><p class="he">${G.id==='learn'?'עברת על כל המילים':'צדקת ב־'+G.right+' מתוך '+G.words.length}. קיבלת ${n} כוכבים!</p>
+  <div class="row" style="justify-content:center;margin-top:16px"><button class="btn" id="again">עוד פעם</button><button class="btn ghost" id="other">משחק אחר</button></div></div>`;
+  ding(true);
+  $('#again').addEventListener('click',()=>startGame(G.id));
+  $('#other').addEventListener('click',()=>go('topic'));
+}
+function opts(w,kind){
+  const others=shuf(topic.w.filter(x=>x[1]!==w[1])).slice(0,3);
+  return shuf([w,...others]);
+}
+function learn(w){
+  app.innerHTML=`${progDots()}<div class="stage"><div class="pic">${w[0]}</div><div class="word en">${esc(w[1])}</div><div class="he">${w[2]}</div>
+  <div class="row" style="justify-content:center;margin-top:16px"><button class="speak" id="hear" aria-label="להשמיע">🔊</button></div>
+  <div class="row" style="justify-content:center;margin-top:18px"><button class="btn" id="nx">הבא ←</button></div></div>`;
+  const h=()=>say(w[1]);$('#hear').addEventListener('click',h);
+  $('#nx').addEventListener('click',()=>{award(w[1]);G.right++;G.i++;round()});
+  h();
+}
+function choice(w,html,optHtml){
+  app.innerHTML=`${progDots()}<div class="stage">${html}<div class="opts">${opts(w).map(o=>`<button class="opt" data-w="${esc(o[1])}">${optHtml(o)}</button>`).join('')}</div><div class="msg" id="msg"></div></div>`;
+  app.querySelectorAll('.opt').forEach(b=>b.addEventListener('click',()=>{
+    if(b.disabled)return;
+    if(b.dataset.w===w[1]){b.classList.add('good');ding(true);$('#msg').className='msg ok';$('#msg').textContent='נכון! ⭐';app.querySelectorAll('.opt').forEach(x=>x.disabled=true);if(!G.tries)award(w[1]);say(w[1]);next(!G.tries)}
+    else{b.classList.add('wrong');b.disabled=true;ding(false);G.tries++;$('#msg').className='msg no';$('#msg').textContent='נסי שוב'}
+  }));
+}
+function listen(w){
+  choice(w,`<p class="he">מקשיבים ובוחרים את התמונה הנכונה</p><button class="speak" id="hear" aria-label="להשמיע">🔊</button>`,o=>`<span class="pic">${o[0]}</span>`);
+  const h=()=>say(w[1]);$('#hear').addEventListener('click',h);h();
+}
+function read(w){
+  choice(w,`<div class="pic">${w[0]}</div><p class="he">איך אומרים את זה באנגלית?</p>`,o=>`<span class="en">${esc(o[1])}</span>`);
+}
+function spell(w){
+  const target=w[1].replace(/ /g,'');let got='';
+  const letters=shuf(target.split('').map((c,i)=>({c,i})));
+  app.innerHTML=`${progDots()}<div class="stage"><div class="pic">${w[0]}</div><div class="he">${w[2]}</div>
+  <button class="speak" id="hear" aria-label="להשמיע" style="margin-top:8px">🔊</button>
+  <div class="slots" id="slots"></div><div class="slots" id="tiles">${letters.map((l,k)=>`<button class="letter" data-k="${k}">${l.c}</button>`).join('')}</div>
+  <div class="row" style="justify-content:center"><button class="btn ghost" id="undo">מחיקת אות</button><button class="btn ghost" id="hint">רמז</button></div><div class="msg" id="msg"></div></div>`;
+  const used=[];
+  const draw=()=>{$('#slots').innerHTML=target.split('').map((_,i)=>`<span class="slot en">${got[i]||''}</span>`).join('')};
+  draw();
+  $('#hear').addEventListener('click',()=>say(w[1]));
+  const add=(b)=>{
+    got+=b.textContent;used.push(b);b.disabled=true;draw();
+    const i=got.length-1;
+    if(got[i]!==target[i]){ding(false);G.tries++;$('#msg').className='msg no';$('#msg').textContent='לא האות הזאת, נסי שוב';setTimeout(()=>{got=got.slice(0,-1);used.pop().disabled=false;draw()},500);return}
+    $('#msg').textContent='';
+    if(got===target){ding(true);$('#msg').className='msg ok';$('#msg').textContent='מעולה! ⭐';if(G.tries<2)award(w[1]);say(w[1]);app.querySelectorAll('.letter').forEach(x=>x.disabled=true);next(G.tries<2)}
+  };
+  app.querySelectorAll('.letter').forEach(b=>b.addEventListener('click',()=>add(b)));
+  $('#undo').addEventListener('click',()=>{if(!used.length)return;got=got.slice(0,-1);used.pop().disabled=false;draw()});
+  $('#hint').addEventListener('click',()=>{G.tries++;const c=target[got.length];const b=[...app.querySelectorAll('.letter')].find(x=>!x.disabled&&x.textContent===c);if(b)add(b)});
+}
+function sayGame(w){
+  app.innerHTML=`${progDots()}<div class="stage"><div class="pic">${w[0]}</div><div class="word en">${esc(w[1])}</div><div class="he">${w[2]}</div>
+  <div class="row" style="justify-content:center;margin-top:14px;gap:18px"><button class="speak" id="hear" aria-label="להשמיע">🔊</button>
+  ${dict?'<button class="speak mic" id="mic" aria-label="לדבר">🎤</button>':''}</div>
+  <p class="he" id="heard"></p><div class="msg" id="msg">${dict?'לוחצים על המיקרופון ואומרים את המילה':''}</div>
+  ${dict?'':'<p class="note">הדפדפן הזה לא תומך במיקרופון. אפשר להקשיב, לחזור בקול ולהמשיך.</p>'}
+  <div class="row" style="justify-content:center;margin-top:12px"><button class="btn ghost" id="skip">${dict?'דלג':'אמרתי! הבא ←'}</button></div></div>`;
+  $('#hear').addEventListener('click',()=>say(w[1]));
+  $('#skip').addEventListener('click',()=>{if(!dict){award(w[1]);G.right++}G.i++;G.tries=0;round()});
+  if(!dict)return;
+  const mic=$('#mic');let heard='',done=false;
+  const check=()=>{
+    if(done)return;const h=norm(heard);if(!h)return;
+    if((' '+h+' ').includes(' '+norm(w[1])+' ')){done=true;ding(true);$('#msg').className='msg ok';$('#msg').textContent='אמרת נכון! ⭐';award(w[1],2);try{dict.stop()}catch(e){}next(true)}
+    else{G.tries++;$('#msg').className='msg no';$('#msg').textContent='כמעט! תקשיבי ונסי שוב'}
+  };
+  dict.onPartial(({text})=>{$('#heard').textContent='שמעתי: '+text});
+  dict.onFinal(({text})=>{heard+=' '+text;$('#heard').textContent='שמעתי: '+heard.trim();check()});
+  dict.onState(({state})=>{mic.classList.toggle('on',state==='listening');if(state!=='listening'&&!done)check()});
+  mic.addEventListener('click',()=>{
+    if(mic.classList.contains('on')){dict.stop().catch(()=>{});return}
+    heard='';$('#heard').textContent='';
+    dict.start().catch(e=>{$('#msg').className='msg no';$('#msg').textContent=e&&e.code==='not_granted'?'אין גישה למיקרופון':'המיקרופון לא הצליח להתחיל, נסו שוב'});
+    setTimeout(()=>{if(mic.classList.contains('on'))dict.stop().catch(()=>{})},5000);
+  });
+}
+
+/* ---------- AI buddy chat ---------- */
+let chatLog=[];
+R.chat=()=>{
+  chatLog=[];
+  app.innerHTML=`<h2>💬 Ollie, החבר באנגלית</h2><p class="sub">כותבים או מדברים באנגלית (או בעברית אם קשה). Ollie עונה באנגלית פשוטה עם תרגום.</p>
+  <div class="stage" style="text-align:right"><div class="chat" id="log"></div>
+  <div class="chatin">${dict?'<button class="speak" id="cmic" aria-label="לדבר" style="width:52px;height:52px;font-size:22px">🎤</button>':''}<input id="cin" placeholder="Hi Ollie!" autocomplete="off"><button class="btn" id="csend">שליחה</button></div>
+  <div class="row" style="margin-top:10px">${['Hi! My name is '+'…','What is your favorite animal?','Let\'s play a game!','Tell me a short story'].map(s=>`<button class="btn ghost en" data-s="${esc(s)}" style="font-size:15px;padding:6px 12px">${esc(s)}</button>`).join('')}</div></div>
+  <p class="note">Ollie הוא בינה מלאכותית ויכול לטעות. כדאי שמבוגר יהיה בסביבה.</p>`;
+  addBub('ai','Hi '+'there'+'! I am Ollie the owl 🦉. What is your name?','היי! אני אולי הינשוף. איך קוראים לך?');
+  const send=()=>{const v=$('#cin').value.trim();if(!v)return;$('#cin').value='';talk(v)};
+  $('#csend').addEventListener('click',send);
+  $('#cin').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+  app.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>{const s=b.dataset.s.replace('…',kid.name);talk(s)}));
+  const cm=$('#cmic');
+  if(cm){
+    dict.onPartial(({text})=>{$('#cin').value=text});
+    dict.onFinal(({text})=>{$('#cin').value=text});
+    dict.onState(({state})=>cm.classList.toggle('on',state==='listening'));
+    cm.addEventListener('click',()=>{if(cm.classList.contains('on')){dict.stop().then(send,send)}else dict.start().catch(()=>{})});
+  }
+};
+function addBub(who,en,he){
+  const d=document.createElement('div');d.className='bub '+who;d.textContent=en;
+  if(he){const s=document.createElement('span');s.className='tr';s.textContent=he;d.appendChild(s)}
+  $('#log').appendChild(d);$('#log').scrollTop=1e9;return d;
+}
+let busy=false;
+async function talk(text){
+  if(busy)return;busy=true;$('#csend').disabled=true;
+  addBub('me',text);chatLog.push({role:'user',content:text});
+  const wait=addBub('ai','…');
+  const sys=`You are Ollie, a warm, playful owl who helps a young Israeli girl (about 6-10, beginner) practise English. Her name in the app: "${kid.name}". Rules: reply in 1-3 very short, simple English sentences (A1 level), friendly, end with one easy question to keep her talking. If she writes Hebrew or makes mistakes, gently show the correct English once, no scolding. Keep everything child-safe; never ask for personal details like address, school, or photos; if she raises anything scary or unsafe, kindly suggest she talk to a parent. Use topics like animals, colors, food, family, games. Answer ONLY with JSON: {"en":"your English reply","he":"natural Hebrew translation"}.`;
+  const msgs=chatLog.slice(-12).map((m,i,a)=>i===a.length-1?{role:'user',content:sys+'\n\nConversation so far is above. Her latest message: '+m.content}:m);
+  if(msgs[0].role!=='user')msgs.shift();
+  try{
+    const r=await sample.json(msgs,{modelTier:'default',cache:false});
+    const en=String(r&&r.en||'Sorry, can you say that again?'),he=String(r&&r.he||'');
+    wait.remove();addBub('ai',en,he);chatLog.push({role:'assistant',content:en});say(en);
+  }catch(e){
+    wait.remove();addBub('ai','Oops! Let\'s try again in a moment.',e&&e.code==='rate_limited'?'הרבה הודעות, נחכה רגע ונמשיך':'משהו השתבש, נסו שוב');
+    chatLog.pop();
+  }
+  busy=false;$('#csend').disabled=false;$('#cin').focus();
+}
+
+/* ---------- browser speech recognition (when not inside Claude) ---------- */
+function webDict(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+  let rec=null,cb={p:()=>{},f:()=>{},s:()=>{}},endRes=null;
+  return{
+    onPartial(f){cb.p=f},onFinal(f){cb.f=f},onState(f){cb.s=f},
+    start(){return new Promise((res,rej)=>{
+      try{if(rec)rec.abort()}catch(e){}
+      rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=3;
+      let started=false;
+      rec.onstart=()=>{started=true;cb.s({state:'listening'});res()};
+      rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
+        if(r.isFinal){cb.f({text:[...r].map(a=>a.transcript).join(' ')})}else cb.p({text:r[0].transcript})}};
+      rec.onerror=e=>{if(!started)rej({code:e.error==='not-allowed'||e.error==='service-not-allowed'?'not_granted':e.error})};
+      rec.onend=()=>{cb.s({state:'idle'});if(endRes){endRes();endRes=null}};
+      try{rec.start()}catch(e){rej(e)}
+    })},
+    stop(){return new Promise(r=>{if(!rec){r();return}endRes=r;try{rec.stop()}catch(e){r()}})}
+  };
+}
+
+/* ---------- boot ---------- */
+R.home();
+(async()=>{
+  const c=window.claude;if(!c||!c.use){dict=webDict();return}
+  c.use('tts').then(t=>{tts=t}).catch(()=>{});
+  c.use('dictation').then(d=>{dict=d}).catch(()=>{});
+  c.use('sample').then(s=>{sample=s;if(view==='kidhome')R.kidhome()}).catch(()=>{});
+  try{
+    const d=await c.use('db');if(!d)return;
+    const snap=await d.doc('app/state').get();
+    db=d;
+    if(snap.exists){const v=snap.data();if(v&&v.kids){S=JSON.parse(JSON.stringify(v));try{localStorage.setItem('engfun',JSON.stringify(S))}catch(e){}if(view==='home')R.home();else bar()}}
+    else if(!(snap.metadata&&snap.metadata.fromCache))save();
+  }catch(e){}
+})();
+}
+</script>
+</body>
+</html>
