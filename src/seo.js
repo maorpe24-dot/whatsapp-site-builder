@@ -109,10 +109,10 @@ export function robotsTxt(base = homeUrl()) {
   return `User-agent: *\n${PRIVATE.map((p) => `Disallow: ${p}`).join('\n')}\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`;
 }
 
-/** Homepage + legal pages + live customer sites (demo examples are left out). */
-export function sitemapXml(sites = [], base = homeUrl()) {
+/** Homepage + search landing pages/articles + legal pages + live customer sites (demo examples are left out). */
+export function sitemapXml(sites = [], base = homeUrl(), pages = []) {
   const day = (s) => String(s || '').slice(0, 10) || undefined;
-  const urls = [{ loc: `${base}/`, priority: '1.0' }, ...['/accessibility', '/privacy', '/terms'].map((p) => ({ loc: base + p, priority: '0.2' }))];
+  const urls = [{ loc: `${base}/`, priority: '1.0' }, ...pages.map((p) => ({ loc: base + p, priority: '0.8' })), ...['/accessibility', '/privacy', '/terms'].map((p) => ({ loc: base + p, priority: '0.2' }))];
   for (const s of sites) {
     if (s.business?.demo || s.business?.gift || s.business?.preview || !s.photos?.length) continue;
     const u = siteUrl(s);
