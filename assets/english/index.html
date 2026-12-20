@@ -10,7 +10,11 @@
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#fff6e0,#1b1530);--card:light-dark(#ffffff,#2a2246);--ink:light-dark(#2b1d3a,#fff4dc);--soft:light-dark(#6b5a7a,#c9bfdc);
---main:#ff6b4a;--sup:light-dark(#ffd23f,#ffc61a);--acc:#2a9df4;--ok:#22b573;--bad:#e8435a;--line:light-dark(#f0dfb8,#3d3363)}
+--main:#ff6b4a;--mainD:#c94a2e;--sup:light-dark(#ffd23f,#ffc61a);--supD:#d6a800;--acc:#2a9df4;--accD:#1b6fb0;--ok:#22b573;--bad:#e8435a;--line:light-dark(#f0dfb8,#3d3363)}
+:root[data-color=ocean]{--main:#1e88e5;--mainD:#1360a8;--sup:#7fe0f0;--supD:#3bb3c8;--acc:#00a884;--accD:#00785e;--bg:light-dark(#e8f6ff,#0f1a2e);--line:light-dark(#c4e4f7,#25385a)}
+:root[data-color=forest]{--main:#2e9e4f;--mainD:#1f7238;--sup:#b8f080;--supD:#86c24c;--acc:#ff8a3d;--accD:#c9621f;--bg:light-dark(#eefbe8,#13211a);--line:light-dark(#cdeac0,#2a4536)}
+:root[data-color=candy]{--main:#e8479a;--mainD:#b02c71;--sup:#ffc2e2;--supD:#e58fbd;--acc:#8a5cf6;--accD:#6238c9;--bg:light-dark(#fff0f7,#25142a);--line:light-dark(#f7cfe3,#4a2a52)}
+:root[data-color=space]{--main:#7a4dff;--mainD:#5530c4;--sup:#ffd86b;--supD:#d4a92c;--acc:#00b8d9;--accD:#0087a1;--bg:light-dark(#f1edff,#120e2b);--line:light-dark(#dcd2ff,#2f2760)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -43,8 +47,8 @@ p.sub{color:var(--soft);margin:0 0 18px}
 .kid .pic{font-size:60px;display:block}
 .kid b{font-size:22px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.btn{background:var(--main);color:#fff;border-radius:18px;padding:10px 22px;font-weight:700;box-shadow:0 4px 0 #c94a2e}
-.btn.blue{background:var(--acc);box-shadow:0 4px 0 #1b6fb0}
+.btn{background:var(--main);color:#fff;border-radius:18px;padding:10px 22px;font-weight:700;box-shadow:0 4px 0 var(--mainD)}
+.btn.blue{background:var(--acc);box-shadow:0 4px 0 var(--accD)}
 .btn.ghost{background:var(--card);color:var(--ink);border:2px solid var(--line);box-shadow:none}
 .btn:disabled{opacity:.5;cursor:default}
 .stage{background:var(--card);border:3px solid var(--line);border-radius:28px;padding:24px 18px;text-align:center;box-shadow:0 6px 0 var(--line)}
@@ -60,15 +64,15 @@ p.sub{color:var(--soft);margin:0 0 18px}
 .slots{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:16px 0;direction:ltr}
 .slot,.letter{width:48px;height:56px;border-radius:14px;font:700 28px/56px "Fredoka",sans-serif;text-align:center}
 .slot{border-bottom:4px solid var(--main);background:var(--bg)}
-.letter{background:var(--sup);color:#2b1d3a;box-shadow:0 4px 0 #d6a800;padding:0}
+.letter{background:var(--sup);color:#2b1d3a;box-shadow:0 4px 0 var(--supD);padding:0}
 .letter:disabled{opacity:.25}
 .prog{display:flex;gap:6px;justify-content:center;margin-bottom:14px}
 .prog i{width:28px;height:8px;border-radius:9px;background:var(--line)}
 .prog i.on{background:var(--main)}
 .msg{min-height:34px;font-size:22px;font-weight:700;margin-top:12px}
 .msg.ok{color:var(--ok)}.msg.no{color:var(--bad)}
-.speak{background:var(--acc);color:#fff;border-radius:50%;width:64px;height:64px;font-size:28px;box-shadow:0 4px 0 #1b6fb0}
-.mic{width:92px;height:92px;font-size:40px;background:var(--main);box-shadow:0 5px 0 #c94a2e}
+.speak{background:var(--acc);color:#fff;border-radius:50%;width:64px;height:64px;font-size:28px;box-shadow:0 4px 0 var(--accD)}
+.mic{width:92px;height:92px;font-size:40px;background:var(--main);box-shadow:0 5px 0 var(--mainD)}
 .mic.on{animation:pulse 1s infinite}
 @keyframes pulse{50%{transform:scale(1.08)}}
 .chat{display:flex;flex-direction:column;gap:10px;min-height:280px;max-height:55vh;overflow-y:auto;padding:6px}
@@ -87,6 +91,11 @@ p.sub{color:var(--soft);margin:0 0 18px}
 .faces{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .faces button{font-size:34px;width:54px;border-radius:14px;border:3px solid transparent}
 .faces button.sel{border-color:var(--main)}
+.choices{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.choices button{border:3px solid var(--line);border-radius:14px;padding:4px 12px;background:var(--bg);font-size:15px}
+.choices button.sel{border-color:var(--main);background:var(--card);font-weight:700}
+.sw{display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:-2px;margin-left:4px}
+.modal>div{max-height:92vh;overflow-y:auto}
 @media(max-width:500px){.hero{grid-template-columns:1fr;text-align:center}.hero .big{font-size:64px}.opt{font-size:20px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -121,7 +130,10 @@ const GAMES=[
  {id:'spell',he:'מאייתים',pic:'✏️',d:'בונים את המילה מאותיות'},
  {id:'say',he:'אומרים בקול',pic:'🎤',d:'אומרים את המילה באנגלית'}
 ];
-const FACES=['👧','👩‍🦰','👱‍♀️','🧒','🦄','🐱','🐼','🦊','🐸','🌟'];
+const THEMES=[['sun','שמש','#ff6b4a'],['ocean','ים','#1e88e5'],['forest','יער','#2e9e4f'],['candy','סוכריה','#e8479a'],['space','חלל','#7a4dff']];
+const VOICES=[['female','אישה'],['male','גבר'],['girl','נערה'],['boy','נער']];
+const MAX_KIDS=4;
+const FACES=['👧','👩‍🦰','👱‍♀️','🧒','👦','👶','🦄','🐱','🐼','🦊','🐸','🦁','🚀','🌟'];
 const $=s=>document.querySelector(s);
 const app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -138,19 +150,35 @@ function save(){
   clearTimeout(saveT);
   saveT=setTimeout(()=>{if(db)db.doc('app/state').set(JSON.parse(JSON.stringify(S))).catch(()=>{})},800);
 }
+function applyTheme(t){if(t&&t!=='sun')document.documentElement.dataset.color=t;else delete document.documentElement.dataset.color}
 const P=id=>S.prog[id]||(S.prog[id]={stars:0,words:{},days:[]});
 
 /* ---------- voice ---------- */
 let tts=null,dict=null,sample=null;
 let enVoice=null;
-function pickVoice(){try{const vs=speechSynthesis.getVoices();enVoice=vs.find(v=>/en[-_]US/i.test(v.lang)&&/female|samantha|google us/i.test(v.name))||vs.find(v=>/^en/i.test(v.lang))||null}catch(e){}}
+let maleVoice=null;
+function pickVoice(){try{const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));
+  enVoice=vs.find(v=>/en[-_]US/i.test(v.lang)&&/samantha|ava|allison|zira|jenny|aria|google us english|female/i.test(v.name))||vs.find(v=>/en[-_]US/i.test(v.lang))||vs[0]||null;
+  maleVoice=vs.find(v=>/en[-_](US|GB)/i.test(v.lang)&&/\b(alex|daniel|tom|aaron|fred|david|guy|ryan|male)\b/i.test(v.name))||null}catch(e){}}
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
-function say(text){
-  if(tts){return tts.speak(text,{language:'en',rate:0.85,voice:'airy'}).catch(()=>webSay(text))}
-  return webSay(text);
+const API=/(^|\.)siteup\.co\.il$|^localhost$/.test(location.hostname)&&/^\/english\//.test(location.pathname)?'api/':'https://siteup.co.il/english/api/';
+const vOf=(k,which)=>(k&&k[which])||(which==='ollieVoice'?'male':'female');
+let audio=null;
+function say(text,voice){
+  voice=voice||vOf(kid,'readerVoice');
+  if(tts){return tts.speak(text,{language:'en',rate:0.85,voice}).catch(()=>webSay(text,voice))}
+  return new Promise(r=>{
+    try{if(audio){audio.pause();audio.src=''}}catch(e){}
+    try{speechSynthesis.cancel()}catch(e){}
+    const a=new Audio(API+'tts?voice='+encodeURIComponent(voice)+'&text='+encodeURIComponent(String(text).slice(0,300)));audio=a;
+    let done=false;const fin=()=>{if(!done){done=true;r()}};
+    a.onended=fin;
+    a.onerror=()=>{if(audio===a&&!done){done=true;webSay(text,voice).then(r)}};
+    const p=a.play();if(p&&p.catch)p.catch(()=>{if(audio===a&&!done){done=true;webSay(text,voice).then(r)}});
+  });
 }
-function webSay(text){
-  return new Promise(r=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.8;if(enVoice)u.voice=enVoice;u.onend=r;u.onerror=r;speechSynthesis.speak(u)}catch(e){r()}});
+function webSay(text,voice){
+  return new Promise(r=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.8;const mv=/male|boy/.test(voice||'')&&!/female/.test(voice||'');const v=mv&&maleVoice?maleVoice:enVoice;if(v)u.voice=v;if(voice==='girl'||voice==='boy')u.pitch=1.25;u.onend=r;u.onerror=r;speechSynthesis.speak(u)}catch(e){r()}});
 }
 let ac=null;
 function ding(ok){
@@ -175,39 +203,48 @@ function bar(){
 function known(t){const p=P(kid.id);return t.w.filter(w=>(p.words[w[1]]||0)>=3).length}
 function go(v){view=v;bar();window.scrollTo(0,0);R[v]()}
 $('#back').addEventListener('click',()=>{stopAll();go(view==='game'||view==='chat'?(view==='chat'?'kidhome':'topic'):view==='topic'?'kidhome':'home')});
-function stopAll(){try{tts&&tts.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}try{dict&&dict.stop()}catch(e){}}
+function stopAll(){try{if(audio){audio.pause();audio.src=''}}catch(e){}try{tts&&tts.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}try{dict&&dict.stop()}catch(e){}}
 
 /* ---------- screens ---------- */
 const R={};
 R.home=()=>{
-  kid=null;bar();
-  app.innerHTML=`<div class="hero"><div class="big">🦉</div><div><h2>מי משחקת היום?</h2><p style="margin:4px 0 0">בוחרים שחקנית ומתחילים ללמוד אנגלית עם משחקים, כוכבים והרבה כיף.</p></div></div>
+  kid=null;applyTheme(S.kids[0]&&S.kids[0].theme);bar();
+  app.innerHTML=`<div class="hero"><div class="big">🦉</div><div><h2>מי משחק היום?</h2><p style="margin:4px 0 0">בוחרים שחקן או שחקנית ומתחילים ללמוד אנגלית עם משחקים, כוכבים והרבה כיף.</p></div></div>
   <div class="kids">${S.kids.map((k,i)=>`<button class="kid" data-k="${i}"><span class="pic">${esc(k.face)}</span><b>${esc(k.name)}</b><br><small>⭐ ${P(k.id).stars}</small></button>`).join('')}
-  <button class="kid" id="addkid"><span class="pic">➕</span><b>שחקנית חדשה</b></button></div>
+  ${S.kids.length<MAX_KIDS?'<button class="kid" id="addkid"><span class="pic">➕</span><b>ילד או ילדה חדשים</b></button>':''}</div>
   <div class="row">${S.kids.map((k,i)=>`<button class="btn ghost" data-e="${i}" style="font-size:15px">עריכת ${esc(k.name)}</button>`).join('')}</div>`;
-  app.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>{kid=S.kids[b.dataset.k];go('kidhome')}));
-  $('#addkid').addEventListener('click',()=>editKid(null));
+  app.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>{kid=S.kids[b.dataset.k];applyTheme(kid.theme);go('kidhome')}));
+  const ak=$('#addkid');if(ak)ak.addEventListener('click',()=>editKid(null));
   app.querySelectorAll('[data-e]').forEach(b=>b.addEventListener('click',()=>editKid(S.kids[b.dataset.e])));
 };
-function editKid(k){
-  const m=$('#modal');let face=k?k.face:FACES[0];
-  m.innerHTML=`<div><h2 style="font-size:26px">${k?'עריכת שחקנית':'שחקנית חדשה'}</h2><label for="kn">שם</label><input id="kn" maxlength="20" value="${k?esc(k.name):''}">
+function editKid(k,back){
+  const m=$('#modal');let face=k?k.face:FACES[0],theme=(k&&k.theme)||'sun',rv=vOf(k,'readerVoice'),ov=vOf(k,'ollieVoice');
+  const ch=(id,list,cur,f)=>`<div class="choices" id="${id}">${list.map(x=>`<button data-v="${x[0]}" class="${x[0]===cur?'sel':''}">${f?f(x):x[1]}</button>`).join('')}</div>`;
+  m.innerHTML=`<div><h2 style="font-size:26px">${k?'עריכה':'ילד או ילדה חדשים'}</h2><label for="kn">שם</label><input id="kn" maxlength="20" value="${k?esc(k.name):''}">
   <div class="faces">${FACES.map(f=>`<button data-f="${f}" class="${f===face?'sel':''}">${f}</button>`).join('')}</div>
+  <b>צבע</b>${ch('cth',THEMES,theme,x=>`<span class="sw" style="background:${x[2]}"></span>${x[1]}`)}
+  <b>מי מקריא את המילים</b>${ch('crv',VOICES,rv,x=>x[1]+' 🔊')}
+  <b>הקול של Ollie</b>${ch('cov',VOICES,ov,x=>x[1]+' 🔊')}
   <div class="row"><button class="btn" id="ks">שמירה</button><button class="btn ghost" id="kc">ביטול</button>${k&&S.kids.length>1?'<button class="btn ghost" id="kd">מחיקה</button>':''}</div></div>`;
   m.hidden=false;$('#kn').focus();
   m.querySelectorAll('[data-f]').forEach(b=>b.addEventListener('click',()=>{face=b.dataset.f;m.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('sel',x===b))}));
-  $('#kc').addEventListener('click',()=>{m.hidden=true});
-  $('#ks').addEventListener('click',()=>{const n=$('#kn').value.trim()||'שחקנית';if(k){k.name=n;k.face=face}else S.kids.push({id:'k'+Date.now(),name:n,face});save();m.hidden=true;R.home()});
+  const pick=(id,f)=>m.querySelectorAll('#'+id+' button').forEach(b=>b.addEventListener('click',()=>{m.querySelectorAll('#'+id+' button').forEach(x=>x.classList.toggle('sel',x===b));f(b.dataset.v)}));
+  pick('cth',v=>{theme=v;applyTheme(v)});
+  pick('crv',v=>{rv=v;say('Hello! Apple, banana, cat.',v)});
+  pick('cov',v=>{ov=v;say('Hi! I am Ollie the owl.',v)});
+  $('#kc').addEventListener('click',()=>{m.hidden=true;stopAll();applyTheme(kid?kid.theme:S.kids[0]&&S.kids[0].theme)});
+  $('#ks').addEventListener('click',()=>{const n=$('#kn').value.trim()||'שחקן';const o={name:n,face,theme,readerVoice:rv,ollieVoice:ov};if(k)Object.assign(k,o);else if(S.kids.length<MAX_KIDS)S.kids.push({id:'k'+Date.now(),...o});save();m.hidden=true;stopAll();if(back)go(back);else R.home()});
   const d=$('#kd');if(d)d.addEventListener('click',()=>{if(d.dataset.sure){S.kids=S.kids.filter(x=>x!==k);save();m.hidden=true;R.home()}else{d.dataset.sure=1;d.textContent='בטוח? לחצו שוב'}});
 }
 R.kidhome=()=>{
   const p=P(kid.id);
-  app.innerHTML=`<div class="hero"><div class="big">${esc(kid.face)}</div><div><h2>היי ${esc(kid.name)}!</h2><p style="margin:4px 0 0">יש לך ${p.stars} כוכבים. מה לומדים היום?</p>
+  app.innerHTML=`<div class="hero"><div class="big">${esc(kid.face)}</div><div><h2>היי ${esc(kid.name)}!</h2><p style="margin:4px 0 0">יש לך ${p.stars} כוכבים. מה לומדים היום?</p><button class="btn ghost" id="kset" style="margin-top:8px;font-size:15px;padding:4px 14px">🎨 צבע וקולות</button>
   ${sample?'<button class="btn blue" id="chatb" style="margin-top:10px">💬 לדבר עם Ollie, החבר באנגלית</button>':''}</div></div>
   <div class="grid">${TOPICS.map((t,i)=>{const k=known(t);return`<button class="tile" data-t="${i}"><span class="pic">${t.pic}</span><b>${t.he}</b><small>${k} מתוך ${t.w.length} מילים</small><div class="bar"><i style="width:${k/t.w.length*100}%"></i></div></button>`}).join('')}</div>
   <p class="note">מילה נחשבת "יודעים" אחרי 3 תשובות נכונות.</p>`;
   app.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{topic=TOPICS[b.dataset.t];go('topic')}));
   const c=$('#chatb');if(c)c.addEventListener('click',()=>go('chat'));
+  $('#kset').addEventListener('click',()=>editKid(kid,'kidhome'));
 };
 R.topic=()=>{
   app.innerHTML=`<h2>${topic.pic} ${topic.he}</h2><p class="sub">בוחרים משחק</p>
@@ -344,13 +381,13 @@ async function talk(text){
   if(busy)return;busy=true;$('#csend').disabled=true;
   addBub('me',text);chatLog.push({role:'user',content:text});
   const wait=addBub('ai','…');
-  const sys=`You are Ollie, a warm, playful owl who helps a young Israeli girl (about 6-10, beginner) practise English. Her name in the app: "${kid.name}". Rules: reply in 1-3 very short, simple English sentences (A1 level), friendly, end with one easy question to keep her talking. If she writes Hebrew or makes mistakes, gently show the correct English once, no scolding. Keep everything child-safe; never ask for personal details like address, school, or photos; if she raises anything scary or unsafe, kindly suggest she talk to a parent. Use topics like animals, colors, food, family, games. Answer ONLY with JSON: {"en":"your English reply","he":"natural Hebrew translation"}.`;
+  const sys=`You are Ollie, a warm, playful owl who helps a young Israeli child (about 6-10, beginner) practise English. The child's name in the app: "${kid.name}". Rules: reply in 1-3 very short, simple English sentences (A1 level), friendly, end with one easy question to keep them talking. If they write Hebrew or makes mistakes, gently show the correct English once, no scolding. Keep everything child-safe; never ask for personal details like address, school, or photos; if they raise anything scary or unsafe, kindly suggest they talk to a parent. Use topics like animals, colors, food, family, games. Answer ONLY with JSON: {"en":"your English reply","he":"natural Hebrew translation"}.`;
   const msgs=chatLog.slice(-12).map((m,i,a)=>i===a.length-1?{role:'user',content:sys+'\n\nConversation so far is above. Her latest message: '+m.content}:m);
   if(msgs[0].role!=='user')msgs.shift();
   try{
     const r=await sample.json(msgs,{modelTier:'default',cache:false});
     const en=String(r&&r.en||'Sorry, can you say that again?'),he=String(r&&r.he||'');
-    wait.remove();addBub('ai',en,he);chatLog.push({role:'assistant',content:en});say(en);
+    wait.remove();addBub('ai',en,he);chatLog.push({role:'assistant',content:en});say(en,vOf(kid,'ollieVoice'));
   }catch(e){
     wait.remove();addBub('ai','Oops! Let\'s try again in a moment.',e&&e.code==='rate_limited'?'הרבה הודעות, נחכה רגע ונמשיך':'משהו השתבש, נסו שוב');
     chatLog.pop();
@@ -382,7 +419,7 @@ function webDict(){
 /* ---------- Ollie through our server (when not inside Claude) ---------- */
 function webOllie(){
   return{async json(){
-    const r=await fetch('api/ollie',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:kid&&kid.name,messages:chatLog.slice(-12)})});
+    const r=await fetch(API+'ollie',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:kid&&kid.name,messages:chatLog.slice(-12)})});
     if(!r.ok){const e=new Error('http '+r.status);e.code=r.status===429?'rate_limited':'failed';throw e}
     return r.json();
   }};
@@ -393,8 +430,8 @@ R.home();
 (async()=>{
   const c=window.claude;if(!c||!c.use){dict=webDict();sample=webOllie();if(view==='kidhome')R.kidhome();return}
   c.use('tts').then(t=>{tts=t}).catch(()=>{});
-  c.use('dictation').then(d=>{dict=d}).catch(()=>{});
-  c.use('sample').then(s=>{sample=s;if(view==='kidhome')R.kidhome()}).catch(()=>{});
+  c.use('dictation').then(d=>{dict=d||webDict()}).catch(()=>{dict=webDict()});
+  c.use('sample').then(s=>{sample=s||webOllie();if(view==='kidhome')R.kidhome()}).catch(()=>{sample=webOllie();if(view==='kidhome')R.kidhome()});
   try{
     const d=await c.use('db');if(!d)return;
     const snap=await d.doc('app/state').get();

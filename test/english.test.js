@@ -56,3 +56,34 @@ test('Ollie: cleans the chat, keeps the key on the server and limits use', async
   assert.equal(allow('1.2.3.4'), true);
   resetLimits();
 });
+
+test('read-aloud: cleans text, caches each clip and serves WAV', async () => {
+  const { englishRouter, cleanSpeech, pcmToWav, resetLimits } = await import('../src/english.js');
+  const express = (await import('express')).default;
+  assert.equal(cleanSpeech('<b>Hi</b> cat!'), 'b Hi b cat!');
+  assert.equal(pcmToWav(Buffer.alloc(10)).subarray(0, 4).toString(), 'RIFF');
+  resetLimits();
+  let calls = 0;
+  const app = express().use('/english', englishRouter({ speak: async (text, voice) => { calls++; return pcmToWav(Buffer.from(`${voice}:${text}`)); } }));
+  const server = app.listen(0);
+  const base = `http://localhost:${server.address().port}/english/api/tts`;
+  try {
+    let r = await fetch(`${base}?voice=male&text=apple`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'audio/wav');
+    assert.match(Buffer.from(await r.arrayBuffer()).toString(), /male:apple/);
+    r = await fetch(`${base}?voice=male&text=Apple`);
+    assert.equal(r.status, 200);
+    assert.equal(calls, 1);
+    r = await fetch(`${base}?voice=robot&text=dog`);
+    assert.match(Buffer.from(await r.arrayBuffer()).toString(), /female:dog/);
+    assert.equal((await fetch(`${base}?text=`)).status, 400);
+    r = await fetch(`${base}?text=cat`, { headers: { origin: 'capacitor://localhost' } });
+    assert.equal(r.headers.get('access-control-allow-origin'), 'capacitor://localhost');
+    r = await fetch(`${base}?text=cat`, { headers: { origin: 'https://evil.example' } });
+    assert.equal(r.headers.get('access-control-allow-origin'), null);
+  } finally {
+    server.close();
+    resetLimits();
+  }
+});
