@@ -39,7 +39,8 @@ export const whatsappIO = {
   }),
   // An approved message template (works even outside the 24-hour window).
   // quickReplies: payloads for the template's quick-reply buttons, in order (they come back as buttonId).
-  sendTemplate: (to, name, lang, params = [], quickReplies = []) => post({
+  // price: what Meta charges for it (default: a utility template; marketing ones cost more).
+  sendTemplate: (to, name, lang, params = [], quickReplies = [], price = PRICES.whatsappTemplate) => post({
     to,
     type: 'template',
     template: {
@@ -52,7 +53,7 @@ export const whatsappIO = {
         ],
       }),
     },
-  }).then((r) => { track('whatsapp', PRICES.whatsappTemplate, { who: '' }); return r; }), // templates are paid (Meta, per message)
+  }).then((r) => { track('whatsapp', price, { who: '' }); return r; }), // templates are paid (Meta, per message)
   // A plain image with a caption (image must be a public https URL).
   sendImage: (to, link, caption) => post({ to, type: 'image', image: { link, caption } }),
   // Buttons message with an image on top (image must be a public https URL).
@@ -230,7 +231,7 @@ async function ensureTemplate({ wabaId: saved, def, approvedLine, pendingLine },
     REJECTED: `❌ Meta דחו את ${label}${reason && reason !== 'NONE' ? ` (${reason})` : ''}.`,
   }[st] || `ℹ️ סטטוס ${label}: ${st}`);
   if (found) return { ok: found.status === 'APPROVED', wabaId, status: found.status, lines: [statusLine(found.status, found.rejected_reason)] };
-  const body = { name, language: lang, category: 'UTILITY', components: def.components };
+  const body = { name, language: lang, category: def.category || 'UTILITY', components: def.components };
   const r = await fetchImpl(graph(`${wabaId}/message_templates`), { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return { ok: false, wabaId, lines: [`❌ יצירת ${label} נכשלה: ${d.error?.error_user_msg || d.error?.message || r.status}`] };
@@ -300,6 +301,32 @@ export function setupPayTemplate({ wabaId }, fetchImpl = fetch) {
     },
     approvedLine: '✅ תבנית תזכורת התשלום מאושרת. התזכורות יגיעו ללקוחות תמיד, גם אם לא כתבו לבוט זמן רב.',
     pendingLine: '⏳ תבנית תזכורת התשלום נשלחה לאישור של Meta (בדרך כלל כמה דקות). אפשר ללחוץ שוב כדי לראות אם אושרה.',
+  }, fetchImpl);
+}
+
+/**
+ * The first message from the bot to a lead who agreed on the phone (sent from the leads list by
+ * the admin or a sales rep). Marketing category: it invites them to build a site.
+ * Quick replies: "בואו נתחיל" (buttonId lead_start) starts the bot; "הסר" opts out (spam law).
+ */
+export const LEAD_TEMPLATE = { name: 'siteup_lead_intro', lang: 'he' };
+export const LEAD_TEMPLATE_TEXT = 'היי {{1}} 👋\nכאן {{2}}, כמו שדיברנו בטלפון.\nבבוט הזה בונים לעסק שלך אתר מקצועי ישר פה בוואטסאפ, תוך כמה דקות, ורואים אותו מוכן לפני שמשלמים.\nלחצו על "בואו נתחיל" ונתחיל לבנות 🚀';
+export const LEAD_START_BTN = 'lead_start';
+export function setupLeadTemplate({ wabaId }, fetchImpl = fetch) {
+  return ensureTemplate({
+    wabaId,
+    def: {
+      ...LEAD_TEMPLATE,
+      category: 'MARKETING',
+      label: 'תבנית ההודעה ללידים',
+      components: [
+        { type: 'BODY', text: LEAD_TEMPLATE_TEXT, example: { body_text: [['פיצה משה', 'דנה מ-SiteUp']] } },
+        { type: 'FOOTER', text: 'להסרה השיבו "הסר"' },
+        { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'בואו נתחיל' }, { type: 'QUICK_REPLY', text: 'הסר' }] },
+      ],
+    },
+    approvedLine: '✅ תבנית ההודעה ללידים מאושרת.',
+    pendingLine: '⏳ תבנית ההודעה ללידים נשלחה לאישור של Meta (בדרך כלל כמה דקות עד שעה). אחרי האישור הכפתור "שלח מהבוט" יעבוד.',
   }, fetchImpl);
 }
 
