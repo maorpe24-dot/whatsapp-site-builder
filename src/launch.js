@@ -64,6 +64,7 @@ export function homeWithLaunchOffer(html, spots = launchSpots(), setup = Number(
   if (html.includes('id="launch-css"')) return html;
   const live = spots.total > 0 && spots.left > 0;
   let out = html.replace('</head>', `${STYLE}\n</head>`);
-  if (live) out = out.replace(/(<header class="hero">[\s\S]*?)(<div class="ctas">)/, (m, a, b) => `${a}${offerBox(spots, setup)}\n    ${b}`);
+  if (live && out.includes('<!--launch-->')) out = out.replace('<!--launch-->', () => offerBox(spots, setup));
+  else if (live) out = out.replace(/(<header class="hero">[\s\S]*?)(<div class="ctas">)/, (m, a, b) => `${a}${offerBox(spots, setup)}\n    ${b}`);
   return out.replace(/<\/body>/i, `${stickyBar(live ? spots : null)}\n</body>`);
 }
