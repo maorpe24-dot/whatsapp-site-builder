@@ -32,6 +32,7 @@ import * as billing from './billing.js';
 import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
+import { englishRouter } from './english.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -99,10 +100,9 @@ export function createApp({ io = whatsappIO } = {}) {
   });
   setInterval(() => deleteOldRooms(), 864e5).unref();
 
-  // ---------- "אנגלית בכיף": kids' English game (one static page), on the main address only ----------
-  const ENGLISH_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'english');
+  // ---------- "אנגלית בכיף": kids' English game + Ollie chat, on the main address only ----------
   app.get('/english', (req, res, next) => (req.originalUrl === '/english' ? res.redirect(301, '/english/') : next()));
-  const english = express.static(ENGLISH_DIR, { maxAge: 0 });
+  const english = englishRouter();
   app.use('/english', (req, res, next) => {
     const host = req.hostname?.toLowerCase();
     if (host && host !== 'localhost' && ourHost(host) !== '') return next();

@@ -379,10 +379,19 @@ function webDict(){
   };
 }
 
+/* ---------- Ollie through our server (when not inside Claude) ---------- */
+function webOllie(){
+  return{async json(){
+    const r=await fetch('api/ollie',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:kid&&kid.name,messages:chatLog.slice(-12)})});
+    if(!r.ok){const e=new Error('http '+r.status);e.code=r.status===429?'rate_limited':'failed';throw e}
+    return r.json();
+  }};
+}
+
 /* ---------- boot ---------- */
 R.home();
 (async()=>{
-  const c=window.claude;if(!c||!c.use){dict=webDict();return}
+  const c=window.claude;if(!c||!c.use){dict=webDict();sample=webOllie();if(view==='kidhome')R.kidhome();return}
   c.use('tts').then(t=>{tts=t}).catch(()=>{});
   c.use('dictation').then(d=>{dict=d}).catch(()=>{});
   c.use('sample').then(s=>{sample=s;if(view==='kidhome')R.kidhome()}).catch(()=>{});
