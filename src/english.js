@@ -19,8 +19,8 @@ const MAX_TURNS = 12, MAX_CHARS = 300;
 
 // ---------- read-aloud voices (Gemini TTS), cached on disk so each word is paid for once ----------
 export const TTS_MODEL = 'gemini-3.8-flash-tts';
-export const VOICES = { female: 'Sulafat', male: 'Achird', girl: 'Leda', boy: 'Puck' };
-const STYLE = 'Warm, clear and cheerful, like a friendly teacher speaking slowly to a young child learning English.';
+export const VOICES = { female: 'Achernar', male: 'Achird', girl: 'Leda', boy: 'Puck' };
+const STYLE = 'Soft, gentle and warm, smiling, calm and natural, like a kind teacher speaking slowly and clearly to a young child learning English.';
 const TTS_PER_IP = { max: 120, windowMs: 10 * 60e3 };
 const TTS_PER_DAY = 3000; // new (not cached) clips per day
 const ttsDir = () => path.join(config.dataDir, 'english-tts');
@@ -141,7 +141,7 @@ export function englishRouter({ ask, speak } = {}) {
     const voice = Object.hasOwn(VOICES, req.query.voice) ? req.query.voice : 'female';
     const text = cleanSpeech(req.query.text);
     if (!text) return res.status(400).end();
-    const file = path.join(ttsDir(), voice, `${crypto.createHash('sha1').update(text.toLowerCase()).digest('hex')}.wav`);
+    const file = path.join(ttsDir(), VOICES[voice], `${crypto.createHash('sha1').update(text.toLowerCase()).digest('hex')}.wav`);
     const send = (buf) => res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=31536000, immutable' }).send(buf);
     try { return send(await fs.promises.readFile(file)); } catch { /* not cached yet */ }
     if (!speak && !config.gemini.apiKey) return res.status(503).end();
