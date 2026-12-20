@@ -163,18 +163,32 @@ function pickVoice(){try{const vs=speechSynthesis.getVoices().filter(v=>/^en/i.t
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
 const API=/(^|\.)siteup\.co\.il$|^localhost$/.test(location.hostname)&&/^\/english\//.test(location.pathname)?'api/':'https://siteup.co.il/english/api/';
 const vOf=(k,which)=>(k&&k[which])||(which==='ollieVoice'?'male':'female');
-let audio=null;
+// One audio element for all speech. iPhone only lets a page play sound it started from a tap,
+// so the element is unlocked on the first tap and then reused (also after Ollie's answer arrives).
+let audio=null,unlocked=false;
+const SILENT='data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+function getAudio(){if(!audio){audio=new Audio();audio.preload='auto';audio.setAttribute('playsinline','')}return audio}
+function unlockAudio(){
+  if(unlocked)return;unlocked=true;
+  try{const a=getAudio();a.src=SILENT;const p=a.play();if(p&&p.catch)p.catch(()=>{unlocked=false})}catch(e){unlocked=false}
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}
+  try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
+}
+['pointerdown','touchend','click','keydown'].forEach(t=>document.addEventListener(t,unlockAudio,{capture:true,passive:true}));
+let sayId=0;
 function say(text,voice){
   voice=voice||vOf(kid,'readerVoice');
   if(tts){return tts.speak(text,{language:'en',rate:0.85,voice}).catch(()=>webSay(text,voice))}
   return new Promise(r=>{
-    try{if(audio){audio.pause();audio.src=''}}catch(e){}
     try{speechSynthesis.cancel()}catch(e){}
-    const a=new Audio(API+'tts?voice='+encodeURIComponent(voice)+'&text='+encodeURIComponent(String(text).slice(0,300)));audio=a;
-    let done=false;const fin=()=>{if(!done){done=true;r()}};
-    a.onended=fin;
-    a.onerror=()=>{if(audio===a&&!done){done=true;webSay(text,voice).then(r)}};
-    const p=a.play();if(p&&p.catch)p.catch(()=>{if(audio===a&&!done){done=true;webSay(text,voice).then(r)}});
+    const a=getAudio(),id=++sayId;
+    let done=false;const mine=()=>id===sayId&&!done;
+    const fin=()=>{if(mine()){done=true;r()}};
+    const fall=()=>{if(mine()){done=true;webSay(text,voice).then(r)}};
+    a.onended=fin;a.onerror=fall;
+    try{a.pause()}catch(e){}
+    a.src=API+'tts?voice='+encodeURIComponent(voice)+'&text='+encodeURIComponent(String(text).slice(0,300));
+    const p=a.play();if(p&&p.catch)p.catch(fall);
   });
 }
 function webSay(text,voice){
@@ -203,7 +217,7 @@ function bar(){
 function known(t){const p=P(kid.id);return t.w.filter(w=>(p.words[w[1]]||0)>=3).length}
 function go(v){view=v;bar();window.scrollTo(0,0);R[v]()}
 $('#back').addEventListener('click',()=>{stopAll();go(view==='game'||view==='chat'?(view==='chat'?'kidhome':'topic'):view==='topic'?'kidhome':'home')});
-function stopAll(){try{if(audio){audio.pause();audio.src=''}}catch(e){}try{tts&&tts.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}try{dict&&dict.stop()}catch(e){}}
+function stopAll(){try{sayId++;if(audio)audio.pause()}catch(e){}try{tts&&tts.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}try{dict&&dict.stop()}catch(e){}}
 
 /* ---------- screens ---------- */
 const R={};
@@ -411,7 +425,7 @@ function webDict(){
     onPartial(f){cb.p=f},onFinal(f){cb.f=f},onState(f){cb.s=f},onError(f){cb.e=f},
     start(){return new Promise((res,rej)=>{
       try{if(rec)rec.abort()}catch(e){}
-      try{if(audio){audio.pause();audio.src=''}speechSynthesis.cancel()}catch(e){}
+      try{sayId++;if(audio)audio.pause();speechSynthesis.cancel()}catch(e){}
       interim='';gotFinal=false;
       rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=3;
       let started=false;

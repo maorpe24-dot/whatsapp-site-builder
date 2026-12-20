@@ -75,6 +75,9 @@ test('read-aloud: cleans text, caches each clip and serves WAV', async () => {
     r = await fetch(`${base}?voice=male&text=Apple`);
     assert.equal(r.status, 200);
     assert.equal(calls, 1);
+    r = await fetch(`${base}?voice=male&text=apple`, { headers: { range: 'bytes=0-3' } });
+    assert.equal(r.status, 206);
+    assert.equal(Buffer.from(await r.arrayBuffer()).toString(), 'RIFF');
     r = await fetch(`${base}?voice=robot&text=dog`);
     assert.match(Buffer.from(await r.arrayBuffer()).toString(), /female:dog/);
     assert.equal((await fetch(`${base}?text=`)).status, 400);
