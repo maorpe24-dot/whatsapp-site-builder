@@ -17,7 +17,7 @@ import { editorUrl } from './editor.js';
 import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProductPhoto } from './photoedit.js';
 import { socialUrl } from './generator.js';
 import { missingLegal } from './sitelegal.js';
-import { ALERT_TEMPLATE, templateParam } from './whatsapp.js';
+import { ALERT_TEMPLATE, LEAD_START_BTN, templateParam } from './whatsapp.js';
 import { alertOwner, who, sendToOwner } from './ownerAlert.js';
 import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
@@ -301,6 +301,13 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   }
   // A plain "hi" in the middle of an unfinished first build starts over with the greeting.
   if (!site && GREETING.test(text) && !['new', 'ask_name'].includes(user.state)) {
+    go('ask_name', {});
+    return say(T.welcome(msg.name));
+  }
+  // "בואו נתחיל" on the bot's first message to a lead (sent from the leads list): a new number
+  // gets the greeting below; one already in the middle starts the greeting again or sees the menu.
+  if (btn === LEAD_START_BTN && user.state !== 'new') {
+    if (site) return ask(T.menu, menuButtons(true));
     go('ask_name', {});
     return say(T.welcome(msg.name));
   }

@@ -205,6 +205,7 @@ const LEADS_STYLE = `<style>
   .pill.cu{background:#d1f2dc;color:#14532d}
   .pill.bot{background:#ede9fe;color:#5b21b6}
   .lead .botnote{color:#5b21b6}
+  .lead .invite-err{margin-top:6px;padding:6px 10px;background:#fff7ed;color:#9a3412;border-radius:8px;font-size:13px}
   .tools select{padding:9px;border:1px solid #d9dce1;border-radius:10px;font-size:14px;background:#fff;max-width:200px}
   .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
   .chart h3{margin:0 0 10px;font-size:15px} .chart .sub{color:#666;font-size:12px;margin:-6px 0 10px}
@@ -325,9 +326,11 @@ const LEADS_SCRIPT = String.raw`<script>
     return '<div class="card lead' + (isDue(l) ? ' due' : '') + '" data-id="' + l.id + '"><div class="row"><div class="main">'
       + '<div class="t">' + esc(l.n) + (l.cu ? ' <span class="pill cu">✅ כבר לקוח SiteUp</span>' : '') + (isBot(l) ? ' <span class="pill bot">🤖 פנה לבוט, עוד לא שילם</span>' : '') + (l.s ? ' <span class="pill">' + esc(SN[l.s]) + '</span>' : '') + (l.ub && !REP ? ' <span class="pill who" title="עדכון אחרון">👩‍💼 ' + esc(l.ub) + ' · ' + esc(dmy(l.ua)) + '</span>' : '') + '</div>'
       + '<small>' + esc([l.t, l.c, l.a, '#' + l.id].filter(Boolean).join(' · ')) + (l.at ? ' · ' + l.at + ' שיחות' : '') + (l.lc ? ' · אחרונה ' + esc(new Date(l.lc.replace(' ', 'T') + 'Z').toLocaleDateString('he-IL')) : '') + '</small>'
+      + (l.ws ? '<br><small class="botnote">🤖 הבוט שלח לו הודעה · ' + esc(dmy(l.ws)) + (l.wsb ? ' · ' + esc(l.wsb) : '') + '</small>' : '')
       + (l.bn ? '<br><small class="botnote">' + esc(l.bn) + '</small>' : '') + (l.note ? '<br><small class="muted">ℹ️ ' + esc(l.note) + '</small>' : '') + '</div>'
       + '<div class="acts"><a class="btn blue" href="tel:' + esc(String(l.p).replace(/[^\d+]/g, '')) + '" dir="ltr">📞 ' + esc(l.p) + '</a>'
-      + (/^9725\d{8}$/.test(wa) ? '<a class="btn" href="https://wa.me/' + wa + '" target="_blank" rel="noopener" title="רק אחרי שהסכים בטלפון לקבל הודעה">💬 וואטסאפ</a>' : '')
+      + (/^9725\d{8}$/.test(wa) ? '<button type="button" class="green" data-invite title="הבוט של SiteUp שולח לו הודעה מהמספר של העסק, עם כפתור להתחיל לבנות אתר. רק אחרי שהסכים בטלפון">🤖 שלח מהבוט</button>'
+        + '<a class="btn" href="https://wa.me/' + wa + '" target="_blank" rel="noopener" title="פותח שיחה מהוואטסאפ שלך. רק אחרי שהסכים בטלפון לקבל הודעה">💬 מהוואטסאפ שלי</a>' : '')
       + (/^https:\/\//.test(l.src || '') ? '<a class="btn" href="' + esc(l.src) + '" target="_blank" rel="noopener noreferrer">מקור</a>' : '')
       + (l.g || REP ? '' : '<button type="button" class="grey" data-gift title="בונה לעסק אתר מוכן עם תמונות להמחשה, כדי לשלוח לו: הכנתי לך אתר">🎁 הכן אתר מתנה</button>') + '</div></div>'
       + (l.g ? '<div class="gift">🎁 <b>אתר מתנה:</b> <a href="' + esc(l.g.url) + '" target="_blank" rel="noopener" dir="ltr">' + esc(l.g.url.replace(/^https?:\/\//, '')) + '</a>'
@@ -515,6 +518,13 @@ const LEADS_SCRIPT = String.raw`<script>
         .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || r.status); return j; }))
         .then((g) => { const l = D.leads.find((x) => x.id === id); l.g = g; c.outerHTML = card(l); const n = document.querySelector('.lead[data-id="' + id + '"]'); if (n) flash(n); })
         .catch((err) => { gb.disabled = false; gb.textContent = '🎁 הכן אתר מתנה'; alert('לא הצלחתי לבנות: ' + err.message); });
+      return; }
+    const ib = e.target.closest('[data-invite]');
+    if (ib) { const c = ib.closest('.lead'); const id = Number(c.dataset.id); ib.disabled = true; ib.textContent = '⏳ שולח...';
+      fetch((REP ? '/calls/leads/' : '/admin/leads/') + id + '/invite', { method: 'POST', credentials: 'same-origin' })
+        .then((r) => r.json().then((j) => { if (!r.ok) throw new Error(j.error || r.status); return j; }))
+        .then((j) => { const l = D.leads.find((x) => x.id === id); l.ws = j.ws; l.wsb = j.wsb; c.outerHTML = card(l); const n = document.querySelector('.lead[data-id="' + id + '"]'); if (n) { flash(n); const b = n.querySelector('[data-invite]'); if (b) b.textContent = '✓ נשלח מהבוט'; } })
+        .catch((err) => { ib.disabled = false; ib.textContent = '🤖 שלח מהבוט'; let m = c.querySelector('.invite-err'); if (!m) { m = document.createElement('div'); m.className = 'invite-err'; c.querySelector('.row').after(m); } m.textContent = '⚠️ ' + err.message; });
       return; }
     const gc = e.target.closest('[data-gcopy]');
     if (gc) { const l = D.leads.find((x) => x.id === Number(gc.closest('.lead').dataset.id)); navigator.clipboard.writeText(l.g.msg).then(() => { gc.textContent = '✓ הועתק'; }); return; }

@@ -37,6 +37,7 @@ export const PRICES = {
   photoroomStudio: 0.1,
   // Meta, Israel, utility template outside the 24h window (marketing is ~$0.035). Replies inside the 24h window are free.
   whatsappTemplate: 0.0053,
+  whatsappMarketing: 0.0353, // Meta, Israel, marketing template (first message from the bot to a lead)
 };
 
 /** Categories shown in the admin. Usage kinds and fixed-cost categories share these keys. */

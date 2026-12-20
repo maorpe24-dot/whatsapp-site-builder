@@ -109,7 +109,7 @@ export function openDb(file = path.join(config.dataDir, 'app.db')) {
   if (!db.prepare('PRAGMA table_info(expenses)').all().some((c) => c.name === 'ref')) db.exec('ALTER TABLE expenses ADD COLUMN ref TEXT');
   // Who updated a lead (a sales rep's id; 0/null = the admin) and the commission of a deal a rep closed.
   const leadCols = db.prepare('PRAGMA table_info(leads)').all().map((c) => c.name);
-  for (const [c, t] of [['updated_by', 'INTEGER'], ['closed_by', 'INTEGER'], ['closed_at', 'TEXT'], ['commission', 'REAL'], ['commission_paid', 'TEXT'], ['commission_pct', 'REAL'], ['deal_amount', 'REAL'], ['bot_at', 'TEXT'], ['bot_note', 'TEXT']]) {
+  for (const [c, t] of [['updated_by', 'INTEGER'], ['closed_by', 'INTEGER'], ['closed_at', 'TEXT'], ['commission', 'REAL'], ['commission_paid', 'TEXT'], ['commission_pct', 'REAL'], ['deal_amount', 'REAL'], ['bot_at', 'TEXT'], ['bot_note', 'TEXT'], ['wa_sent_at', 'TEXT'], ['wa_sent_by', 'INTEGER']]) {
     if (!leadCols.includes(c)) db.exec(`ALTER TABLE leads ADD COLUMN ${c} ${t}`);
   }
   if (!db.prepare('PRAGMA table_info(callers)').all().some((c) => c.name === 'kind')) db.exec("ALTER TABLE callers ADD COLUMN kind TEXT NOT NULL DEFAULT 'pct'");
@@ -266,6 +266,8 @@ export function markProcessed(id) {
 // ---------- leads (potential customers, imported from CSV) ----------
 export const listLeads = () => db.prepare('SELECT * FROM leads ORDER BY id').all();
 export const getLead = (id) => db.prepare('SELECT * FROM leads WHERE id = ?').get(id) || null;
+/** The bot sent this lead its first WhatsApp message (by = rep id, 0 = the admin). */
+export const markLeadMessaged = (id, by) => db.prepare("UPDATE leads SET wa_sent_at = datetime('now'), wa_sent_by = ? WHERE id = ?").run(by || 0, id);
 
 /**
  * Someone who wrote to the bot and hasn't paid becomes a lead for the sales reps to call.

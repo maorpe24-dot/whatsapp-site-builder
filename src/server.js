@@ -9,7 +9,7 @@ import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, our
 import * as db from './db.js';
 import { alertOwner, noteOwnerMessage, ownerStatus, flushMissed, keepWindowOpen, missedAlerts, KEEP_BTN } from './ownerAlert.js';
 import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
-import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupOwnerTemplate, setupPayTemplate, setProfilePicture, setProfileWebsite } from './whatsapp.js';
+import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupOwnerTemplate, setupPayTemplate, setupLeadTemplate, setProfilePicture, setProfileWebsite } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
 import { checkAddress, changeAddress, addressChangedText } from './rename.js';
@@ -23,6 +23,7 @@ import { homeWithLaunchOffer } from './launch.js';
 import { homeWithPortfolio, homeWithHowItWorks, ensureDemoSites } from './demos.js';
 import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
 import { buildGiftSite, giftMessage, giftWaLink, giftForLead } from './gifts.js';
+import { sendLeadInvite } from './leadInvite.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS, botLeads } from './leads.js';
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
@@ -249,7 +250,8 @@ export function createApp({ io = whatsappIO } = {}) {
     const who = (id) => (id ? names[id] || 'נציג שנמחק' : '');
     return { id: l.id, r: l.region, n: l.name, t: l.trade, c: l.city, a: l.address, p: l.phone, src: l.source, cf: l.confidence, note: l.note, s: l.status, cn: l.call_note, f: l.follow_up, at: l.attempts, lc: l.last_call, cu: customers.has(l.phone_key) ? 1 : 0,
       ub: who(l.updated_by), ua: l.updated_at, cb: l.closed_by || 0, cbn: who(l.closed_by), ca: l.closed_at, cm: l.commission, cp: l.commission_paid, cpct: l.commission_pct, da: l.deal_amount,
-      mo: (monthly[l.id] || []).map((m) => ({ id: m.id, d: m.day, b: m.base, a: m.amount, p: m.paid })), bot: l.bot_at || null, bn: l.bot_note || null };
+      mo: (monthly[l.id] || []).map((m) => ({ id: m.id, d: m.day, b: m.base, a: m.amount, p: m.paid })), bot: l.bot_at || null, bn: l.bot_note || null,
+      ws: l.wa_sent_at || null, wsb: l.wa_sent_at ? (l.wa_sent_by ? who(l.wa_sent_by) : 'מנהל') : null };
   };
   // Whoever wrote to the bot and hasn't paid shows up as a lead to call (done each time the lead list loads).
   const syncBotLeads = (users = db.listUsers()) => {
@@ -318,6 +320,12 @@ export function createApp({ io = whatsappIO } = {}) {
     });
   });
   app.post('/calls/leads/:id', callerAuth, express.json(), (req, res) => saveLead(req, res, req.caller));
+  // "שלח מהבוט": the bot's number sends the lead its first WhatsApp message (admin route below too).
+  const inviteLead = async (req, res, caller) => {
+    const r = await sendLeadInvite(io, db.getLead(Number(req.params.id)), caller);
+    res.status(r.ok ? 200 : 400).json(r.ok ? { ok: true, ws: r.at, wsb: caller ? caller.name : 'מנהל' } : r);
+  };
+  app.post('/calls/leads/:id/invite', callerAuth, (req, res) => inviteLead(req, res, req.caller));
 
   const adminAuth = (req, res, next) => {
     if (!hasAdminPassword()) return res.redirect('/setup');
@@ -582,6 +590,7 @@ export function createApp({ io = whatsappIO } = {}) {
     res.json(out);
   });
 
+  app.post('/admin/leads/:id/invite', adminAuth, (req, res) => inviteLead(req, res, null));
   app.post('/admin/leads/:id', adminAuth, express.json(), (req, res) => saveLead(req, res, null));
 
   // Commission of a deal: credit it to a rep (or nobody), change the amount, mark it paid.
@@ -893,6 +902,15 @@ export function createApp({ io = whatsappIO } = {}) {
     // Website on the bot's WhatsApp profile (once per address).
     setTimeout(() => syncProfileWebsite().then((r) => r.lines.forEach((l) => console.log(l))).catch(() => {}), 15_000).unref();
     setInterval(() => syncCosts().catch(() => {}), 6 * 3600 * 1000).unref();
+    // The bot's first message to leads ("שלח מהבוט"): send it to Meta for approval ahead of the first press.
+    setTimeout(() => {
+      if (!config.whatsapp.token || db.getSetting('lead_template_status') === 'APPROVED') return;
+      setupLeadTemplate({ wabaId: db.getSetting('whatsapp_waba_id') }).then((r) => {
+        if (r.wabaId) db.setSetting('whatsapp_waba_id', r.wabaId);
+        if (r.status) db.setSetting('lead_template_status', r.status);
+        r.lines.forEach((l) => console.log(l));
+      }).catch(() => {});
+    }, 25_000).unref();
     // Monthly payment reminders (only when turned on in the settings, at reasonable hours).
     setInterval(() => billing.runReminders(io).catch((e) => console.error('pay reminders', e.message)), 3600 * 1000).unref();
     // Unpaid preview sites past their days are deleted (the customer stays in the list).
