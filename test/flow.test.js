@@ -1924,3 +1924,31 @@ test('click counter: contact-button clicks on homepage and customer sites are co
     if (fs.existsSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'assets', 'home', 'index.html'))) assert.match(home, /__siteupClick/);
   } finally { server.closeAllConnections(); server.close(); }
 });
+
+test('first message shows a ready site picture + "👀 עוד דוגמאות" (links), then the flow goes on as usual', async () => {
+  const sent = [];
+  const io = {
+    sendText: async (to, text) => sent.push({ to, text }),
+    sendButtons: async (to, text, buttons) => sent.push({ to, text, buttons }),
+    sendImageButtons: async (to, link, text, buttons) => sent.push({ to, link, text, buttons }),
+  };
+  const from = '972511114444';
+  const s = (m) => handleIncoming({ from, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
+  const mine = () => sent.filter((m) => m.to === from);
+  await s({ text: 'היי' });
+  const first = mine().at(-1);
+  assert.match(first.link, /\/sketches\/showcase-\d\.jpg$/);
+  assert.match(first.text, /ככה ייראה האתר שלך, בחינם ותוך כמה דקות/);
+  assert.match(first.text, /מה שם העסק/);
+  assert.deepEqual(first.buttons.map((b) => b.id), ['examples']);
+  await s({ buttonId: 'examples' });
+  assert.match(mine().at(-2).text, /https:\/\/demo-bakery\.example\.co\.il/);
+  assert.match(mine().at(-2).text, /https:\/\/demo-barber\.example\.co\.il/);
+  assert.match(mine().at(-1).text, /מה שם העסק/);
+  // typed too
+  await s({ text: 'יש דוגמאות?' });
+  assert.match(mine().at(-2).text, /demo-cosmetics/);
+  // the business name goes on as usual
+  await s({ text: 'מאפיית שרה' });
+  assert.deepEqual(mine().at(-1).buttons.map((b) => b.id), ['type_showcase', 'type_store']);
+});

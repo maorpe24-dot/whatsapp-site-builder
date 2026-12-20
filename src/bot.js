@@ -23,6 +23,7 @@ import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
 import { isPreview, keepSite, previewEndsShort, previewDays } from './preview.js';
 import { isGift } from './gifts.js';
+import { DEMOS } from './demos.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
@@ -43,6 +44,9 @@ const ADDR_BTNS = [{ id: 'addr_yes', title: '✅ כן, לשנות' }, { id: 'add
 const EDIT = /^(ערוך|עריכה|ערוך אתר|לערוך|שינוי|שינויים|לשנות|תיקון)$/i;
 const ENHANCE = /^(?:שפר|תשפר|לשפר|שיפור)\s*(?:את\s*)?(?:ה)?תמונה(?:\s*מספר)?\s*(\d+)$/;
 const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
+// "יש דוגמאות?" / "אפשר לראות דוגמה" -> example sites.
+const EXAMPLES = /^(?:(?:יש|אפשר|תן|תני|תשלח|תשלחי|שלח|רוצה|אפשר לקבל|אפשר לראות)\s+(?:לי\s+)?(?:לראות\s+)?)?(?:כמה\s+)?(?:עוד\s+)?דוגמ(?:א|ה|אות|אות של אתרים|אות לאתרים)[\s?!.]*$/;
+const EXAMPLES_BTN = { id: 'examples', title: '👀 עוד דוגמאות' };
 const MENU = /^(תפריט|menu|עזרה|help)$/i;
 // A not-yet-approved customer who wants to buy / asks how to pay.
 // A customer who hasn't paid asks us to call them.
@@ -50,7 +54,7 @@ const CALL_ME = /(תחזרו|תחזור|תתקשרו|תתקשר|תצלצלו|ש�
 const WANTS_TO_BUY = /(לרכוש|לקנות|רוכש|קונה|מעוניי?ן|מעוניינת|רוצה\s*(להתחיל|אתר|לסגור|להירשם)|איך\s*(משלמים|לשלם|נרשמים|להירשם)|לשלם|תשלום|ביט|סגור|סגורים|יאללה|מתחילים)/;
 
 const T = {
-  welcome: (name) => `היי${name ? ` ${name}` : ''}! 👋\nאני בונה לך אתר לעסק תוך כמה דקות, ישר מהוואטסאפ.\n(בכל שלב אפשר לכתוב *התחל מחדש* כדי לחזור להתחלה)\n\nנתחיל: *מה שם העסק?*`,
+  welcome: (name, withImage) => `היי${name ? ` ${name}` : ''}! 👋\n${withImage ? '👆 ככה ייראה האתר שלך, בחינם ותוך כמה דקות, ישר מהוואטסאפ.' : 'אני בונה לך אתר לעסק תוך כמה דקות, ישר מהוואטסאפ.'}\n(בכל שלב אפשר לכתוב *התחל מחדש* כדי לחזור להתחלה)\n\nנתחיל: *מה שם העסק?*`,
   askCategory: 'מעולה! *במה העסק עוסק?* (למשל: "מספרה לגברים", "שיפוצים כלליים", "קונדיטוריה ביתית")\nכמה מילים על מה שאתם עושים יעזרו לי לכתוב אתר טוב יותר.',
   askPhone: (p) => `איזה *מספר טלפון* להציג באתר?\nאפשר ללחוץ על הכפתור כדי להשתמש במספר הזה (${p}), או לכתוב מספר אחר.`,
   askArea: '*איפה העסק נמצא?* (עיר, כתובת או אזור שירות)\nאפשר לכתוב "דלג".',
@@ -175,6 +179,24 @@ async function alertNewPayment(io, msg, user) {
   });
 }
 
+// The first message shows a ready site (the sketch of the first offered design) before asking anything.
+const WELCOME_IMAGE = () => `${config.publicUrl}/sketches/showcase-${offeredDesigns('showcase')[0]?.id || 6}.jpg`;
+const DEMO_ICONS = { 'demo-bakery': '🥐 מאפייה (עם חנות והזמנה בוואטסאפ)', 'demo-barber': '💈 מספרה לגברים', 'demo-cosmetics': '💅 קוסמטיקה', 'demo-carpenter': '🪵 נגרות', 'demo-nails': '💅 ציפורניים', 'demo-plumber': '🔧 אינסטלציה' };
+const DEMO_ORDER = ['demo-bakery', 'demo-barber', 'demo-cosmetics', 'demo-carpenter'];
+
+function sendWelcome(io, phone, name) {
+  if (io.sendImageButtons) return io.sendImageButtons(phone, WELCOME_IMAGE(), T.welcome(name, true), [EXAMPLES_BTN]);
+  return io.sendButtons(phone, T.welcome(name, false), [EXAMPLES_BTN]);
+}
+
+/** Links to the example sites (the demos built on the server; all of them listed if none is built yet). */
+export function examplesText() {
+  const built = DEMO_ORDER.filter((slug) => db.getSiteBySlug(slug)?.photos?.length);
+  const slugs = (built.length ? built : DEMO_ORDER).filter((slug) => DEMOS.some((d) => d.slug === slug));
+  const lines = slugs.map((slug) => `${DEMO_ICONS[slug]}:\n${siteUrl({ slug })}`).join('\n');
+  return `הנה כמה אתרים לדוגמה שבנינו דרך הוואטסאפ 👇\n\n${lines}\n\nככה ייראה גם האתר שלך, עם השם, התמונות והטלפון של העסק שלך. הבנייה בחינם ולוקחת כמה דקות, ורק אם תאהב את התוצאה ממשיכים.`;
+}
+
 /** A customer who hasn't paid yet (the owner's own number never is). */
 const unpaid = (user, from) => config.requireApproval && !user.approved && from !== config.admin.whatsapp;
 
@@ -297,19 +319,24 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   if (btn === 'restart' || RESTART.test(text)) {
     fs.rmSync(uploadsDir(user.phone), { recursive: true, force: true });
     go('ask_name', {});
-    return say(T.welcome(msg.name));
+    return sendWelcome(io, user.phone, msg.name);
   }
   // A plain "hi" in the middle of an unfinished first build starts over with the greeting.
   if (!site && GREETING.test(text) && !['new', 'ask_name'].includes(user.state)) {
     go('ask_name', {});
-    return say(T.welcome(msg.name));
+    return sendWelcome(io, user.phone, msg.name);
   }
   // "בואו נתחיל" on the bot's first message to a lead (sent from the leads list): a new number
   // gets the greeting below; one already in the middle starts the greeting again or sees the menu.
   if (btn === LEAD_START_BTN && user.state !== 'new') {
     if (site) return ask(T.menu, menuButtons(true));
     go('ask_name', {});
-    return say(T.welcome(msg.name));
+    return sendWelcome(io, user.phone, msg.name);
+  }
+  if (btn === 'examples' || (!site && EXAMPLES.test(text))) {
+    await say(examplesText());
+    if (['new', 'ask_name'].includes(user.state)) { go('ask_name', user.state === 'new' ? {} : user.draft); return say('ועכשיו נתחיל: *מה שם העסק?* 😊'); }
+    return;
   }
   if (MENU.test(text)) return ask(T.menu, menuButtons(!!site));
   if (btn === 'view' && site) return say(siteUrl(site));
@@ -448,7 +475,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
     case 'new':
       if (user.draft.previewDeleted) await say(T.previewDeleted(user.draft.previewDeleted, previewDays()));
       go('ask_name', {});
-      return say(T.welcome(msg.name));
+      return sendWelcome(io, user.phone, msg.name);
 
     case 'ask_name':
       if (!text) return say(T.needText);
@@ -626,7 +653,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
 
     default:
       go('new', {});
-      return say(T.welcome(msg.name));
+      return sendWelcome(io, user.phone, msg.name);
   }
 }
 
