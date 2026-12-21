@@ -24,6 +24,7 @@ import * as billing from './billing.js';
 import { isPreview, keepSite, previewEndsShort, previewDays } from './preview.js';
 import { isGift } from './gifts.js';
 import { DEMOS } from './demos.js';
+import { readVoice, sendVoiceToOwner, queueLeadLine } from './leadMessages.js';
 
 const MAX_PHOTOS = 12;
 const SKIP = /^(דלג|לדלג|אין|skip|-)$/i;
@@ -268,16 +269,27 @@ const MEDIA_LABEL = { audio: '[הודעה קולית]', voice: '[הודעה קו
 /** A message from an unpaid customer that the bot can't act on: forward it (number + text) to the owner. */
 async function forwardToOwner(io, msg, user, site, url) {
   if (msg.buttonId) return false;
-  const said = (msg.text || '').trim() || MEDIA_LABEL[msg.type] || '';
+  const voice = await readVoice(io, msg); // a voice message: transcript + link to listen
+  const said = voice?.line || (msg.text || '').trim() || MEDIA_LABEL[msg.type] || '';
   if (!said) return false;
   const name = site?.business?.name || msg.name || user.name;
+  const quoted = voice ? said : `"${said}"`;
   await alertOwner(io, {
     title: '💬 לקוח שעוד לא שילם כתב לבוט',
     customer: who(name, user.phone),
-    detail: `"${said.slice(0, 300)}"${url ? `. האתר שבנה: ${url}` : ''}`,
-    text: `💬 לקוח שעוד לא שילם כתב לבוט:\n"${said.slice(0, 1000)}"\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}💬 לענות לו: https://wa.me/${user.phone}`,
+    detail: `${quoted.slice(0, 300)}${url ? `. האתר שבנה: ${url}` : ''}`,
+    text: `💬 לקוח שעוד לא שילם כתב לבוט:\n${quoted.slice(0, 2000)}\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}💬 לענות לו: https://wa.me/${user.phone}`,
   });
+  if (voice) await sendVoiceToOwner(io, voice.media);
   return true;
+}
+
+/** A lead's text or voice message while they build their site, for the owner's summary. Buttons and photos are left out. */
+async function queueBuildingMessage(io, user, msg, state) {
+  if (msg.buttonId || msg.type === 'image') return;
+  const voice = await readVoice(io, msg);
+  const line = voice?.line || (msg.text || '').trim() || MEDIA_LABEL[msg.type] || '';
+  if (line) queueLeadLine(io, { phone: user.phone, name: msg.name || user.name, state }, voice ? line : `"${line.slice(0, 500)}"`, voice?.media);
 }
 
 async function step(msg, io, { ackDelayMs = 2500 } = {}) {
@@ -295,7 +307,12 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   // ----- not paid yet: build the whole site first and see it; editing / keeping it needs payment or a call -----
   if (user.state === 'pending') user.state = 'new'; // waiting list from before "build first, pay after"
   if (isNew) await alertNewContact(io, msg);
-  if (unpaid(user, msg.from) && await unpaidStep(user, msg, io)) return;
+  if (unpaid(user, msg.from)) {
+    const state = user.state;
+    if (await unpaidStep(user, msg, io)) return;
+    // Still building the site: the owner gets what the lead types / says (one summary per burst).
+    if (!isNew || ['audio', 'voice'].includes(msg.type)) await queueBuildingMessage(io, user, msg, state);
+  }
 
   // ----- monthly payment: the customer answered a reminder with "שילמתי" -----
   if (user.approved && billing.isPayClaim(user, msg)) return billing.claimPaid(io, user);

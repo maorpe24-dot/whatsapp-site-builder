@@ -67,6 +67,18 @@ export const whatsappIO = {
       action: { buttons: buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title.slice(0, 20) } })) },
     },
   }),
+  // A recording uploaded with uploadMedia (WhatsApp shows it as a playable voice/audio message).
+  sendAudio: (to, mediaId) => post({ to, type: 'audio', audio: { id: mediaId } }),
+  /** Uploads a file to WhatsApp so it can be sent; returns its media id. */
+  async uploadMedia(buffer, mime) {
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', mime);
+    form.append('file', new Blob([buffer], { type: mime }), `file.${(mime.split('/')[1] || 'bin').replace(/\W/g, '')}`);
+    const res = await fetch(graph(`${config.whatsapp.phoneNumberId}/media`), { method: 'POST', headers: { Authorization: `Bearer ${config.whatsapp.token}` }, body: form });
+    if (!res.ok) throw new Error(`WhatsApp media upload failed ${res.status}: ${await res.text()}`);
+    return (await res.json()).id;
+  },
   async fetchMedia(mediaId) {
     const auth = { Authorization: `Bearer ${config.whatsapp.token}` };
     const meta = await (await fetch(graph(mediaId), { headers: auth })).json();
@@ -97,6 +109,7 @@ export function parseWebhook(body) {
         const msg = { id: m.id, from: m.from, name, type: m.type };
         if (m.type === 'text') msg.text = m.text?.body || '';
         else if (m.type === 'image') { msg.mediaId = m.image?.id; msg.text = m.image?.caption || ''; }
+        else if (m.type === 'audio' || m.type === 'voice') { msg.mediaId = m.audio?.id || m.voice?.id; }
         else if (m.type === 'interactive') {
           msg.type = 'button';
           msg.buttonId = m.interactive?.button_reply?.id || m.interactive?.list_reply?.id;
