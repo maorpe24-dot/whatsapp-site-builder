@@ -23,6 +23,11 @@ export const VOICES = { female: 'Achernar', male: 'Achird', girl: 'Leda', boy: '
 const STYLE = 'Soft, gentle and warm, smiling, calm and natural, like a kind teacher speaking slowly and clearly to a young child learning English.';
 const TTS_PER_IP = { max: 120, windowMs: 10 * 60e3 };
 const TTS_PER_DAY = 3000; // new (not cached) clips per day
+// After Gemini refuses (quota, billing, outage), stop asking it for a while; the page reads with the phone's own voice.
+const TTS_PAUSE_MS = 15 * 60e3;
+let ttsDown = { until: 0, reason: '' };
+export const ttsStatus = (now = Date.now()) => (now < ttsDown.until ? { ok: false, reason: ttsDown.reason } : { ok: true });
+const ttsReason = (msg) => (/Gemini 429|quota|billing|prepay|credit|payment/i.test(msg) ? 'quota' : /Gemini 40[03]/.test(msg) ? 'key' : 'error');
 const ttsDir = () => path.join(config.dataDir, 'english-tts');
 
 /** Adds a WAV header to raw 16-bit mono PCM. */
@@ -107,7 +112,7 @@ export function allow(ip, now = Date.now()) {
   if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < PER_IP.windowMs)) hits.delete(k);
   return true;
 }
-export const resetLimits = () => { hits.clear(); day = ''; dayCount = 0; ttsHits.clear(); ttsDay = ''; ttsCount = 0; };
+export const resetLimits = () => { ttsDown = { until: 0, reason: '' }; hits.clear(); day = ''; dayCount = 0; ttsHits.clear(); ttsDay = ''; ttsCount = 0; };
 
 const ttsHits = new Map();
 let ttsDay = '', ttsCount = 0;
@@ -137,6 +142,8 @@ export function englishRouter({ ask, speak } = {}) {
     next();
   });
 
+  r.get('/api/tts/status', (_req, res) => res.set('Cache-Control', 'no-store').json(ttsStatus()));
+
   r.get('/api/tts', async (req, res) => {
     const voice = Object.hasOwn(VOICES, req.query.voice) ? req.query.voice : 'female';
     const text = cleanSpeech(req.query.text);
@@ -145,7 +152,8 @@ export function englishRouter({ ask, speak } = {}) {
     // sendFile answers Range requests (206), which iPhone Safari needs before it will play audio.
     const send = () => res.sendFile(file, { headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=31536000, immutable' } });
     if (fs.existsSync(file)) return send();
-    if (!speak && !config.gemini.apiKey) return res.status(503).end();
+    if (!speak && !config.gemini.apiKey) return res.status(503).json({ error: 'unavailable', reason: 'key' });
+    if (!ttsStatus().ok) return res.status(503).json({ error: 'unavailable', reason: ttsDown.reason });
     if (!allowTts(req.ip || '')) return res.status(429).end();
     try {
       const wav = await (speak || geminiSpeak)(text, voice);
@@ -154,7 +162,9 @@ export function englishRouter({ ask, speak } = {}) {
       send();
     } catch (e) {
       console.error('english tts failed', e.message);
-      res.status(502).end();
+      const reason = ttsReason(e.message);
+      ttsDown = { until: Date.now() + TTS_PAUSE_MS, reason };
+      res.status(502).json({ error: 'failed', reason });
     }
   });
 

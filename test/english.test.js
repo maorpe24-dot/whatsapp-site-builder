@@ -90,3 +90,26 @@ test('read-aloud: cleans text, caches each clip and serves WAV', async () => {
     resetLimits();
   }
 });
+
+test('read-aloud: after Gemini fails, status says so and new clips are not requested for a while', async () => {
+  const { englishRouter, resetLimits } = await import('../src/english.js');
+  const express = (await import('express')).default;
+  resetLimits();
+  let calls = 0;
+  const app = express().use('/english', englishRouter({ speak: async () => { calls++; throw new Error('Gemini 429 quota exceeded'); } }));
+  const server = app.listen(0);
+  const base = `http://localhost:${server.address().port}/english/api/tts`;
+  try {
+    assert.deepEqual(await (await fetch(`${base}/status`)).json(), { ok: true });
+    let r = await fetch(`${base}?text=zebra`);
+    assert.equal(r.status, 502);
+    assert.equal((await r.json()).reason, 'quota');
+    assert.deepEqual(await (await fetch(`${base}/status`)).json(), { ok: false, reason: 'quota' });
+    r = await fetch(`${base}?text=tiger`);
+    assert.equal(r.status, 503);
+    assert.equal(calls, 1);
+  } finally {
+    server.close();
+    resetLimits();
+  }
+});
