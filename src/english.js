@@ -142,15 +142,16 @@ export function englishRouter({ ask, speak } = {}) {
     const text = cleanSpeech(req.query.text);
     if (!text) return res.status(400).end();
     const file = path.join(ttsDir(), VOICES[voice], `${crypto.createHash('sha1').update(text.toLowerCase()).digest('hex')}.wav`);
-    const send = (buf) => res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=31536000, immutable' }).send(buf);
-    try { return send(await fs.promises.readFile(file)); } catch { /* not cached yet */ }
+    // sendFile answers Range requests (206), which iPhone Safari needs before it will play audio.
+    const send = () => res.sendFile(file, { headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=31536000, immutable' } });
+    if (fs.existsSync(file)) return send();
     if (!speak && !config.gemini.apiKey) return res.status(503).end();
     if (!allowTts(req.ip || '')) return res.status(429).end();
     try {
       const wav = await (speak || geminiSpeak)(text, voice);
       await fs.promises.mkdir(path.dirname(file), { recursive: true });
       await fs.promises.writeFile(file, wav);
-      send(wav);
+      send();
     } catch (e) {
       console.error('english tts failed', e.message);
       res.status(502).end();
