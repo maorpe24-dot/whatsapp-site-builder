@@ -643,9 +643,9 @@ ${archived.length ? `<details class="card" id="archive" style="margin-top:16px">
 
 <section class="pane" id="p-incoming">
 <p class="muted">📥 הודעות אחרונות שהגיעו לבוט (${incoming.length}). אם לקוח כתב ולא מופיע כאן, ההודעה לא הגיעה לשרת בכלל.</p>
-<div class="tscroll"><table class="cards"><tr><th>מתי</th><th>ממי</th><th>סוג</th><th>למספר</th></tr>
+<div class="tscroll"><table class="cards"><tr><th>מתי</th><th>ממי</th><th>סוג</th><th>מה כתב</th><th>למספר</th></tr>
 ${incoming.map((e) => `<tr${e.error ? ' style="background:#fde2e1"' : ''}><td>${esc(new Date(e.at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td>
-  <td dir="ltr" style="text-align:right">${e.from ? `+${esc(e.from)}` : ''}${e.name ? ` <small dir="rtl">${esc(e.name)}</small>` : ''}</td><td>${esc(e.error || e.type || '')}</td><td dir="ltr" style="text-align:right">${esc(e.to || '')}</td></tr>`).join('') || '<tr><td colspan="4">עדיין לא התקבלו הודעות (מאז העדכון)</td></tr>'}
+  <td dir="ltr" style="text-align:right">${e.from ? `+${esc(e.from)}` : ''}${e.name ? ` <small dir="rtl">${esc(e.name)}</small>` : ''}</td><td>${esc(e.error || e.type || '')}</td><td>${esc(e.text || '')}</td><td dir="ltr" style="text-align:right">${esc(e.to || '')}</td></tr>`).join('') || '<tr><td colspan="5">עדיין לא התקבלו הודעות (מאז העדכון)</td></tr>'}
 </table></div>
 </section>
 ${LEADS_PANE}

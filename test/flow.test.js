@@ -1334,7 +1334,8 @@ test('unpaid customer builds the whole site first, sees it, then gets "call me" 
     assert.match(toUser().at(-1).text, /ההודעה שלך הועברה אלינו/);
     assert.deepEqual(toUser().at(-1).buttons.map((b) => b.id), ['call_me', 'pay_now']);
     await handleIncoming({ from, type: 'audio', mediaId: 'a1' }, io, { ackDelayMs: 0 });
-    assert.match(toOwner().at(-1).text, /\[הודעה קולית\]/);
+    assert.match(toOwner().at(-1).text, /🎤 הודעה קולית/);
+    assert.match(toOwner().at(-1).text, /admin\/voice\/972511112222-/); // saved, with a link to listen
 
     // call me -> the owner gets an alert with the site
     const before = toOwner().length;

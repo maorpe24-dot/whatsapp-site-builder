@@ -34,6 +34,7 @@ import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
 import { englishRouter } from './english.js';
+import { voiceFile } from './leadMessages.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
 export function createApp({ io = whatsappIO } = {}) {
@@ -133,7 +134,7 @@ export function createApp({ io = whatsappIO } = {}) {
     }
     res.sendStatus(200); // answer Meta fast, work in the background
     for (const change of (req.body?.entry || []).flatMap((e) => e.changes || [])) {
-      for (const m of change.value?.messages || []) logIncoming({ from: m.from, type: m.type, to: change.value?.metadata?.display_phone_number, name: change.value?.contacts?.[0]?.profile?.name });
+      for (const m of change.value?.messages || []) logIncoming({ from: m.from, type: m.type, text: String(m.text?.body || m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || m.button?.text || m.image?.caption || '').slice(0, 300), to: change.value?.metadata?.display_phone_number, name: change.value?.contacts?.[0]?.profile?.name });
     }
     for (const msg of parseWebhook(req.body)) {
       if (msg.from === config.admin.whatsapp) {
@@ -680,6 +681,13 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // Send a free-text WhatsApp message to a customer from the bot number
   // (works inside the 24h window after the customer's last message).
+  // A lead's voice message (saved when it arrived), linked from the owner's WhatsApp alert.
+  app.get('/admin/voice/:file', adminAuth, (req, res) => {
+    const file = voiceFile(req.params.file);
+    if (!file || !fs.existsSync(file)) return res.sendStatus(404);
+    res.sendFile(file);
+  });
+
   app.get('/admin/journey/:phone', adminAuth, (req, res) => {
     const user = db.listUsers().find((u) => u.phone === String(req.params.phone).replace(/\D/g, ''));
     if (!user) return res.redirect('/admin?msg=' + encodeURIComponent('הלקוח לא נמצא'));
