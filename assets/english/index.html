@@ -175,20 +175,24 @@ function unlockAudio(){
   try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
 }
 ['pointerdown','touchend','click','keydown'].forEach(t=>document.addEventListener(t,unlockAudio,{capture:true,passive:true}));
-let sayId=0;
+let sayId=0,serverVoice=true;
+// When the natural voice is down, read with the phone's own voice straight from the tap (iPhone blocks it later).
+function checkVoice(){fetch(API+'tts/status',{cache:'no-store'}).then(r=>r.json()).then(j=>{serverVoice=!!j.ok}).catch(()=>{})}
+if(!window.claude)checkVoice();
 function say(text,voice){
   voice=voice||vOf(kid,'readerVoice');
   if(tts){return tts.speak(text,{language:'en',rate:0.85,voice}).catch(()=>webSay(text,voice))}
+  if(!serverVoice)return webSay(text,voice);
   return new Promise(r=>{
     try{speechSynthesis.cancel()}catch(e){}
     const a=getAudio(),id=++sayId;
     let done=false;const mine=()=>id===sayId&&!done;
     const fin=()=>{if(mine()){done=true;r()}};
-    const fall=()=>{if(mine()){done=true;webSay(text,voice).then(r)}};
-    a.onended=fin;a.onerror=fall;
+    const fall=down=>{if(mine()){done=true;if(down){serverVoice=false;setTimeout(checkVoice,5*60e3)}webSay(text,voice).then(r)}};
+    a.onended=fin;a.onerror=()=>fall(true);
     try{a.pause()}catch(e){}
     a.src=API+'tts?voice='+encodeURIComponent(voice)+'&text='+encodeURIComponent(String(text).slice(0,300));
-    const p=a.play();if(p&&p.catch)p.catch(fall);
+    const p=a.play();if(p&&p.catch)p.catch(e=>{if(e&&e.name!=='AbortError')fall(false)});
   });
 }
 function webSay(text,voice){
