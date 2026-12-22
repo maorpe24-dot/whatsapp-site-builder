@@ -31,8 +31,14 @@ test('launch offer: spots left = 10 minus customers whose payment was confirmed 
   costs.recordCustomerIncome('972500000000', 'owner test');
   assert.deepEqual(launchSpots(), { total: 10, taken: 2, left: 8 });
 
+  // Fewer than 3 paying customers: the offer shows without the counter.
+  const early = homeWithLaunchOffer(home);
+  assert.match(early, /class="launch"/);
+  assert.doesNotMatch(early, /נשארו|class="launch-meter"/);
+  costs.recordCustomerIncome('972503333333', 'ג');
+
   const html = homeWithLaunchOffer(home);
-  assert.match(html, /נשארו 8 מתוך 10 מקומות/);
+  assert.match(html, /נשארו 7 מתוך 10 מקומות/);
   assert.match(html, /הקמת אתר ב-<b>300 ₪<\/b> <s>500 ₪<\/s>/);
   assert.ok(html.indexOf('class="launch"') < html.indexOf('<div class="ctas">'));
   assert.equal(html.match(/id="stickyWa"/g).length, 1);

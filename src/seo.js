@@ -4,6 +4,7 @@
  * for the main domain, and canonical/structured data for customer sites.
  */
 import { config, siteUrl, cleanDomain } from './config.js';
+import { PLANS, yearlyOffered, freeText } from './plans.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const json = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
@@ -23,6 +24,7 @@ export const HOME_DESC = `בניית אתרים לעסקים קטנים ישר �
 
 export const FAQ = [
   ['כמה עולה לבנות אתר לעסק ב-SiteUp?', `במבצע ההיכרות הקמת האתר עולה ${PRICE.setup} ₪ בלבד (במקום ${PRICE.setupRegular} ₪), כולל דומיין משלכם. אחר כך ${PRICE.monthly} ₪ לחודש, כולל אחסון, חידוש הדומיין ועדכונים קטנים. המחירים כוללים מע״מ, בלי התחייבות.`],
+  ['על שם מי רשום הדומיין?', 'על שמכם. אנחנו רושמים ומחדשים אותו בשבילכם, ואם תחליטו להפסיק, הדומיין נשאר שלכם.'],
   ['כמה זמן לוקח לבנות את האתר?', 'דקות ספורות. מספרים בוואטסאפ על העסק, שולחים תמונות ובוחרים עיצוב, והאתר עולה לאוויר. חיבור דומיין משלכם לוקח בדרך כלל עד יום.'],
   ['צריך לדעת לבנות אתרים או להשתמש במחשב?', 'לא. הכל נעשה בשיחת וואטסאפ רגילה מהטלפון. את הטקסטים אנחנו כותבים בשבילכם, ואת התמונות משפרים אוטומטית.'],
   ['האתר יופיע בגוגל?', 'כן. כל אתר נבנה מותאם לנייד ולמנועי חיפוש, עם כותרות, תיאור ונתונים מובנים שגוגל מבין, וכפתור ניווט למפות.'],
@@ -51,6 +53,32 @@ function faqSection() {
   <div class="faq-list">
     ${items}
   </div>
+</div></section>`;
+}
+
+/** What it costs: setup, then monthly or a year in advance. Prices come from the settings. */
+export function pricesSection() {
+  const setup = Number(config.pricing.setup || PRICE.setup);
+  const card = (name, price, per, text, tag = '') => `<div class="pr-c">${tag ? `<span class="pr-tag">${esc(tag)}</span>` : ''}<h3>${esc(name)}</h3><p class="pr-n"><b>${price} ₪</b> ${esc(per)}</p><p>${esc(text)}</p></div>`;
+  const year = yearlyOffered();
+  return `<section id="prices" class="pr-sec alt"><style>
+  .pr-sec h2 { text-align: center; }
+  .pr-lead { text-align: center; color: #6e6e73; max-width: 34em; margin: -6px auto 30px; font-size: 1.1rem; }
+  .pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; max-width: 980px; margin: 0 auto; }
+  .pr-c { position: relative; background: #fff; border-radius: 24px; padding: 26px 24px; } .pr-c h3 { margin: 0 0 6px; font-size: 1.15rem; } .pr-c p { margin: 0; color: #424245; }
+  .pr-c .pr-n { margin: 0 0 10px; } .pr-n b { font-size: 2.3rem; line-height: 1.1; color: #1d1d1f; letter-spacing: -.02em; }
+  .pr-tag { position: absolute; top: 24px; left: 20px; padding: 3px 12px; border-radius: 99px; background: #dcfce7; color: #166534; font-weight: 700; font-size: .85rem; }
+  .pr-own { text-align: center; margin: 22px auto 0; max-width: 40em; color: #424245; }
+</style><div class="wrap">
+  <p class="kick center">מחירים</p>
+  <h2>קודם רואים, אחר כך משלמים</h2>
+  <p class="pr-lead">אנחנו בונים בשבילכם, ורואים את האתר לפני שמשלמים. לא התאים? לא משלמים.</p>
+  <div class="pr-grid">
+    ${card('הקמה', setup, 'חד פעמי', 'האתר, הטקסטים, שיפור התמונות ודומיין משלכם.')}
+    ${card('מנוי חודשי', PLANS.basic.amount(), 'לחודש', 'אחסון, חידוש הדומיין ועדכונים קטנים. בלי התחייבות.')}
+    ${year ? card('מנוי שנתי', PLANS.yearly.amount(), 'לשנה', 'אותו דבר בדיוק, בתשלום אחד מראש לשנה.', freeText()) : ''}
+  </div>
+  <p class="pr-own"><b>הדומיין רשום על שמכם</b> ונשאר שלכם גם אם תפסיקו. המחירים כוללים מע״מ.</p>
 </div></section>`;
 }
 
@@ -99,8 +127,8 @@ export function homeSeo(html, base = homeUrl()) {
     // Descriptive alt texts for the gallery shots (was just "SiteUp").
     .replace(/alt="SiteUp"/g, 'alt="דוגמה לאתר לעסק שנבנה בוואטסאפ עם SiteUp"')
     .replace(/href="accessibility\.html"/g, 'href="/accessibility"')
-    .replace(/<a href="#gallery">גלריה<\/a>/, '<a href="#gallery">אתרים שבנינו</a><a href="#faq">שאלות נפוצות</a>')
-    .replace(/<section id="contact"/, () => `${faqSection()}\n\n<section id="contact"`);
+    .replace(/<a href="#gallery">גלריה<\/a>/, '<a href="#gallery">אתרים שבנינו</a><a href="#prices">מחירים</a><a href="#faq">שאלות נפוצות</a>')
+    .replace(/<section id="contact"/, () => `${pricesSection()}\n\n${faqSection()}\n\n<section id="contact"`);
 }
 
 const PRIVATE = ['/admin', '/edit/', '/sim', '/setup', '/login', '/webhook', '/journey', '/caddy/', '/api/'];

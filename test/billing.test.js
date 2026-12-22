@@ -205,3 +205,55 @@ test('payment template: utility, does not start or end with a variable, quick re
     assert.equal(body.components.find((c) => c.type === 'BUTTONS').buttons[0].type, 'QUICK_REPLY');
   } finally { config.whatsapp.token = saved; }
 });
+
+test('yearly plan: chosen in the bot, a year is covered on approval, a switch applies from the next payment', async () => {
+  const phone = '972501110021';
+  const io = fakeIO();
+  config.brand.bitUrl = '0501234567';
+  const say = (m) => handleIncoming({ from: phone, type: m.buttonId ? 'button' : 'text', ...m }, io, { ackDelayMs: 0 });
+  const mine = () => io.sent.filter((m) => m.to === phone).at(-1);
+  db.getUser(phone);
+  db.saveUser({ ...db.getUser(phone), state: 'await_payment' });
+  await say({ buttonId: 'pay_now' });
+  assert.match(mine().text, /300 ₪/);
+  assert.deepEqual(mine().buttons.map((b) => b.id), ['plan_yearly']);
+  await say({ buttonId: 'plan_yearly' });
+  assert.match(mine().text, /690 ₪/);
+  await say({ text: 'שילמתי' });
+  assert.match(io.sent.find((m) => m.to === '972599999999' && /מחכה לאישור/.test(m.text)).text, /690 ₪/);
+
+  pay(phone, '2026-12-22');
+  assert.equal(db.findUser(phone).paid_until, '2027-12-22');
+  const row = () => db.findExpenseByRef(`income-monthly:${phone}`);
+  assert.deepEqual([row().amount, row().period], [390, 'year']);
+  assert.equal(billing.dueCustomers('2027-06-01').some((x) => x.phone === phone), false);
+  await billing.sendReminder(io, db.findUser(phone), '2027-12-22');
+  assert.match(mine().text, /השנתי[\s\S]*390 ₪/);
+  assert.equal(billing.markPaid(phone, '2027-12-22'), '2028-12-22');
+
+  // back to monthly: the paid year stays, 39 ₪ a month from its end
+  billing.setPlan(phone, 'basic', '2028-01-10');
+  assert.deepEqual([row().amount, row().period, row().start], [39, 'month', '2028-12-22']);
+  const rows = db.listExpenses().filter((e) => e.label.includes(phone) && /מנוי/.test(e.label));
+  assert.equal(rows.length, 2);
+  assert.equal(rows.reduce((a, e) => a + costs.accrued(e, new Date('2028-12-20T00:00:00Z')), 0), 780); // two years paid
+  assert.equal(billing.markPaid(phone, '2028-12-22'), '2029-01-22');
+  config.brand.bitUrl = '';
+});
+
+test('admin switches a customer to the yearly plan', async () => {
+  const phone = '972501110022';
+  pay(phone, '2026-12-22');
+  const server = createApp({ io: fakeIO() }).listen(0);
+  const base = `http://localhost:${server.address().port}`;
+  try {
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: 'pw' }) });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    await fetch(`${base}/admin/users/plan`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phone, plan: 'yearly' }) });
+    assert.equal(db.findUser(phone).plan, 'yearly');
+    assert.match(await (await fetch(`${base}/admin`, { headers: { cookie } })).text(), /מנוי שנתי/);
+    const terms = await (await fetch(`${base}/terms`)).text();
+    assert.doesNotMatch(terms, /הגישה לבוט נפתחת אחרי תשלום/);
+    assert.match(terms, /הבנייה והצפייה באתר הן בחינם/);
+  } finally { server.close(); }
+});

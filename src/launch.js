@@ -5,6 +5,9 @@ import * as db from './db.js';
 const WA = 'https://wa.me/972552669264?text=%D7%94%D7%99%D7%99%2C%20%D7%94%D7%92%D7%A2%D7%AA%D7%99%20%D7%9E%D7%94%D7%90%D7%AA%D7%A8%20%D7%A9%D7%9C%20SiteUp';
 const FULL_SETUP_PRICE = 500; // the regular setup price the bot quotes ("300 ₪ instead of 500 ₪")
 
+/** The counter is shown only from this many paying customers on ("10 of 10 left" says nobody bought yet). */
+export const SHOW_COUNT_FROM = 3;
+
 /**
  * The launch offer is for the first N customers (bot.js `pending` text: 10). A spot is taken only when
  * the admin pressed "confirm payment" for a customer (that records the setup fee as income), so the
@@ -16,11 +19,11 @@ export function launchSpots() {
   return { total, taken, left: Math.max(0, total - taken) };
 }
 
-const offerBox = ({ total, left }, setup) => `<div class="launch" role="note">
+const offerBox = ({ total, taken, left }, setup) => `<div class="launch" role="note">
   <p class="launch-top">🔥 מבצע השקה ל-${total} הלקוחות הראשונים</p>
-  <p class="launch-price">הקמת אתר ב-<b>${setup} ₪</b> <s>${FULL_SETUP_PRICE} ₪</s>, כולל דומיין משלכם</p>
+  <p class="launch-price">הקמת אתר ב-<b>${setup} ₪</b> <s>${FULL_SETUP_PRICE} ₪</s>, כולל דומיין שרשום על שמכם</p>${taken >= SHOW_COUNT_FROM ? `
   <p class="launch-left"><b>נשארו ${left} מתוך ${total} מקומות</b></p>
-  <div class="launch-meter" aria-hidden="true"><i style="width:${Math.round(((total - left) / total) * 100)}%"></i></div>
+  <div class="launch-meter" aria-hidden="true"><i style="width:${Math.round((taken / total) * 100)}%"></i></div>` : ''}
 </div>`;
 
 const STYLE = `<style id="launch-css">
@@ -48,7 +51,7 @@ const WA_ICON = '<svg aria-hidden="true" viewBox="0 0 32 32"><path d="M16 3C9 3 
  * Phones: one big WhatsApp button fixed to the bottom of the screen (replaces the small round one),
  * shown once the visitor scrolls past the hero button. Clicks are counted by the click script (wa.me link).
  */
-const stickyBar = (spots) => `<div class="sticky-wa" id="stickyWa"><a href="${WA}" target="_blank" rel="noopener">${WA_ICON}<span>בואו נבנה לכם אתר בוואטסאפ${spots && spots.left > 0 ? `<small>🔥 נשארו ${spots.left} מקומות במבצע ההשקה</small>` : ''}</span></a></div>
+const stickyBar = (spots) => `<div class="sticky-wa" id="stickyWa"><a href="${WA}" target="_blank" rel="noopener">${WA_ICON}<span>בואו נבנה לכם אתר בוואטסאפ${spots ? `<small>🔥 ${spots.taken >= SHOW_COUNT_FROM ? `נשארו ${spots.left} מקומות במבצע ההשקה` : 'מבצע השקה'}</small>` : ''}</span></a></div>
 <script>(() => {
   const bar = document.getElementById('stickyWa'), cta = document.querySelector('.hero .ctas');
   if (!bar) return;

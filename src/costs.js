@@ -13,6 +13,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from './config.js';
 import * as db from './db.js';
+import { planOf } from './plans.js';
 
 /** The day SiteUp started (first server). Synced provider costs are counted from here. */
 export const PROJECT_START = '2026-12-06';
@@ -216,16 +217,30 @@ export function summary({ now = new Date(), customers = {} } = {}) {
  * monthly fee starts again.
  */
 export function recordCustomerIncome(phone, name = '', day = today()) {
+  const user = db.findUser(phone);
+  const plan = planOf(user);
   const who = name ? `${name} (+${phone})` : `+${phone}`;
   const setup = Number(config.pricing.setup || 300);
-  const monthly = Number(config.pricing.monthly ?? 39);
+  const amount = plan.amount();
   if (setup > 0 && !db.findExpenseByRef(`income-setup:${phone}`)) {
     db.addExpense({ kind: 'income', category: 'other', label: `דמי הקמה – ${who}`, amount: setup, currency: 'ILS', period: 'once', start: day, ref: `income-setup:${phone}` });
   }
   const m = db.findExpenseByRef(`income-monthly:${phone}`);
-  if (monthly > 0 && !m) {
-    db.addExpense({ kind: 'income', category: 'other', label: `מנוי חודשי – ${who}`, amount: monthly, currency: 'ILS', period: 'month', start: day, ref: `income-monthly:${phone}` });
-  } else if (m?.end) db.updateExpense(m.id, { ...m, end: null }); // approved again after a block
+  if (amount > 0 && !m) {
+    db.addExpense({ kind: 'income', category: 'other', label: `${plan.name} – ${who}`, amount, currency: 'ILS', period: plan.period, start: day, ref: `income-monthly:${phone}` });
+  } else if (m?.end) { // approved again after a block or a stop
+    // Another plan, or a new year to pay for: a new line from today. Otherwise the same line goes on.
+    if (m.period !== plan.period || (plan.period === 'year' && !(user?.paid_until > day))) changeIncomePlan(phone, plan, day);
+    else db.updateExpense(m.id, { ...m, end: null });
+  }
+}
+/** Closes the customer's subscription line the day before `from` and opens one with the plan's price. */
+export function changeIncomePlan(phone, plan, from = today()) {
+  const m = db.findExpenseByRef(`income-monthly:${phone}`);
+  if (!m) return;
+  const lastDay = today(new Date(toDate(from).getTime() - DAY));
+  if (m.start < from) db.addExpense({ ...m, ref: null, end: m.end && m.end < lastDay ? m.end : lastDay });
+  db.updateExpense(m.id, { ...m, label: `${plan.name} – ${m.label.replace(/^[^–]*– /, '')}`, amount: plan.amount(), period: plan.period, start: from, end: null });
 }
 /** What the costs tab knows about a customer's payments, for the buttons in the customers list. */
 export function customerPayment(phone) {
