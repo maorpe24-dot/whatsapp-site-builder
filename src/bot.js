@@ -25,6 +25,7 @@ import { PLANS, planOf, yearlyOffered, freeText, googlePrice } from './plans.js'
 import { isPreview, keepSite, previewEndsShort, previewDays } from './preview.js';
 import { isGift } from './gifts.js';
 import { DEMOS } from './demos.js';
+import { quietUntil, setQuiet } from './replyWindow.js';
 import { readVoice, sendVoiceToOwner, queueLeadLine } from './leadMessages.js';
 
 const MAX_PHOTOS = 12;
@@ -307,7 +308,7 @@ async function unpaidStep(user, msg, io) {
   return true;
 }
 
-const MEDIA_LABEL = { audio: '[הודעה קולית]', voice: '[הודעה קולית]', video: '[סרטון]', document: '[קובץ]', sticker: '[מדבקה]', location: '[מיקום]', contacts: '[איש קשר]' };
+const MEDIA_LABEL = { image: '[תמונה]', audio: '[הודעה קולית]', voice: '[הודעה קולית]', video: '[סרטון]', document: '[קובץ]', sticker: '[מדבקה]', location: '[מיקום]', contacts: '[איש קשר]' };
 
 /** A message from an unpaid customer that the bot can't act on: forward it (number + text) to the owner. */
 async function forwardToOwner(io, msg, user, site, url) {
@@ -335,6 +336,22 @@ async function queueBuildingMessage(io, user, msg, state) {
   if (line) queueLeadLine(io, { phone: user.phone, name: msg.name || user.name, state }, voice ? line : `"${line.slice(0, 500)}"`, voice?.media);
 }
 
+/**
+ * The owner is writing to this contact from the bot's number: the bot doesn't answer, it only passes the
+ * message on. A tap on one of the bot's buttons (or "התחל מחדש") means they want the bot, so it is back;
+ * a payment claim and photos the bot asked for are handled as usual.
+ */
+async function ownerIsTalking(user, msg, io) {
+  if (!quietUntil(user.phone)) return false;
+  const text = (msg.text || '').trim();
+  if (msg.buttonId || RESTART.test(text)) { setQuiet(user.phone, false); return false; }
+  if (PAID_CLAIM.test(text) || PAID_WORDS.test(text)) return false;
+  if (msg.type === 'image' && ['ask_photos', 'ask_products', 'await_payment'].includes(user.state)) return false;
+  const site = user.site_id ? db.getSite(user.site_id) : null;
+  await forwardToOwner(io, msg, user, site, site ? siteUrl(site) : '');
+  return true;
+}
+
 async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   const isNew = !db.findUser(msg.from);
   const user = db.getUser(msg.from);
@@ -351,6 +368,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
   if (user.state === 'pending') user.state = 'new'; // waiting list from before "build first, pay after"
   if (isNew) await alertNewContact(io, msg);
   if (unpaid(user, msg.from)) {
+    if (await ownerIsTalking(user, msg, io)) return;
     const state = user.state;
     if (await unpaidStep(user, msg, io)) return;
     // Still building the site: the owner gets what the lead types / says (one summary per burst).

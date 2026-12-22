@@ -22,3 +22,15 @@ export function replyWindow(phone, now = Date.now()) {
   const left = lastIncoming(phone) + WINDOW_MS - now;
   return { open: left > 0, hoursLeft: Math.max(0, left / 3600e3) };
 }
+
+/**
+ * The owner is talking to this contact: the bot stays quiet and only passes on what they write.
+ * It lasts 24 hours from the owner's last message, so nobody is left without an answer for good.
+ */
+export const setQuiet = (phone, on, now = Date.now()) => db.setSetting(`quiet:${phone}`, on ? new Date(now).toISOString() : '');
+
+/** When the bot starts answering this contact again (ms), or 0 when it isn't quiet. */
+export function quietUntil(phone, now = Date.now()) {
+  const until = (Date.parse(db.getSetting(`quiet:${phone}`) || '') || 0) + WINDOW_MS;
+  return until > now ? until : 0;
+}

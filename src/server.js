@@ -27,7 +27,7 @@ import { buildGiftSite, giftMessage, giftWaLink, giftForLead } from './gifts.js'
 import { sendLeadInvite } from './leadInvite.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS, botLeads } from './leads.js';
 import { homeWithLiveHero } from './hero.js';
-import { noteIncoming, replyWindow } from './replyWindow.js';
+import { noteIncoming, replyWindow, setQuiet, quietUntil } from './replyWindow.js';
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
 import * as billing from './billing.js';
@@ -570,7 +570,7 @@ export function createApp({ io = whatsappIO } = {}) {
     back(e.kind === 'income' ? '✅ ההכנסה נוספה' : '✅ ההוצאה נוספה');
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ missed: missedAlerts().length, ownerDelivery: config.admin.whatsapp ? JSON.parse(db.getSetting(`delivery:${config.admin.whatsapp}`) || 'null') : null, costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), window: replyWindow(u.phone), payment: costs.customerPayment(u.phone), billing: billing.status(u) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ missed: missedAlerts().length, ownerDelivery: config.admin.whatsapp ? JSON.parse(db.getSetting(`delivery:${config.admin.whatsapp}`) || 'null') : null, costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), window: replyWindow(u.phone), quietUntil: quietUntil(u.phone), payment: costs.customerPayment(u.phone), billing: billing.status(u) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
 
   // ---------- data analytics + potential customers (leads) ----------
   // The tab loads this once when opened (about 2,000 leads is too much to put in the admin page itself).
@@ -695,7 +695,7 @@ export function createApp({ io = whatsappIO } = {}) {
     const user = db.listUsers().find((u) => u.phone === String(req.params.phone).replace(/\D/g, ''));
     if (!user) return res.redirect('/admin?msg=' + encodeURIComponent('הלקוח לא נמצא'));
     const site = user.site_id ? db.getSite(user.site_id) : null;
-    res.send(journeyPage({ user: { ...user, optout: !!db.getSetting(`optout:${user.phone}`), window: replyWindow(user.phone) }, site, siteUrl }));
+    res.send(journeyPage({ user: { ...user, optout: !!db.getSetting(`optout:${user.phone}`), window: replyWindow(user.phone), quietUntil: quietUntil(user.phone) }, site, siteUrl }));
   });
 
   app.post('/admin/users/message', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
@@ -707,11 +707,21 @@ export function createApp({ io = whatsappIO } = {}) {
     }
     try {
       await io.sendText(phone, text);
+      if (!db.findUser(phone)?.approved) setQuiet(phone, true); // the owner is talking to a new contact: the bot steps aside
       db.setSetting(`delivery:${phone}`, JSON.stringify({ status: 'accepted', at: new Date().toISOString() }));
       res.redirect('/admin?msg=' + encodeURIComponent(`📤 ההודעה נשלחה למטא עבור +${phone}. אם היא לא תימסר, תופיע ליד הלקוח סיבה (רענן בעוד כמה שניות).`));
     } catch (e) {
       res.redirect('/admin?msg=' + encodeURIComponent(`❌ השליחה נכשלה: ${e.message}. (אפשר לשלוח הודעה חופשית רק עד 24 שעות אחרי ההודעה האחרונה של הלקוח)`));
     }
+  });
+
+  // The bot steps aside for a new contact (the owner writes to them, also from a private phone), or comes back.
+  app.post('/admin/users/quiet', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    if (!db.findUser(phone)) return res.redirect('/admin?msg=' + encodeURIComponent('הלקוח לא נמצא'));
+    const on = req.body.action === 'on';
+    setQuiet(phone, on);
+    res.redirect('/admin?msg=' + encodeURIComponent(on ? `🤫 הבוט לא יענה ל-+${phone} ב-24 השעות הקרובות. מה שהוא יכתוב יגיע אליך.` : `🤖 הבוט יענה שוב ל-+${phone}, מההודעה הבאה שלו.`));
   });
 
   // Reset a customer's conversation: their next message starts from the greeting.
