@@ -30,6 +30,7 @@ import { homeWithLiveHero } from './hero.js';
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
 import * as billing from './billing.js';
+import { PLANS, planOf } from './plans.js';
 import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
@@ -725,11 +726,25 @@ export function createApp({ io = whatsappIO } = {}) {
     if (!db.findUser(phone)) return res.redirect('/admin?msg=' + encodeURIComponent('לקוח לא נמצא'));
     if (req.body.action === 'stop') {
       costs.stopCustomerIncome(phone); // no more payment reminders either (billing.status needs an active monthly fee)
-      return res.redirect('/admin?msg=' + encodeURIComponent(`המנוי החודשי של +${phone} הופסק בעלויות מהיום.`));
+      return res.redirect('/admin?msg=' + encodeURIComponent(`המנוי של +${phone} הופסק בעלויות מהיום.`));
     }
-    costs.recordCustomerIncome(phone, db.findUser(phone)?.name || '');
-    billing.onApprove(phone); // this month is paid: the next payment reminder goes out in a month
-    res.redirect('/admin?msg=' + encodeURIComponent(`התשלום של +${phone} אושר ונרשם כהכנסה (דמי הקמה + מנוי חודשי).`));
+    const wasPaidUntil = db.findUser(phone).paid_until;
+    costs.recordCustomerIncome(phone, db.findUser(phone).name || '');
+    billing.onApprove(phone); // this month (or year) is paid: the next payment reminder goes out when it ends
+    const after = db.findUser(phone);
+    // A year paid in advance: the rep who closed the deal gets her share of it now.
+    if (planOf(after).id === 'yearly' && after.paid_until !== wasPaidUntil) {
+      const deal = db.listLeads().find((l) => l.phone_key === phone && l.closed_by && l.commission_pct != null);
+      if (deal) db.addRepMonthly(deal.id, planOf(after).amount());
+    }
+    res.redirect('/admin?msg=' + encodeURIComponent(`התשלום של +${phone} אושר ונרשם כהכנסה (דמי הקמה + ${planOf(after).name}).`));
+  });
+  // Monthly or yearly: the new price applies from the customer's next payment.
+  app.post('/admin/users/plan', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    const plan = PLANS[req.body.plan];
+    const u = plan && billing.setPlan(phone, plan.id);
+    res.redirect('/admin?msg=' + encodeURIComponent(u ? `✅ +${phone} עבר ל${plan.name} (${plan.amount()} ₪ ${plan.per}), מהתשלום הבא.` : 'לא הצלחתי לשנות את המסלול') + '#customers');
   });
 
   // Approve / block a customer's number.
@@ -785,7 +800,7 @@ export function createApp({ io = whatsappIO } = {}) {
     const next = billing.markPaid(phone);
     // A customer a rep closed: her share of this payment.
     const deal = next && db.listLeads().find((l) => l.phone_key === phone && l.closed_by && l.commission_pct != null);
-    const share = deal && db.addRepMonthly(deal.id, billing.monthlyPrice());
+    const share = deal && db.addRepMonthly(deal.id, planOf(db.findUser(phone)).amount());
     const who = share && db.getCaller(share.caller_id);
     res.redirect('/admin?msg=' + encodeURIComponent(next ? `✅ התשלום של +${phone} נרשם. התשלום הבא: ${billing.shortDate(next)}${share ? ` · ${who?.name || 'הנציג'} קיבל/ה ${share.amount} ₪ עמלה` : ''}` : 'לקוח לא נמצא') + '#customers');
   });

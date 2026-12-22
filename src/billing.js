@@ -17,7 +17,8 @@ import { config, siteUrl } from './config.js';
 import * as db from './db.js';
 import { PAY_TEMPLATE, templateParam } from './whatsapp.js';
 import { alertOwner, who } from './ownerAlert.js';
-import { customerPayment } from './costs.js';
+import { customerPayment, changeIncomePlan } from './costs.js';
+import { PLANS, planOf } from './plans.js';
 
 export const REMIND_AGAIN_DAYS = 3;
 export const MAX_REMINDERS = 2;
@@ -50,18 +51,29 @@ export function paidUntil(u, today = todayIL()) {
   return next;
 }
 
-/** The admin confirmed the first payment (or the customer came back): the next payment is a month from today. */
+/** The admin confirmed the first payment (or the customer came back): it covers a month, or a year on the yearly plan. */
 export function onApprove(phone, today = todayIL()) {
   const u = db.findUser(phone);
   if (u?.paid_until && u.paid_until > today) return;
-  db.setBilling(phone, { paid_until: addMonth(today), reminders: 0, reminded_at: null, remind_error: null, pay_claimed: null });
+  db.setBilling(phone, { paid_until: addMonth(today, planOf(u).months), reminders: 0, reminded_at: null, remind_error: null, pay_claimed: null });
 }
 
-/** The admin confirmed this month's payment: one more month. */
+/** Switches a customer's plan. The new price applies from the next payment; what was already paid stays. */
+export function setPlan(phone, id, today = todayIL()) {
+  const u = db.findUser(phone);
+  if (!u || !PLANS[id]) return null;
+  if (planOf(u).id === id) return u;
+  const from = customerPayment(phone).monthly ? paidUntil(u, today) : null;
+  db.setBilling(phone, { plan: id === 'basic' ? null : id });
+  if (from) changeIncomePlan(phone, PLANS[id], from > today ? from : today);
+  return db.findUser(phone);
+}
+
+/** The admin confirmed a payment: one more month, or one more year on the yearly plan. */
 export function markPaid(phone, today = todayIL()) {
   const u = db.findUser(phone);
   if (!u) return null;
-  const next = addMonth(paidUntil(u, today));
+  const next = addMonth(paidUntil(u, today), planOf(u).months);
   db.setBilling(phone, { paid_until: next, reminders: 0, reminded_at: null, remind_error: null, pay_claimed: null });
   return next;
 }
@@ -74,6 +86,7 @@ export function status(u, today = todayIL()) {
   const due = until <= today;
   return {
     paidUntil: until,
+    plan: planOf(u).id,
     due,
     daysLate: due ? Math.round((Date.parse(today) - Date.parse(until)) / 86400000) : 0,
     reminders: u.reminders || 0,
@@ -112,8 +125,8 @@ const payWay = () => {
   return bit ? (/^https?:\/\//i.test(bit) ? bit : `למספר ${bit}`) : '';
 };
 
-export const reminderText = ({ name, site, amount, due, pay }) =>
-  `שלום${name ? ` ${name}` : ''}, תזכורת ידידותית מ-SiteUp 😊\nהגיע מועד התשלום החודשי על האתר שלך${site ? ` (${site})` : ''}: ${amount} ₪, לתאריך ${due}.\n${pay ? `אפשר לשלם בביט: ${pay}\n` : ''}אחרי התשלום לחצו על "שילמתי" ונעדכן. תודה!`;
+export const reminderText = ({ name, site, amount, due, pay, yearly }) =>
+  `שלום${name ? ` ${name}` : ''}, תזכורת ידידותית מ-SiteUp 😊\nהגיע מועד התשלום ${yearly ? 'השנתי' : 'החודשי'} על האתר שלך${site ? ` (${site})` : ''}: ${amount} ₪, לתאריך ${due}.\n${pay ? `אפשר לשלם בביט: ${pay}\n` : ''}אחרי התשלום לחצו על "שילמתי" ונעדכן. תודה!`;
 
 /** Sends one reminder. Returns '' when sent, else the error. */
 export async function sendReminder(io, u, today = todayIL()) {
@@ -123,7 +136,8 @@ export async function sendReminder(io, u, today = todayIL()) {
   const vars = {
     name: (u.name || '').split(/\s+/)[0] || '',
     site: site ? siteUrl(site).replace(/^https?:\/\//, '').replace(/\/$/, '') : '',
-    amount: String(monthlyPrice()),
+    amount: String(planOf(u).amount()),
+    yearly: planOf(u).id === 'yearly',
     due: shortDate(s.paidUntil),
     pay: payWay(),
   };
@@ -133,7 +147,7 @@ export async function sendReminder(io, u, today = todayIL()) {
   if (io.sendTemplate && tmpl === 'APPROVED') {
     try {
       await io.sendTemplate(u.phone, PAY_TEMPLATE.name, PAY_TEMPLATE.lang,
-        [templateParam(vars.name || 'לקוח יקר', 40), templateParam(vars.site || 'SiteUp', 80), vars.amount, vars.due, templateParam(vars.pay || 'השיבו להודעה ונשלח פרטים', 200)], ['pay_claimed']);
+        [templateParam(vars.name || 'לקוח יקר', 40), templateParam(`${vars.site || 'SiteUp'}${vars.yearly ? ', מנוי שנתי' : ''}`, 80), vars.amount, vars.due, templateParam(vars.pay || 'השיבו להודעה ונשלח פרטים', 200)], ['pay_claimed']);
       sent = true;
     } catch (e) { err = e.message; console.error('pay reminder template failed', u.phone, e.message); }
   }
@@ -167,8 +181,8 @@ export async function runReminders(io, now = new Date()) {
     n++;
     const after = db.findUser(u.phone);
     if (after.reminders >= MAX_REMINDERS) {
-      await alertOwner(io, { title: 'לקוח עוד לא שילם את המנוי החודשי', customer: who(u.name, u.phone), detail: `${monthlyPrice()} ₪ מ-${shortDate(after.reminded_for)}. נשלחו לו ${after.reminders} תזכורות.`,
-        text: `💳 ${u.name || 'לקוח'} (+${u.phone}) עוד לא שילם את המנוי החודשי (${monthlyPrice()} ₪, מ-${shortDate(after.reminded_for)}). נשלחו לו ${after.reminders} תזכורות.\n💬 https://wa.me/${u.phone}\nכששילם: ${config.publicUrl}/admin#customers` });
+      await alertOwner(io, { title: 'לקוח עוד לא שילם את המנוי', customer: who(u.name, u.phone), detail: `${planOf(u).amount()} ₪ מ-${shortDate(after.reminded_for)}. נשלחו לו ${after.reminders} תזכורות.`,
+        text: `💳 ${u.name || 'לקוח'} (+${u.phone}) עוד לא שילם את המנוי (${planOf(u).amount()} ₪, מ-${shortDate(after.reminded_for)}). נשלחו לו ${after.reminders} תזכורות.\n💬 https://wa.me/${u.phone}\nכששילם: ${config.publicUrl}/admin#customers` });
     }
   }
   return n;
@@ -182,8 +196,8 @@ export async function claimPaid(io, u) {
   db.setBilling(u.phone, { pay_claimed: until });
   await io.sendText(u.phone, 'תודה רבה! 🙏 קיבלנו. נבדוק ונעדכן אם משהו חסר.');
   if (config.admin.whatsapp !== u.phone) {
-    await alertOwner(io, { title: '💳 לקוח כתב ששילם את המנוי החודשי', customer: who(u.name, u.phone), detail: `${monthlyPrice()} ₪ ל-${shortDate(until)}. בדוק בביט ולחץ "שולם" אצלו בלשונית לקוחות.`,
-      text: `💳 ${u.name || 'לקוח'} (+${u.phone}) כתב ששילם את המנוי החודשי (${monthlyPrice()} ₪, ל-${shortDate(until)}).\nבדוק בביט ולחץ "✅ שולם" אצלו: ${config.publicUrl}/admin#customers` });
+    await alertOwner(io, { title: '💳 לקוח כתב ששילם את המנוי', customer: who(u.name, u.phone), detail: `${planOf(u).amount()} ₪ ל-${shortDate(until)}. בדוק בביט ולחץ "שולם" אצלו בלשונית לקוחות.`,
+      text: `💳 ${u.name || 'לקוח'} (+${u.phone}) כתב ששילם את המנוי (${planOf(u).amount()} ₪, ל-${shortDate(until)}).\nבדוק בביט ולחץ "✅ שולם" אצלו: ${config.publicUrl}/admin#customers` });
   }
 }
 

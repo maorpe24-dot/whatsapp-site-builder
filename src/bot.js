@@ -21,6 +21,7 @@ import { ALERT_TEMPLATE, LEAD_START_BTN, templateParam } from './whatsapp.js';
 import { alertOwner, who, sendToOwner } from './ownerAlert.js';
 import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
+import { PLANS, planOf, yearlyOffered, freeText } from './plans.js';
 import { isPreview, keepSite, previewEndsShort, previewDays } from './preview.js';
 import { isGift } from './gifts.js';
 import { DEMOS } from './demos.js';
@@ -102,14 +103,18 @@ const T = {
   callBack: (url) => `מעולה! 🙌 העברתי לצוות, ונציג יתקשר אליך בהקדם למספר הזה.${url ? `\nבינתיים אפשר להסתכל שוב על האתר:\n${url}` : ''}`,
   previewDeleted: (name, days) => `היי! 👋 האתר ש${name ? `בנינו ל*${name}*` : 'בנינו לך'} נמחק, כי עברו ${days} ימים בלי תשלום. אין בעיה, נבנה אותו שוב תוך כמה דקות 🙂`,
   paymentReceived: 'תודה! 🙏 קיבלנו. נבדוק את התשלום ונאשר אותך בהקדם, ואז תוכל להמשיך לערוך ולסיים את האתר כאן.',
-  payBit: (bit) => `💳 משלמים את דמי ההקמה (${setupPrice()} ₪ במבצע ההיכרות, כולל דומיין משלך) בביט:\n${/^https?:\/\//i.test(bit) ? bit : `בביט למספר ${bit}`}\n\nאחרי התשלום שלחו כאן צילום מסך, ונאשר אתכם בהקדם ✅ ואז ממשיכים לערוך ולסיים את האתר כאן.\nהמנוי (${billing.monthlyPrice()} ₪ לחודש) מתחיל מהיום שהאתר עולה.`,
+  payBit: (bit, plan) => {
+    const yearly = plan.id === 'yearly';
+    const sum = setupPrice() + (yearly ? plan.amount() : 0);
+    return `💳 ${yearly ? `סה"כ לתשלום: *${sum} ₪*\n${setupPrice()} ₪ הקמה במבצע ההיכרות (כולל דומיין על שמך) + ${plan.amount()} ₪ מנוי לשנה שלמה` : `משלמים את דמי ההקמה (${sum} ₪ במבצע ההיכרות, כולל דומיין על שמך)`}\n${/^https?:\/\//i.test(bit) ? `בביט: ${bit}` : `בביט למספר ${bit}`}\n\nאחרי התשלום שלחו כאן צילום מסך, ונאשר אתכם בהקדם ✅ ואז ממשיכים לערוך ולסיים את האתר כאן.${yearly ? '' : `\nהמנוי (${plan.amount()} ₪ לחודש) מתחיל מהיום שהאתר עולה.`}`;
+  },
   approved: 'החשבון שלך אושר ✅ אפשר להתחיל!',
   error: 'אופס, משהו השתבש אצלי 😅 נסה שוב עוד רגע.',
   needText: 'כרגע אני מחכה לתשובה בטקסט 🙂',
 };
 
 const setupPrice = () => Number(config.pricing.setup || 300) || 300;
-const OFFER_LINES = () => `📞 *תחזרו אליי*: נציג יתקשר אליך, יענה על השאלות וישלים איתך הכל.\n💳 *לתשלום*: הקמה ${setupPrice()} ₪ במבצע ההיכרות (במקום 500 ₪), כולל דומיין משלך, ואחר כך ${billing.monthlyPrice()} ₪ לחודש. בלי התחייבות, אפשר לבטל בכל חודש.`;
+const OFFER_LINES = () => `📞 *תחזרו אליי*: נציג יתקשר אליך, יענה על השאלות וישלים איתך הכל.\n💳 *לתשלום*: הקמה ${setupPrice()} ₪ במבצע ההיכרות (במקום 500 ₪), כולל דומיין על שמך, ואחר כך ${billing.monthlyPrice()} ₪ לחודש${yearlyOffered() ? ` (או ${PLANS.yearly.amount()} ₪ לשנה)` : ''}. בלי התחייבות, אפשר לבטל בכל חודש.`;
 const OFFER_BTNS = [{ id: 'call_me', title: '📞 תחזרו אליי' }, { id: 'pay_now', title: '💳 לתשלום' }];
 const TYPE_BTNS = [{ id: 'type_showcase', title: '🏢 אתר תדמית' }, { id: 'type_store', title: '🛒 חנות אונליין' }];
 const STORE_BTNS = [{ id: 'build', title: 'בנה את החנות' }, { id: 'restart', title: '🔄 התחל מחדש' }];
@@ -171,7 +176,8 @@ async function alertNewPayment(io, msg, user) {
   if (Date.now() - last < 10 * 60 * 1000) return;
   db.setSetting(key, new Date().toISOString());
   const name = msg.name || user.name;
-  const what = msg.type === 'image' ? 'שלח צילום מסך (כנראה אישור התשלום בביט)' : `כתב: "${(msg.text || '').slice(0, 120)}"`;
+  const plan = planOf(db.findUser(msg.from));
+  const what = `${msg.type === 'image' ? 'שלח צילום מסך (כנראה אישור התשלום בביט)' : `כתב: "${(msg.text || '').slice(0, 120)}"`}. ${plan.id === 'yearly' ? `בחר מנוי שנתי: ${setupPrice()} + ${plan.amount()} = ${setupPrice() + plan.amount()} ₪` : `דמי הקמה: ${setupPrice()} ₪`}`;
   await alertOwner(io, {
     title: '💰 לקוח חדש שילם ומחכה לאישור',
     customer: who(name, msg.from),
@@ -246,8 +252,11 @@ async function unpaidStep(user, msg, io) {
     return true;
   }
   const bit = (config.brand.bitUrl || '').trim();
+  const picked = { plan_yearly: 'yearly', plan_basic: 'basic' }[btn];
+  if (picked && (picked !== 'yearly' || yearlyOffered())) billing.setPlan(user.phone, picked);
+  const wantsToPay = btn === 'pay_now' || !!picked || WANTS_TO_BUY.test(text);
   const callMe = btn === 'call_me' || (!btn && CALL_ME.test(text));
-  if (callMe || ((btn === 'pay_now' || WANTS_TO_BUY.test(text)) && !bit)) {
+  if (callMe || (wantsToPay && !bit)) {
     if (!onceIn10Min(`call_alert:${user.phone}`)) await forwardToOwner(io, msg, user, site, url); // asked again: still show the owner what they wrote
     else {
       const name = site?.business?.name || msg.name || user.name;
@@ -259,7 +268,13 @@ async function unpaidStep(user, msg, io) {
   }
   // Anything else the customer writes (a question, a request, a voice note) goes to the owner, word for word.
   const forwarded = await forwardToOwner(io, msg, user, site, url);
-  if (btn === 'pay_now' || WANTS_TO_BUY.test(text)) { await say(T.payBit(bit)); return true; }
+  if (wantsToPay) {
+    const plan = planOf(db.findUser(user.phone));
+    if (!yearlyOffered()) await say(T.payBit(bit, plan));
+    else if (plan.id === 'yearly') await io.sendButtons(user.phone, T.payBit(bit, plan), [{ id: 'plan_basic', title: 'לתשלום חודשי' }]);
+    else await io.sendButtons(user.phone, `${T.payBit(bit, plan)}\n\n📅 אפשר גם לשלם מראש לשנה: ${PLANS.yearly.amount()} ₪${freeText() ? ` (${freeText()})` : ''}.`, [{ id: 'plan_yearly', title: `שנתי ב-${PLANS.yearly.amount()} ₪` }]);
+    return true;
+  }
   await io.sendButtons(user.phone, `${forwarded ? `${T.forwarded}\n\n` : ''}${T.locked(url)}`, OFFER_BTNS);
   return true;
 }

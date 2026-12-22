@@ -4,6 +4,7 @@ import { buyUrl } from './domains.js';
 import { LEAD_STATUS } from './leads.js';
 import { costsPane, COSTS_STYLE } from './costspage.js';
 import { previewEndsShort } from './preview.js';
+import { PLANS, planOf, yearlyOffered } from './plans.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -136,7 +137,7 @@ const shortDay = (d) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : '');
 /** "Paid until" / "late since" line on an approved customer's card (monthly subscription). */
 function billingLine(b) {
   if (!b) return '';
-  if (!b.due) return `<br><small style="color:#1a7f37">💳 המנוי שולם עד ${esc(shortDay(b.paidUntil))}</small>`;
+  if (!b.due) return `<br><small style="color:#1a7f37">💳 ${esc(PLANS[b.plan].name)}, שולם עד ${esc(shortDay(b.paidUntil))}${b.plan === 'yearly' ? `.${esc(b.paidUntil.slice(0, 4))}` : ''}</small>`;
   const parts = [`💳 <b>המנוי לא שולם</b> מ-${esc(shortDay(b.paidUntil))}${b.daysLate ? ` (${b.daysLate} ימים)` : ''}`];
   if (b.claimed) parts.push('<b style="color:#1a7f37">הלקוח כתב ששילם: בדוק בביט ולחץ "✅ שולם"</b>');
   else if (b.reminders) parts.push(`נשלחו ${b.reminders} תזכורות`);
@@ -148,8 +149,16 @@ function billingLine(b) {
 function paymentBtn(u) {
   const p = u.payment || {};
   const form = (action, cls, label, ask) => `<form class="inline" method="post" action="/admin/users/payment"${ask ? ` onsubmit="return confirm('${ask}')"` : ''}><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="${cls}" name="action" value="${action}">${label}</button></form>`;
-  if (p.monthly) return `<small style="color:#1a7f37">💰 משלם</small> ${form('stop', 'grey', '⏹ הפסיק לשלם', 'להפסיק את המנוי החודשי שלו בעלויות מהיום?')}`;
-  return form('paid', 'blue', p.setup ? '💰 חזר לשלם' : '💰 אשר תשלום', `לאשר שהלקוח שילם? דמי ההקמה והמנוי החודשי יירשמו כהכנסה.`);
+  if (p.monthly) return `<small style="color:#1a7f37">💰 משלם</small> ${form('stop', 'grey', '⏹ הפסיק לשלם', 'להפסיק את המנוי שלו בעלויות מהיום?')}`;
+  return form('paid', 'blue', p.setup ? '💰 חזר לשלם' : '💰 אשר תשלום', planOf(u).id === 'yearly' ? `הלקוח בחר מנוי שנתי. לאשר שהוא שילם גם ${planOf(u).amount()} ₪ לשנה? זה יירשם כהכנסה.` : 'לאשר שהלקוח שילם? דמי ההקמה והמנוי החודשי יירשמו כהכנסה.');
+}
+
+/** Switch between the monthly and the yearly plan. */
+function planForm(u) {
+  const now = planOf(u);
+  if (now.id === 'basic' && !yearlyOffered()) return '';
+  const to = now.id === 'yearly' ? PLANS.basic : PLANS.yearly;
+  return `<form method="post" action="/admin/users/plan" onsubmit="return confirm('להעביר ל${to.name} (${to.amount()} ₪ ${to.per}) מהתשלום הבא?')"><input type="hidden" name="phone" value="${esc(u.phone)}"><small>מסלול: <b>${now.name}</b> (${now.amount()} ₪ ${now.per})</small> <button class="grey" name="plan" value="${to.id}">העבר ל${to.name}</button></form>`;
 }
 
 /** Archive (hide, restorable) / restore / delete a customer, each with a confirm. */
@@ -177,8 +186,9 @@ function customerCard({ u, c }) {
   ${u.approved && !u.archived ? `<details class="more"><summary>⋯ עוד פעולות</summary><div class="box">
     <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
       <b>✉️ שלח הודעה</b><textarea name="text" rows="3" style="width:100%" required></textarea><br><label style="font-size:12px"><input type="checkbox" name="service" value="1"> הודעת שירות (לא פרסומת)</label><br><small style="color:#666">פרסומת: רק למי שהסכים מראש, לכתוב בהתחלה "פרסומת" ובסוף "להסרה השב הסר".</small><br><button class="green">שלח</button></form>
+    ${planForm(u)}
     ${u.billing ? `<div><form class="inline" method="post" action="/admin/users/remind"><input type="hidden" name="phone" value="${esc(u.phone)}"><button title="שולח ללקוח עכשיו תזכורת לשלם את המנוי החודשי">📨 שלח תזכורת תשלום</button></form>
-    ${u.billing.due ? '' : `<form class="inline" method="post" action="/admin/users/paid" onsubmit="return confirm('לרשום תשלום מראש? התשלום הבא יזוז בחודש.')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey">💳 שילם מראש לחודש הבא</button></form>`}</div>` : ''}
+    ${u.billing.due ? '' : `<form class="inline" method="post" action="/admin/users/paid" onsubmit="return confirm('לרשום תשלום מראש? התשלום הבא יזוז ${planOf(u).id === 'yearly' ? 'בשנה' : 'בחודש'}.')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey">💳 שילם מראש ל${planOf(u).id === 'yearly' ? 'שנה הבאה' : 'חודש הבא'}</button></form>`}</div>` : ''}
     <div><form class="inline" method="post" action="/admin/users/reset"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" title="ההודעה הבאה שלו תתחיל מההתחלה">🔄 התחל מחדש</button></form>
     <form class="inline" method="post" action="/admin/users" onsubmit="return confirm('לחסום את +${esc(u.phone)}? הוא לא יוכל להשתמש בבוט.')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="red" name="action" value="block">חסום</button></form></div>
   </div></details>` : ''}

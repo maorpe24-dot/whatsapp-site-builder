@@ -51,7 +51,7 @@ const hero = () => `<header class="hero live" id="how">
     <div class="lh-top">
       <p class="badge"><i aria-hidden="true"></i>ככה זה נראה, בשידור חוזר</p>
       <h1>כותבים בוואטסאפ. מקבלים אתר.</h1>
-      <p class="sub">עונים לבוט על כמה שאלות, שולחים תמונות, ותוך כמה דקות יש לעסק אתר מקצועי עם כתובת משלו.</p>
+      <p class="sub">אנחנו בונים בשבילכם, ורואים את האתר לפני שמשלמים. עונים לבוט על כמה שאלות, שולחים תמונות, ותוך כמה דקות האתר מוכן.</p>
     </div>
     <div class="lh-demo">
       <div class="phone"><video id="liveDemo" src="/home/img/how-it-works.mp4" poster="/home/img/how-it-works.jpg" muted loop playsinline autoplay preload="auto" aria-label="סרטון: לקוחה בונה אתר לחנות הפרחים שלה בשיחה עם הבוט של SiteUp בוואטסאפ"></video><span class="tag">המחשה</span><button class="pp" id="livePp" type="button" aria-label="עצירת הסרטון">❚❚</button></div>
@@ -60,7 +60,7 @@ const hero = () => `<header class="hero live" id="how">
     </div>
     <div class="lh-act">
       <div class="ctas"><a class="btn-wa" href="${WA}" target="_blank" rel="noopener">${WA_ICON}<span>בנו לי אתר בוואטסאפ<small>שולחים "היי" ל-055-2669264</small></span></a></div>
-      <ul class="trust"><li>בלי הרשמה ובלי אפליקציה</li><li>רואים את האתר לפני שמחליטים</li><li>עברית, נייד וגוגל</li></ul>
+      <ul class="trust"><li>בלי הרשמה ובלי אפליקציה</li><li>הדומיין רשום על שמכם</li><li>עברית, נייד וגוגל</li></ul>
       <!--launch-->
     </div>
   </div>
