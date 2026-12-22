@@ -181,6 +181,19 @@ function archiveBtns(u) {
   return `${form('/admin/users/archive', 'archive', 'grey', '🗄 לארכיון', `להעביר את +${esc(u.phone)} לארכיון? הוא ייעלם מהרשימה (אפשר להחזיר), והמנוי החודשי שלו ייעצר בעלויות.`, 'מסתיר מהרשימה, אפשר להחזיר')}${del}`;
 }
 
+/** "4 שעות" / "35 דקות" left to answer. */
+const timeLeft = (h) => (h >= 2 ? `${Math.floor(h)} שעות` : h >= 1 ? 'שעה' : `${Math.max(1, Math.floor(h * 60))} דקות`);
+
+/** Someone who wrote to the bot and hasn't paid: answer them from the bot's own number, the chat they already know. */
+function leadReplyForm(u) {
+  if (u.optout) return '<p style="margin:0;color:#d33">🚫 ביקש הסרה, אי אפשר לשלוח לו הודעה.</p>';
+  if (!u.window?.open) return `<p style="margin:0;color:#666">⏰ עברו יותר מ-24 שעות מההודעה האחרונה שלו, ולכן וואטסאפ לא מאפשר הודעה חופשית מהמספר של SiteUp. אפשר להתקשר, או ללחוץ "🤖 שלח מהבוט" ליד השם שלו ב<a href="/admin#data">לידים</a>.</p>`;
+  return `<form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
+    <textarea name="text" rows="3" maxlength="4000" style="width:100%" placeholder="היי, כאן SiteUp 👋 ..." required></textarea><br>
+    <button class="green">✉️ שלח מהמספר של SiteUp</button>
+    <br><small style="color:#666">⏳ נשארו עוד ${timeLeft(u.window.hoursLeft)} לענות לו. התשובה שלו תגיע אליך בהתראה, וגם הבוט ימשיך לענות לו.</small></form>`;
+}
+
 function customerCard({ u, c }) {
   const deliv = u.delivery ? `<br><small style="color:${u.delivery.status === 'failed' ? '#d33' : '#555'}">${u.delivery.status === 'failed' ? `⚠️ ההודעה האחרונה לא נמסרה: ${esc(u.delivery.reason || '')}` : ({ accepted: '📤 נשלחה', sent: '✓ נשלחה', delivered: '✓✓ נמסרה', read: '✓✓ נקראה' }[u.delivery.status] || '')}</small>` : '';
   const search = [u.phone, phoneIL(u.phone), phoneIL(u.phone).replace('-', ''), u.name, u.note, c.business, c.category].join(' ').toLowerCase();
@@ -195,6 +208,7 @@ function customerCard({ u, c }) {
     ${journeyBtn(u.phone)}
     ${archiveBtns(u)}
   </div>
+  ${u.approved || u.archived ? '' : `<details class="more"><summary>✉️ שלח הודעה</summary><div class="box">${leadReplyForm(u)}</div></details>`}
   ${u.approved && !u.archived ? `<details class="more"><summary>⋯ עוד פעולות</summary><div class="box">
     <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
       <b>✉️ שלח הודעה</b><textarea name="text" rows="3" style="width:100%" required></textarea><br><label style="font-size:12px"><input type="checkbox" name="service" value="1"> הודעת שירות (לא פרסומת)</label><br><small style="color:#666">פרסומת: רק למי שהסכים מראש, לכתוב בהתחלה "פרסומת" ובסוף "להסרה השב הסר".</small><br><button class="green">שלח</button></form>
@@ -862,6 +876,7 @@ ${user.approved ? '' : '<p style="color:#5b5bd6;font-weight:700">⏳ הלקוח 
 <div class="path">${steps.map(node).join('')}</div>
 <div class="card"><h3 style="margin-top:0">מה הוא כבר מסר</h3>${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p>עדיין כלום.</p>'}
 ${site ? `<p style="margin-bottom:0"><a href="${esc(siteUrl(site))}" target="_blank">🌐 לאתר שלו</a> · <a href="/admin/sites/${site.id}/edit" target="_blank">✏️ ערוך את האתר בשבילו</a></p>` : ''}</div>
+${user.approved || user.archived ? '' : `<div class="card" id="reply"><h3 style="margin-top:0">✉️ לענות לו</h3>${leadReplyForm(user)}</div>`}
 ${user.approved ? `<div class="card"><h3 style="margin-top:0">לעזור לו להתקדם</h3>
   <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(user.phone)}">
   <textarea name="text" rows="3" style="width:100%" required>היי${user.name ? ` ${esc(user.name.split(' ')[0])}` : ''}, ראיתי שעצרת באמצע בניית האתר 🙂 נשאר ממש מעט! אפשר להמשיך מאיפה שעצרת, פשוט כתוב לי כאן.</textarea><br>

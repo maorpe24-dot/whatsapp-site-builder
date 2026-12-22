@@ -18,7 +18,7 @@ import { photoEditOn, studioOn, editSitePhoto, STYLES, availableStyles, saveProd
 import { socialUrl } from './generator.js';
 import { missingLegal } from './sitelegal.js';
 import { ALERT_TEMPLATE, LEAD_START_BTN, templateParam } from './whatsapp.js';
-import { alertOwner, who, sendToOwner } from './ownerAlert.js';
+import { alertOwner, replyLinks, who, sendToOwner } from './ownerAlert.js';
 import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
 import { PLANS, planOf, yearlyOffered, freeText, googlePrice } from './plans.js';
@@ -172,7 +172,7 @@ export async function alertNewContact(io, msg) {
   const to = config.admin.whatsapp;
   if (!to || msg.from === to) return;
   const first = msg.text || (msg.type === 'image' ? '[תמונה]' : `[${msg.type || 'הודעה'}]`);
-  return sendToOwner(io, `🔔 לקוח חדש פנה לבוט!\n${msg.name ? `שם: ${msg.name}\n` : ''}מספר: +${msg.from}\nהודעה ראשונה: ${first.slice(0, 200)}\n💬 לשיחה איתו: https://wa.me/${msg.from}\n${config.requireApproval ? 'אחרי שישלם, אשר אותו בפאנל: ' : 'בפאנל: '}${config.publicUrl}/admin#customers`,
+  return sendToOwner(io, `🔔 לקוח חדש פנה לבוט!\n${msg.name ? `שם: ${msg.name}\n` : ''}מספר: +${msg.from}\nהודעה ראשונה: ${first.slice(0, 200)}\n${replyLinks(msg.from)}\n${config.requireApproval ? 'אחרי שישלם, אשר אותו בפאנל: ' : 'בפאנל: '}${config.publicUrl}/admin#customers`,
     db.getSetting('alert_template_status'), ALERT_TEMPLATE, [templateParam(msg.name || 'לא ידוע', 60), templateParam(`+${msg.from}`, 20), templateParam(first, 120)]);
 }
 
@@ -273,7 +273,7 @@ async function unpaidStep(user, msg, io) {
     else {
       const name = site?.business?.name || msg.name || user.name;
       await alertOwner(io, { title: '📞 לקוח מבקש שתחזרו אליו', customer: who(name, user.phone), detail: `${!btn && text ? `כתב: "${text.slice(0, 200)}". ` : ''}${url ? `האתר שבנה: ${url}` : 'עוד לא בנה אתר'}`,
-        text: `📞 לקוח מבקש שתחזרו אליו!\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}להתקשר: tel:+${user.phone}\n💬 https://wa.me/${user.phone}\nאחרי שישלם, אשר אותו: ${config.publicUrl}/admin#customers` });
+        text: `📞 לקוח מבקש שתחזרו אליו!\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}להתקשר: tel:+${user.phone}\n${replyLinks(user.phone)}\nאחרי שישלם, אשר אותו: ${config.publicUrl}/admin#customers` });
     }
     await say(T.callBack(url));
     return true;
@@ -313,7 +313,7 @@ async function forwardToOwner(io, msg, user, site, url) {
     title: '💬 לקוח שעוד לא שילם כתב לבוט',
     customer: who(name, user.phone),
     detail: `${quoted.slice(0, 300)}${url ? `. האתר שבנה: ${url}` : ''}`,
-    text: `💬 לקוח שעוד לא שילם כתב לבוט:\n${quoted.slice(0, 2000)}\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}💬 לענות לו: https://wa.me/${user.phone}`,
+    text: `💬 לקוח שעוד לא שילם כתב לבוט:\n${quoted.slice(0, 2000)}\n${name ? `${name}\n` : ''}מספר: +${user.phone}\n${url ? `האתר שבנה: ${url}\n` : ''}${replyLinks(user.phone)}`,
   });
   if (voice) await sendVoiceToOwner(io, voice.media);
   return true;

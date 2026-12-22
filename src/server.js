@@ -27,6 +27,7 @@ import { buildGiftSite, giftMessage, giftWaLink, giftForLead } from './gifts.js'
 import { sendLeadInvite } from './leadInvite.js';
 import { leadsFromCsv, phoneKey, analytics, leadsToCsv, LEAD_STATUS_KEYS, botLeads } from './leads.js';
 import { homeWithLiveHero } from './hero.js';
+import { noteIncoming, replyWindow } from './replyWindow.js';
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
 import * as billing from './billing.js';
@@ -138,6 +139,7 @@ export function createApp({ io = whatsappIO } = {}) {
       for (const m of change.value?.messages || []) logIncoming({ from: m.from, type: m.type, text: String(m.text?.body || m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || m.button?.text || m.image?.caption || '').slice(0, 300), to: change.value?.metadata?.display_phone_number, name: change.value?.contacts?.[0]?.profile?.name });
     }
     for (const msg of parseWebhook(req.body)) {
+      noteIncoming(msg.from);
       if (msg.from === config.admin.whatsapp) {
         noteOwnerMessage(msg.from);
         flushMissed(io).catch((e) => console.error('missed alerts', e.message));
@@ -568,7 +570,7 @@ export function createApp({ io = whatsappIO } = {}) {
     back(e.kind === 'income' ? '✅ ההכנסה נוספה' : '✅ ההוצאה נוספה');
   });
 
-  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ missed: missedAlerts().length, ownerDelivery: config.admin.whatsapp ? JSON.parse(db.getSetting(`delivery:${config.admin.whatsapp}`) || 'null') : null, costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), payment: costs.customerPayment(u.phone), billing: billing.status(u) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
+  app.get('/admin', adminAuth, (req, res) => res.send(adminPage({ missed: missedAlerts().length, ownerDelivery: config.admin.whatsapp ? JSON.parse(db.getSetting(`delivery:${config.admin.whatsapp}`) || 'null') : null, costs: costsSummary(), sites: db.listSites(), users: db.listUsers().map((u) => ({ ...u, delivery: JSON.parse(db.getSetting(`delivery:${u.phone}`) || 'null'), optout: !!db.getSetting(`optout:${u.phone}`), window: replyWindow(u.phone), payment: costs.customerPayment(u.phone), billing: billing.status(u) })), siteUrl, msg: req.query.msg, requireApproval: config.requireApproval, webhookUrl: `${config.publicUrl}/webhook`, verifyToken: config.whatsapp.verifyToken, whatsappReady: !!config.whatsapp.token, serverIp: serverIp(), porkbunReady: porkbunConfigured(), incoming: JSON.parse(db.getSetting('incoming_log') || '[]') })));
 
   // ---------- data analytics + potential customers (leads) ----------
   // The tab loads this once when opened (about 2,000 leads is too much to put in the admin page itself).
@@ -693,7 +695,7 @@ export function createApp({ io = whatsappIO } = {}) {
     const user = db.listUsers().find((u) => u.phone === String(req.params.phone).replace(/\D/g, ''));
     if (!user) return res.redirect('/admin?msg=' + encodeURIComponent('הלקוח לא נמצא'));
     const site = user.site_id ? db.getSite(user.site_id) : null;
-    res.send(journeyPage({ user, site, siteUrl }));
+    res.send(journeyPage({ user: { ...user, optout: !!db.getSetting(`optout:${user.phone}`), window: replyWindow(user.phone) }, site, siteUrl }));
   });
 
   app.post('/admin/users/message', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
