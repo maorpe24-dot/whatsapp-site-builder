@@ -13,7 +13,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from './config.js';
 import * as db from './db.js';
-import { planOf } from './plans.js';
+import { planOf, googlePrice } from './plans.js';
 
 /** The day SiteUp started (first server). Synced provider costs are counted from here. */
 export const PROJECT_START = '2026-12-06';
@@ -241,6 +241,11 @@ export function changeIncomePlan(phone, plan, from = today()) {
   const lastDay = today(new Date(toDate(from).getTime() - DAY));
   if (m.start < from) db.addExpense({ ...m, ref: null, end: m.end && m.end < lastDay ? m.end : lastDay });
   db.updateExpense(m.id, { ...m, label: `${plan.name} – ${m.label.replace(/^[^–]*– /, '')}`, amount: plan.amount(), period: plan.period, start: from, end: null });
+}
+/** The one-time Google package was paid. Added once per customer. */
+export function recordGoogleIncome(phone, name = '', day = today()) {
+  const ref = `income-google:${phone}`;
+  if (googlePrice() > 0 && !db.findExpenseByRef(ref)) db.addExpense({ kind: 'income', category: 'other', label: `חבילת גוגל – ${name ? `${name} (+${phone})` : `+${phone}`}`, amount: googlePrice(), currency: 'ILS', period: 'once', start: day, ref });
 }
 /** What the costs tab knows about a customer's payments, for the buttons in the customers list. */
 export function customerPayment(phone) {

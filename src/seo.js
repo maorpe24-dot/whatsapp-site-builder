@@ -4,7 +4,7 @@
  * for the main domain, and canonical/structured data for customer sites.
  */
 import { config, siteUrl, cleanDomain } from './config.js';
-import { PLANS, yearlyOffered, freeText } from './plans.js';
+import { PLANS, yearlyOffered, freeText, googlePrice } from './plans.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const json = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
@@ -64,7 +64,7 @@ export function pricesSection() {
   return `<section id="prices" class="pr-sec alt"><style>
   .pr-sec h2 { text-align: center; }
   .pr-lead { text-align: center; color: #6e6e73; max-width: 34em; margin: -6px auto 30px; font-size: 1.1rem; }
-  .pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; max-width: 980px; margin: 0 auto; }
+  .pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 16px; max-width: 1040px; margin: 0 auto; }
   .pr-c { position: relative; background: #fff; border-radius: 24px; padding: 26px 24px; } .pr-c h3 { margin: 0 0 6px; font-size: 1.15rem; } .pr-c p { margin: 0; color: #424245; }
   .pr-c .pr-n { margin: 0 0 10px; } .pr-n b { font-size: 2.3rem; line-height: 1.1; color: #1d1d1f; letter-spacing: -.02em; }
   .pr-tag { position: absolute; top: 24px; left: 20px; padding: 3px 12px; border-radius: 99px; background: #dcfce7; color: #166534; font-weight: 700; font-size: .85rem; }
@@ -77,6 +77,7 @@ export function pricesSection() {
     ${card('הקמה', setup, 'חד פעמי', 'האתר, הטקסטים, שיפור התמונות ודומיין משלכם.')}
     ${card('מנוי חודשי', PLANS.basic.amount(), 'לחודש', 'אחסון, חידוש הדומיין ועדכונים קטנים. בלי התחייבות.')}
     ${year ? card('מנוי שנתי', PLANS.yearly.amount(), 'לשנה', 'אותו דבר בדיוק, בתשלום אחד מראש לשנה.', freeText()) : ''}
+    ${googlePrice() ? card('חבילת גוגל', googlePrice(), 'חד פעמי', 'פותחים לעסק פרופיל בגוגל ובמפות, על שמכם, עם קישור מוכן לבקשת ביקורות מלקוחות.', 'תוספת') : ''}
   </div>
   <p class="pr-own"><b>הדומיין רשום על שמכם</b> ונשאר שלכם גם אם תפסיקו. המחירים כוללים מע״מ.</p>
 </div></section>`;

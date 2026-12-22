@@ -4,7 +4,7 @@ import { buyUrl } from './domains.js';
 import { LEAD_STATUS } from './leads.js';
 import { costsPane, COSTS_STYLE } from './costspage.js';
 import { previewEndsShort } from './preview.js';
-import { PLANS, planOf, yearlyOffered } from './plans.js';
+import { PLANS, planOf, yearlyOffered, googlePrice } from './plans.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -150,7 +150,19 @@ function paymentBtn(u) {
   const p = u.payment || {};
   const form = (action, cls, label, ask) => `<form class="inline" method="post" action="/admin/users/payment"${ask ? ` onsubmit="return confirm('${ask}')"` : ''}><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="${cls}" name="action" value="${action}">${label}</button></form>`;
   if (p.monthly) return `<small style="color:#1a7f37">💰 משלם</small> ${form('stop', 'grey', '⏹ הפסיק לשלם', 'להפסיק את המנוי שלו בעלויות מהיום?')}`;
-  return form('paid', 'blue', p.setup ? '💰 חזר לשלם' : '💰 אשר תשלום', planOf(u).id === 'yearly' ? `הלקוח בחר מנוי שנתי. לאשר שהוא שילם גם ${planOf(u).amount()} ₪ לשנה? זה יירשם כהכנסה.` : 'לאשר שהלקוח שילם? דמי ההקמה והמנוי החודשי יירשמו כהכנסה.');
+  const plus = u.google === 'wanted' && googlePrice() > 0;
+  const extra = [planOf(u).id === 'yearly' ? `${planOf(u).amount()} ₪ לשנה מראש` : '', plus ? `${googlePrice()} ₪ חבילת גוגל` : ''].filter(Boolean);
+  const btn = form('paid', 'blue', p.setup ? '💰 חזר לשלם' : '💰 אשר תשלום', extra.length ? `הלקוח בחר גם: ${extra.join(' + ')}. לאשר שהכל שולם? זה יירשם כהכנסה.` : 'לאשר שהלקוח שילם? דמי ההקמה והמנוי החודשי יירשמו כהכנסה.');
+  return plus ? btn.replace('</form>', '<input type="hidden" name="google" value="1"></form>') : btn;
+}
+
+/** The one-time Google package: paid -> paste the review link (sent to the customer) -> done. */
+function googleForm(u) {
+  if (!googlePrice() && !u.google) return '';
+  const open = `<form method="post" action="/admin/users/google"`;
+  const phone = `<input type="hidden" name="phone" value="${esc(u.phone)}">`;
+  if (!['paid', 'done'].includes(u.google)) return `${open} onsubmit="return confirm('לרשום שהלקוח שילם ${googlePrice()} ₪ על חבילת גוגל?')">${phone}<small>⭐ חבילת גוגל (${googlePrice()} ₪ חד פעמי)${u.google === 'wanted' ? ': <b>הלקוח ביקש</b>' : ''}</small> <button class="grey" name="action" value="paid">סמן ששולם</button></form>`;
+  return `${open}>${phone}<small>⭐ <b>חבילת גוגל ${u.google === 'done' ? 'הושלמה' : 'שולמה, צריך להקים פרופיל'}</b>. קישור לביקורות (בפרופיל העסק: "בקשת ביקורות"):</small><br><input name="url" type="url" dir="ltr" required placeholder="https://g.page/r/..." value="${esc(u.review_url || '')}" style="width:min(100%,320px)"> <button class="green">שמור ושלח ללקוח</button></form>`;
 }
 
 /** Switch between the monthly and the yearly plan. */
@@ -175,7 +187,7 @@ function customerCard({ u, c }) {
   return `<div class="card cust" data-q="${esc(search)}" data-status="${c.status}" style="border-inline-start:5px solid ${EDGE[c.status]}"><div class="row">
   <div class="main"><div class="t">${esc(c.business || u.name || '')} <small dir="ltr">${esc(phoneIL(u.phone))}</small></div>
     <small>${STATUS_LABEL[c.status]} · ${esc(c.label)}${['done', 'waiting', 'idle'].includes(c.status) ? '' : ` (שלב ${c.step}/${c.total})`} · ${esc(c.ago)}</small>
-    ${u.name && c.business ? `<br><small>בוואטסאפ: ${esc(u.name)}</small>` : ''}${u.note ? `<br><small>📝 ${esc(u.note)}</small>` : ''}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}${billingLine(u.billing)}${deliv}</div>
+    ${u.name && c.business ? `<br><small>בוואטסאפ: ${esc(u.name)}</small>` : ''}${u.note ? `<br><small>📝 ${esc(u.note)}</small>` : ''}${u.optout ? '<br><small style="color:#d33">🚫 ביקש הסרה מדיוור</small>' : ''}${billingLine(u.billing)}${u.google === 'paid' ? '<br><small style="color:#b45309">⭐ חבילת גוגל שולמה: צריך להקים פרופיל</small>' : u.google === 'wanted' && u.approved ? '<br><small style="color:#b45309">⭐ ביקש חבילת גוגל, עוד לא שולמה</small>' : ''}${deliv}</div>
   <div class="acts">
     ${u.approved || u.archived ? '' : `<form class="inline" method="post" action="/admin/users"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="green" name="action" value="approve">✅ אשר</button></form>`}
     ${u.archived ? '' : paymentBtn(u)}
@@ -187,6 +199,7 @@ function customerCard({ u, c }) {
     <form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
       <b>✉️ שלח הודעה</b><textarea name="text" rows="3" style="width:100%" required></textarea><br><label style="font-size:12px"><input type="checkbox" name="service" value="1"> הודעת שירות (לא פרסומת)</label><br><small style="color:#666">פרסומת: רק למי שהסכים מראש, לכתוב בהתחלה "פרסומת" ובסוף "להסרה השב הסר".</small><br><button class="green">שלח</button></form>
     ${planForm(u)}
+    ${googleForm(u)}
     ${u.billing ? `<div><form class="inline" method="post" action="/admin/users/remind"><input type="hidden" name="phone" value="${esc(u.phone)}"><button title="שולח ללקוח עכשיו תזכורת לשלם את המנוי החודשי">📨 שלח תזכורת תשלום</button></form>
     ${u.billing.due ? '' : `<form class="inline" method="post" action="/admin/users/paid" onsubmit="return confirm('לרשום תשלום מראש? התשלום הבא יזוז ${planOf(u).id === 'yearly' ? 'בשנה' : 'בחודש'}.')"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey">💳 שילם מראש ל${planOf(u).id === 'yearly' ? 'שנה הבאה' : 'חודש הבא'}</button></form>`}</div>` : ''}
     <div><form class="inline" method="post" action="/admin/users/reset"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" title="ההודעה הבאה שלו תתחיל מההתחלה">🔄 התחל מחדש</button></form>

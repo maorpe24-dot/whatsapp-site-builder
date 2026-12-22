@@ -216,7 +216,7 @@ test('yearly plan: chosen in the bot, a year is covered on approval, a switch ap
   db.saveUser({ ...db.getUser(phone), state: 'await_payment' });
   await say({ buttonId: 'pay_now' });
   assert.match(mine().text, /300 ₪/);
-  assert.deepEqual(mine().buttons.map((b) => b.id), ['plan_yearly']);
+  assert.deepEqual(mine().buttons.map((b) => b.id), ['plan_yearly', 'google_add']);
   await say({ buttonId: 'plan_yearly' });
   assert.match(mine().text, /690 ₪/);
   await say({ text: 'שילמתי' });
@@ -256,4 +256,56 @@ test('admin switches a customer to the yearly plan', async () => {
     assert.doesNotMatch(terms, /הגישה לבוט נפתחת אחרי תשלום/);
     assert.match(terms, /הבנייה והצפייה באתר הן בחינם/);
   } finally { server.close(); }
+});
+
+test('Google package: one-time 290 ₪, picked in the bot, paid once, review link goes to the customer', async () => {
+  const phone = '972501110023';
+  const io = fakeIO();
+  config.brand.bitUrl = '0501234567';
+  const say = (m) => handleIncoming({ from: phone, type: m.buttonId ? 'button' : 'text', ...m }, io, { ackDelayMs: 0 });
+  const mine = () => io.sent.filter((m) => m.to === phone).at(-1);
+  db.saveUser({ ...db.getUser(phone), state: 'await_payment' });
+  await say({ buttonId: 'google_add' });
+  assert.match(mine().text, /590 ₪/);
+  assert.deepEqual(mine().buttons.map((b) => b.id), ['plan_yearly', 'google_no']);
+  assert.ok(mine().buttons.every((b) => b.title.length <= 20));
+  await say({ buttonId: 'plan_yearly' });
+  assert.match(mine().text, /980 ₪/);
+  await say({ buttonId: 'google_no' });
+  assert.match(mine().text, /690 ₪/);
+  await say({ buttonId: 'plan_basic' });
+  await say({ buttonId: 'google_add' });
+  await say({ text: 'שילמתי' });
+  assert.match(io.sent.find((m) => m.to === '972599999999' && /מחכה לאישור/.test(m.text)).text, /590 ₪/);
+
+  const server = createApp({ io }).listen(0);
+  const base = `http://localhost:${server.address().port}`;
+  try {
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ password: 'pw' }) });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const post = (p, body) => fetch(base + p, { method: 'POST', redirect: 'manual', headers: { cookie }, body: new URLSearchParams({ phone, ...body }) });
+    db.setApproved(phone, true);
+    await post('/admin/users/payment', { action: 'paid', google: '1' });
+    assert.equal(db.findUser(phone).google, 'paid');
+    await post('/admin/users/google', { action: 'paid' }); // twice is recorded once
+    assert.equal(db.listExpenses().filter((e) => e.ref === `income-google:${phone}`).length, 1);
+    assert.equal(db.findExpenseByRef(`income-google:${phone}`).amount, 290);
+    assert.equal(db.findExpenseByRef(`income-monthly:${phone}`).amount, 39);
+    await post('/admin/users/google', { url: 'https://evil.example/google.com' });
+    assert.equal(db.findUser(phone).google, 'paid');
+    await post('/admin/users/google', { url: 'https://g.page/r/ABC/review' });
+    assert.equal(db.findUser(phone).google, 'done');
+    assert.match(mine().text, /https:\/\/g\.page\/r\/ABC\/review/);
+  } finally { server.close(); config.brand.bitUrl = ''; }
+});
+
+test('Google package: a paying customer asks for it by writing "גוגל"', async () => {
+  const phone = '972501110024';
+  pay(phone, '2026-12-22');
+  const io = fakeIO();
+  await handleIncoming({ from: phone, type: 'text', text: 'חבילת גוגל' }, io, { ackDelayMs: 0 });
+  assert.match(io.sent.at(-1).text, /290 ₪ חד פעמי/);
+  await handleIncoming({ from: phone, type: 'button', buttonId: 'google_add' }, io, { ackDelayMs: 0 });
+  assert.ok(io.sent.some((m) => m.to === '972599999999' && /חבילת גוגל/.test(m.text)));
+  assert.equal(db.findUser(phone).google, 'wanted');
 });
