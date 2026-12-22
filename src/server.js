@@ -8,7 +8,7 @@ import express from 'express';
 import { config, sitesDir, siteUrl, EDITABLE, applySettings, getConfigValue, ourHost, cleanDomain } from './config.js';
 import * as db from './db.js';
 import { alertOwner, noteOwnerMessage, ownerStatus, flushMissed, keepWindowOpen, missedAlerts, KEEP_BTN } from './ownerAlert.js';
-import { handleIncoming, onApproved, swapSiteStock, alertNewContact } from './bot.js';
+import { handleIncoming, onApproved, swapSiteStock, alertNewContact, reviewLinkText, cleanReviewUrl } from './bot.js';
 import { whatsappIO, verifySignature, parseWebhook, parseStatuses, failReason, checkWhatsApp, connectNumber, setupAlertTemplate, setupOwnerTemplate, setupPayTemplate, setupLeadTemplate, setProfilePicture, setProfileWebsite } from './whatsapp.js';
 import { registerDomain, checkDomains, dnsStatus, dnsInstructions, serverIp, porkbunConfigured, isIlDomain, IL_MANUAL, checkDomainDns } from './domains.js';
 import { normalizeDomain } from './slug.js';
@@ -30,7 +30,7 @@ import { homeWithLiveHero } from './hero.js';
 import { visitCounter, visitStats, dayOf, countClick, withClickScript } from './visits.js';
 import * as costs from './costs.js';
 import * as billing from './billing.js';
-import { PLANS, planOf } from './plans.js';
+import { PLANS, planOf, googlePrice } from './plans.js';
 import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
@@ -732,12 +732,35 @@ export function createApp({ io = whatsappIO } = {}) {
     costs.recordCustomerIncome(phone, db.findUser(phone).name || '');
     billing.onApprove(phone); // this month (or year) is paid: the next payment reminder goes out when it ends
     const after = db.findUser(phone);
+    const google = after.google === 'wanted' && googlePrice() > 0 && req.body.google === '1'; // paid together with the setup fee
+    if (google) { costs.recordGoogleIncome(phone, after.name || ''); db.setBilling(phone, { google: 'paid' }); }
     // A year paid in advance: the rep who closed the deal gets her share of it now.
     if (planOf(after).id === 'yearly' && after.paid_until !== wasPaidUntil) {
       const deal = db.listLeads().find((l) => l.phone_key === phone && l.closed_by && l.commission_pct != null);
       if (deal) db.addRepMonthly(deal.id, planOf(after).amount());
     }
-    res.redirect('/admin?msg=' + encodeURIComponent(`התשלום של +${phone} אושר ונרשם כהכנסה (דמי הקמה + ${planOf(after).name}).`));
+    res.redirect('/admin?msg=' + encodeURIComponent(`התשלום של +${phone} אושר ונרשם כהכנסה (דמי הקמה + ${planOf(after).name}${google ? ' + חבילת גוגל' : ''}).`));
+  });
+  // The one-time Google package: mark it paid, then save the review link and send it to the customer.
+  app.post('/admin/users/google', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    const phone = String(req.body.phone || '').replace(/\D/g, '');
+    const u = db.findUser(phone);
+    const back = (m) => res.redirect('/admin?msg=' + encodeURIComponent(m) + '#customers');
+    if (!u) return back('לקוח לא נמצא');
+    if (req.body.action === 'paid') {
+      costs.recordGoogleIncome(phone, u.name || '');
+      db.setBilling(phone, { google: 'paid' });
+      return back(`⭐ חבילת גוגל של +${phone} נרשמה כשולמה. עכשיו פותחים לו פרופיל ומדביקים כאן את הקישור לביקורות.`);
+    }
+    const url = cleanReviewUrl(req.body.url);
+    if (!url) return back('❌ זה לא נראה כמו קישור לביקורות של גוגל. בפרופיל העסק לוחצים "בקשת ביקורות" ומעתיקים את הקישור.');
+    db.setBilling(phone, { google: 'done', review_url: url });
+    try {
+      await io.sendText(phone, reviewLinkText(url));
+      back(`⭐ הקישור לביקורות נשמר ונשלח ל-+${phone}.`);
+    } catch (e) {
+      back(`⭐ הקישור נשמר, אבל לא נשלח ללקוח: ${e.message}. (אפשר לשלוח רק עד 24 שעות אחרי ההודעה האחרונה שלו)`);
+    }
   });
   // Monthly or yearly: the new price applies from the customer's next payment.
   app.post('/admin/users/plan', adminAuth, express.urlencoded({ extended: false }), (req, res) => {

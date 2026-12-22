@@ -21,7 +21,7 @@ import { ALERT_TEMPLATE, LEAD_START_BTN, templateParam } from './whatsapp.js';
 import { alertOwner, who, sendToOwner } from './ownerAlert.js';
 import { PAID_CLAIM } from './billing.js';
 import * as billing from './billing.js';
-import { PLANS, planOf, yearlyOffered, freeText } from './plans.js';
+import { PLANS, planOf, yearlyOffered, freeText, googlePrice } from './plans.js';
 import { isPreview, keepSite, previewEndsShort, previewDays } from './preview.js';
 import { isGift } from './gifts.js';
 import { DEMOS } from './demos.js';
@@ -103,17 +103,26 @@ const T = {
   callBack: (url) => `מעולה! 🙌 העברתי לצוות, ונציג יתקשר אליך בהקדם למספר הזה.${url ? `\nבינתיים אפשר להסתכל שוב על האתר:\n${url}` : ''}`,
   previewDeleted: (name, days) => `היי! 👋 האתר ש${name ? `בנינו ל*${name}*` : 'בנינו לך'} נמחק, כי עברו ${days} ימים בלי תשלום. אין בעיה, נבנה אותו שוב תוך כמה דקות 🙂`,
   paymentReceived: 'תודה! 🙏 קיבלנו. נבדוק את התשלום ונאשר אותך בהקדם, ואז תוכל להמשיך לערוך ולסיים את האתר כאן.',
-  payBit: (bit, plan) => {
-    const yearly = plan.id === 'yearly';
-    const sum = setupPrice() + (yearly ? plan.amount() : 0);
-    return `💳 ${yearly ? `סה"כ לתשלום: *${sum} ₪*\n${setupPrice()} ₪ הקמה במבצע ההיכרות (כולל דומיין על שמך) + ${plan.amount()} ₪ מנוי לשנה שלמה` : `משלמים את דמי ההקמה (${sum} ₪ במבצע ההיכרות, כולל דומיין על שמך)`}\n${/^https?:\/\//i.test(bit) ? `בביט: ${bit}` : `בביט למספר ${bit}`}\n\nאחרי התשלום שלחו כאן צילום מסך, ונאשר אתכם בהקדם ✅ ואז ממשיכים לערוך ולסיים את האתר כאן.${yearly ? '' : `\nהמנוי (${plan.amount()} ₪ לחודש) מתחיל מהיום שהאתר עולה.`}`;
+  payBit: (bit, plan, google) => {
+    const { sum, parts } = firstPayment(plan, google);
+    return `💳 ${parts.length > 1 ? `סה"כ לתשלום: *${sum} ₪*\n${parts.join('\n')}` : `משלמים את דמי ההקמה (${sum} ₪ במבצע ההיכרות, כולל דומיין על שמך)`}\n${/^https?:\/\//i.test(bit) ? `בביט: ${bit}` : `בביט למספר ${bit}`}\n\nאחרי התשלום שלחו כאן צילום מסך, ונאשר אתכם בהקדם ✅ ואז ממשיכים לערוך ולסיים את האתר כאן.${plan.id === 'yearly' ? '' : `\nהמנוי (${plan.amount()} ₪ לחודש) מתחיל מהיום שהאתר עולה.`}`;
   },
+  googleInfo: () => `⭐ *חבילת גוגל, ${googlePrice()} ₪ חד פעמי*\nפותחים לעסק פרופיל בגוגל ובמפות, על שמך, ונותנים לך קישור מוכן לבקש ביקורות מלקוחות. את האימות מול גוגל עושים יחד (בדרך כלל סרטון קצר מהטלפון).`,
   approved: 'החשבון שלך אושר ✅ אפשר להתחיל!',
   error: 'אופס, משהו השתבש אצלי 😅 נסה שוב עוד רגע.',
   needText: 'כרגע אני מחכה לתשובה בטקסט 🙂',
 };
 
 const setupPrice = () => Number(config.pricing.setup || 300) || 300;
+/** What a new customer pays now: setup, plus a year in advance and the Google package if they picked them. */
+function firstPayment(plan, google) {
+  const parts = [`${setupPrice()} ₪ הקמה במבצע ההיכרות (כולל דומיין על שמך)`];
+  let sum = setupPrice();
+  if (plan.id === 'yearly') { parts.push(`${plan.amount()} ₪ מנוי לשנה שלמה`); sum += plan.amount(); }
+  if (google) { parts.push(`${googlePrice()} ₪ חבילת גוגל, חד פעמי`); sum += googlePrice(); }
+  return { sum, parts };
+}
+const wantsGoogle = (u) => u?.google === 'wanted' && googlePrice() > 0;
 const OFFER_LINES = () => `📞 *תחזרו אליי*: נציג יתקשר אליך, יענה על השאלות וישלים איתך הכל.\n💳 *לתשלום*: הקמה ${setupPrice()} ₪ במבצע ההיכרות (במקום 500 ₪), כולל דומיין על שמך, ואחר כך ${billing.monthlyPrice()} ₪ לחודש${yearlyOffered() ? ` (או ${PLANS.yearly.amount()} ₪ לשנה)` : ''}. בלי התחייבות, אפשר לבטל בכל חודש.`;
 const OFFER_BTNS = [{ id: 'call_me', title: '📞 תחזרו אליי' }, { id: 'pay_now', title: '💳 לתשלום' }];
 const TYPE_BTNS = [{ id: 'type_showcase', title: '🏢 אתר תדמית' }, { id: 'type_store', title: '🛒 חנות אונליין' }];
@@ -176,8 +185,9 @@ async function alertNewPayment(io, msg, user) {
   if (Date.now() - last < 10 * 60 * 1000) return;
   db.setSetting(key, new Date().toISOString());
   const name = msg.name || user.name;
-  const plan = planOf(db.findUser(msg.from));
-  const what = `${msg.type === 'image' ? 'שלח צילום מסך (כנראה אישור התשלום בביט)' : `כתב: "${(msg.text || '').slice(0, 120)}"`}. ${plan.id === 'yearly' ? `בחר מנוי שנתי: ${setupPrice()} + ${plan.amount()} = ${setupPrice() + plan.amount()} ₪` : `דמי הקמה: ${setupPrice()} ₪`}`;
+  const u = db.findUser(msg.from);
+  const { sum, parts } = firstPayment(planOf(u), wantsGoogle(u));
+  const what = `${msg.type === 'image' ? 'שלח צילום מסך (כנראה אישור התשלום בביט)' : `כתב: "${(msg.text || '').slice(0, 120)}"`}. צריך להיות ${sum} ₪: ${parts.join(' + ')}`;
   await alertOwner(io, {
     title: '💰 לקוח חדש שילם ומחכה לאישור',
     customer: who(name, msg.from),
@@ -254,7 +264,9 @@ async function unpaidStep(user, msg, io) {
   const bit = (config.brand.bitUrl || '').trim();
   const picked = { plan_yearly: 'yearly', plan_basic: 'basic' }[btn];
   if (picked && (picked !== 'yearly' || yearlyOffered())) billing.setPlan(user.phone, picked);
-  const wantsToPay = btn === 'pay_now' || !!picked || WANTS_TO_BUY.test(text);
+  const googleBtn = ['google_add', 'google_no'].includes(btn);
+  if (googleBtn) db.setBilling(user.phone, { google: btn === 'google_add' && googlePrice() > 0 ? 'wanted' : null });
+  const wantsToPay = btn === 'pay_now' || !!picked || googleBtn || WANTS_TO_BUY.test(text);
   const callMe = btn === 'call_me' || (!btn && CALL_ME.test(text));
   if (callMe || (wantsToPay && !bit)) {
     if (!onceIn10Min(`call_alert:${user.phone}`)) await forwardToOwner(io, msg, user, site, url); // asked again: still show the owner what they wrote
@@ -269,10 +281,18 @@ async function unpaidStep(user, msg, io) {
   // Anything else the customer writes (a question, a request, a voice note) goes to the owner, word for word.
   const forwarded = await forwardToOwner(io, msg, user, site, url);
   if (wantsToPay) {
-    const plan = planOf(db.findUser(user.phone));
-    if (!yearlyOffered()) await say(T.payBit(bit, plan));
-    else if (plan.id === 'yearly') await io.sendButtons(user.phone, T.payBit(bit, plan), [{ id: 'plan_basic', title: 'לתשלום חודשי' }]);
-    else await io.sendButtons(user.phone, `${T.payBit(bit, plan)}\n\n📅 אפשר גם לשלם מראש לשנה: ${PLANS.yearly.amount()} ₪${freeText() ? ` (${freeText()})` : ''}.`, [{ id: 'plan_yearly', title: `שנתי ב-${PLANS.yearly.amount()} ₪` }]);
+    const u = db.findUser(user.phone);
+    const plan = planOf(u), google = wantsGoogle(u);
+    const extras = [], btns = [];
+    if (plan.id === 'yearly') btns.push({ id: 'plan_basic', title: 'לתשלום חודשי' });
+    else if (yearlyOffered()) {
+      extras.push(`📅 אפשר גם לשלם מראש לשנה: ${PLANS.yearly.amount()} ₪${freeText() ? ` (${freeText()})` : ''}.`);
+      btns.push({ id: 'plan_yearly', title: `שנתי ב-${PLANS.yearly.amount()} ₪` });
+    }
+    if (google) btns.push({ id: 'google_no', title: 'בלי חבילת גוגל' });
+    else if (googlePrice() > 0) { extras.push(T.googleInfo()); btns.push({ id: 'google_add', title: `⭐ גוגל ב-${googlePrice()} ₪` }); }
+    const text2 = [T.payBit(bit, plan, google), ...extras].join('\n\n');
+    if (btns.length) await io.sendButtons(user.phone, text2, btns); else await say(text2);
     return true;
   }
   await io.sendButtons(user.phone, `${forwarded ? `${T.forwarded}\n\n` : ''}${T.locked(url)}`, OFFER_BTNS);
@@ -346,6 +366,18 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
     go('ask_address', { ...user.draft, newSlug: c.slug });
     return ask(`הכתובת החדשה תהיה:\n${c.url}\n\nלשנות? הכתובת הישנה תמשיך לעבוד ותעביר לחדשה.`, ADDR_BTNS);
   };
+
+  // ----- the Google package, for a paying customer: explain it, then the owner calls to arrange it -----
+  if (user.approved && googlePrice() > 0 && !['paid', 'done'].includes(db.findUser(user.phone).google)) {
+    if (/^(חבילת\s+)?גוגל$/.test(text) && !btn) return ask(T.googleInfo(), [{ id: 'google_add', title: '⭐ אני רוצה' }]);
+    if (btn === 'google_add') {
+      db.setBilling(user.phone, { google: 'wanted' });
+      const name = site?.business?.name || user.name;
+      await alertOwner(io, { title: '⭐ לקוח רוצה חבילת גוגל', customer: who(name, user.phone), detail: `${googlePrice()} ₪ חד פעמי. לתאם איתו תשלום והקמה.`,
+        text: `⭐ לקוח רוצה חבילת גוגל (${googlePrice()} ₪ חד פעמי)\n${name || ''} +${user.phone}\nלתאם איתו תשלום והקמה: https://wa.me/${user.phone}\nאחרי התשלום: ${config.publicUrl}/admin#customers` });
+      return say('מעולה! 🙌 נציג יחזור אליך בקרוב לתאם את התשלום ואת ההקמה.');
+    }
+  }
 
   // ----- global commands -----
   if (btn === 'restart' || RESTART.test(text)) {
@@ -989,6 +1021,18 @@ export async function onApproved(phone, io) {
   user.draft = {};
   db.saveUser(user);
   await io.sendText(phone, `${T.approved}\n\n${T.welcome(user.name)}`);
+}
+
+/** The Google profile is ready: the review link, and a message the customer can forward to their own customers. */
+export function reviewLinkText(url) {
+  return `⭐ פרופיל העסק שלך בגוגל מוכן!\nזה הקישור שבו לקוחות כותבים לך ביקורת:\n${url}\n\nאפשר להעתיק ולשלוח לכל לקוח אחרי עבודה:\n"היי, תודה שבחרת בנו 🙏 נשמח אם תכתבו לנו ביקורת קצרה בגוגל: ${url}"`;
+}
+/** A review link as Google gives it (g.page, maps.app.goo.gl, search.google.com/local/writereview...), or ''. */
+export function cleanReviewUrl(v) {
+  try {
+    const u = new URL(String(v || '').trim());
+    return u.protocol === 'https:' && /(^|\.)(google\.com|google\.co\.il|g\.page|goo\.gl)$/.test(u.hostname) ? u.href : '';
+  } catch { return ''; }
 }
 
 /** 972501234567 → 050-1234567 */
