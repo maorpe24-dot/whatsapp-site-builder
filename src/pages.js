@@ -186,12 +186,24 @@ const timeLeft = (h) => (h >= 2 ? `${Math.floor(h)} שעות` : h >= 1 ? 'שעה
 
 /** Someone who wrote to the bot and hasn't paid: answer them from the bot's own number, the chat they already know. */
 function leadReplyForm(u) {
+  return `${leadMessageBox(u)}${quietForm(u)}`;
+}
+
+/** Whether the bot answers this contact now, with a button to switch. */
+function quietForm(u) {
+  const btn = (action, label) => `<form method="post" action="/admin/users/quiet" style="margin-top:10px"><input type="hidden" name="phone" value="${esc(u.phone)}"><button class="grey" name="action" value="${action}">${label}</button></form>`;
+  if (!u.quietUntil) return btn('on', '🤫 השתק את הבוט אצלו');
+  const until = new Date(u.quietUntil).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `<p style="margin:10px 0 0;color:#5b5bd6;font-weight:700">🤫 הבוט שותק אצלו עד ${until}</p>${btn('off', '🤖 החזר את הבוט')}`;
+}
+
+function leadMessageBox(u) {
   if (u.optout) return '<p style="margin:0;color:#d33">🚫 ביקש הסרה, אי אפשר לשלוח לו הודעה.</p>';
   if (!u.window?.open) return `<p style="margin:0;color:#666">⏰ עברו יותר מ-24 שעות מההודעה האחרונה שלו, ולכן וואטסאפ לא מאפשר הודעה חופשית מהמספר של SiteUp. אפשר להתקשר, או ללחוץ "🤖 שלח מהבוט" ליד השם שלו ב<a href="/admin#data">לידים</a>.</p>`;
   return `<form method="post" action="/admin/users/message"><input type="hidden" name="phone" value="${esc(u.phone)}">
     <textarea name="text" rows="3" maxlength="4000" style="width:100%" placeholder="היי, כאן SiteUp 👋 ..." required></textarea><br>
     <button class="green">✉️ שלח מהמספר של SiteUp</button>
-    <br><small style="color:#666">⏳ נשארו עוד ${timeLeft(u.window.hoursLeft)} לענות לו. התשובה שלו תגיע אליך בהתראה, וגם הבוט ימשיך לענות לו.</small></form>`;
+    <br><small style="color:#666">⏳ נשארו עוד ${timeLeft(u.window.hoursLeft)} לענות לו. אחרי שתשלח, הבוט ישתוק אצלו 24 שעות, ומה שהוא יכתוב יגיע אליך בהתראה.</small></form>`;
 }
 
 function customerCard({ u, c }) {
