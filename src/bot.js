@@ -48,7 +48,6 @@ const ENHANCE = /^(?:שפר|תשפר|לשפר|שיפור)\s*(?:את\s*)?(?:ה)?�
 const DESIGN = /^(עיצוב|עיצובים|החלף עיצוב|שנה עיצוב)$/i;
 // "יש דוגמאות?" / "אפשר לראות דוגמה" -> example sites.
 const EXAMPLES = /^(?:(?:יש|אפשר|תן|תני|תשלח|תשלחי|שלח|רוצה|אפשר לקבל|אפשר לראות)\s+(?:לי\s+)?(?:לראות\s+)?)?(?:כמה\s+)?(?:עוד\s+)?דוגמ(?:א|ה|אות|אות של אתרים|אות לאתרים)[\s?!.]*$/;
-const EXAMPLES_BTN = { id: 'examples', title: '👀 עוד דוגמאות' };
 const MENU = /^(תפריט|menu|עזרה|help)$/i;
 // A not-yet-approved customer who wants to buy / asks how to pay.
 // A customer who hasn't paid asks us to call them.
@@ -56,7 +55,8 @@ const CALL_ME = /(תחזרו|תחזור|תתקשרו|תתקשר|תצלצלו|ש�
 const WANTS_TO_BUY = /(לרכוש|לקנות|רוכש|קונה|מעוניי?ן|מעוניינת|רוצה\s*(להתחיל|אתר|לסגור|להירשם)|איך\s*(משלמים|לשלם|נרשמים|להירשם)|לשלם|תשלום|ביט|סגור|סגורים|יאללה|מתחילים)/;
 
 const T = {
-  welcome: (name, withImage) => `היי${name ? ` ${name}` : ''}! 👋\n${withImage ? '👆 ככה ייראה האתר שלך, בחינם ותוך כמה דקות, ישר מהוואטסאפ.' : 'אני בונה לך אתר לעסק תוך כמה דקות, ישר מהוואטסאפ.'}\n(בכל שלב אפשר לכתוב *התחל מחדש* כדי לחזור להתחלה)\n\nנתחיל: *מה שם העסק?*`,
+  welcome: (name, links) => `היי${name ? ` ${name}` : ''}! 👋 כאן SiteUp.\nהנה כמה דוגמאות לאתרים שהבוט בונה, אפשר ללחוץ ולהיכנס 👇\n\n${links}\n\nגם האתר שלך יכול להיות מוכן תוך כמה דקות, ישר מהוואטסאפ. רואים אותו לפני שמשלמים.`,
+  askName: 'בוא נבנה את האתר שלך 🚀\n*מה שם העסק?*\n(בכל שלב אפשר לכתוב *התחל מחדש* כדי לחזור להתחלה)',
   askCategory: 'מעולה! *במה העסק עוסק?* (למשל: "מספרה לגברים", "שיפוצים כלליים", "קונדיטוריה ביתית")\nכמה מילים על מה שאתם עושים יעזרו לי לכתוב אתר טוב יותר.',
   askPhone: (p) => `איזה *מספר טלפון* להציג באתר?\nאפשר ללחוץ על הכפתור כדי להשתמש במספר הזה (${p}), או לכתוב מספר אחר.`,
   askArea: '*איפה העסק נמצא?* (עיר, כתובת או אזור שירות)\nאפשר לכתוב "דלג".',
@@ -196,22 +196,30 @@ async function alertNewPayment(io, msg, user) {
   });
 }
 
-// The first message shows a ready site (the sketch of the first offered design) before asking anything.
-const WELCOME_IMAGE = () => `${config.publicUrl}/sketches/showcase-${offeredDesigns('showcase')[0]?.id || 6}.jpg`;
+// The first message shows example sites (picture + links); the first question comes after it, on its own.
+// The picture is made by scripts/make-welcome.mjs.
+const WELCOME_IMAGE = () => `${config.publicUrl}/sketches/welcome.jpg`;
 const DEMO_ICONS = { 'demo-bakery': '🥐 מאפייה (עם חנות והזמנה בוואטסאפ)', 'demo-barber': '💈 מספרה לגברים', 'demo-cosmetics': '💅 קוסמטיקה', 'demo-carpenter': '🪵 נגרות', 'demo-nails': '💅 ציפורניים', 'demo-plumber': '🔧 אינסטלציה' };
 const DEMO_ORDER = ['demo-bakery', 'demo-barber', 'demo-cosmetics', 'demo-carpenter'];
 
-function sendWelcome(io, phone, name) {
-  if (io.sendImageButtons) return io.sendImageButtons(phone, WELCOME_IMAGE(), T.welcome(name, true), [EXAMPLES_BTN]);
-  return io.sendButtons(phone, T.welcome(name, false), [EXAMPLES_BTN]);
+async function sendWelcome(io, phone, name) {
+  const text = T.welcome(name, exampleLinks());
+  if (io.sendImage) await io.sendImage(phone, WELCOME_IMAGE(), text).catch((e) => { console.error('welcome image failed', e.message); return io.sendText(phone, text); });
+  else await io.sendText(phone, text);
+  // A picture takes WhatsApp longer to deliver than text: wait a little so the question arrives last.
+  if (io.afterImageMs) await new Promise((resolve) => { setTimeout(resolve, io.afterImageMs); });
+  return io.sendText(phone, T.askName);
 }
 
 /** Links to the example sites (the demos built on the server; all of them listed if none is built yet). */
-export function examplesText() {
+function exampleLinks() {
   const built = DEMO_ORDER.filter((slug) => db.getSiteBySlug(slug)?.photos?.length);
   const slugs = (built.length ? built : DEMO_ORDER).filter((slug) => DEMOS.some((d) => d.slug === slug));
-  const lines = slugs.map((slug) => `${DEMO_ICONS[slug]}:\n${siteUrl({ slug })}`).join('\n');
-  return `הנה כמה אתרים לדוגמה שבנינו דרך הוואטסאפ 👇\n\n${lines}\n\nככה ייראה גם האתר שלך, עם השם, התמונות והטלפון של העסק שלך. הבנייה בחינם ולוקחת כמה דקות, ורק אם תאהב את התוצאה ממשיכים.`;
+  return slugs.map((slug) => `${DEMO_ICONS[slug]}:\n${siteUrl({ slug })}`).join('\n');
+}
+
+export function examplesText() {
+  return `הנה כמה אתרים לדוגמה שבנינו דרך הוואטסאפ 👇\n\n${exampleLinks()}\n\nככה ייראה גם האתר שלך, עם השם, התמונות והטלפון של העסק שלך. הבנייה בחינם ולוקחת כמה דקות, ורק אם תאהב את התוצאה ממשיכים.`;
 }
 
 /** A customer who hasn't paid yet (the owner's own number never is). */
@@ -543,6 +551,7 @@ async function step(msg, io, { ackDelayMs = 2500 } = {}) {
 
     case 'ask_name':
       if (!text) return say(T.needText);
+      if (GREETING.test(text)) return say(T.askName); // a second "hi" is not the business name
       go('ask_type', { ...user.draft, name: text.slice(0, 80) });
       return ask(T.askType, TYPE_BTNS);
 
@@ -1020,7 +1029,8 @@ export async function onApproved(phone, io) {
   user.state = 'ask_name';
   user.draft = {};
   db.saveUser(user);
-  await io.sendText(phone, `${T.approved}\n\n${T.welcome(user.name)}`);
+  await io.sendText(phone, T.approved);
+  await sendWelcome(io, phone, user.name);
 }
 
 /** The Google profile is ready: the review link, and a message the customer can forward to their own customers. */
