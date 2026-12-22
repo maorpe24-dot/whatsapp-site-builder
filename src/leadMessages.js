@@ -11,7 +11,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { track } from './costs.js';
-import { alertOwner, ownerWindowOpen, who } from './ownerAlert.js';
+import { alertOwner, ownerWindowOpen, replyLinks, who } from './ownerAlert.js';
 import { stageOf } from './funnel.js';
 
 // A model alias Google keeps pointing at its current Flash model (understands audio, cheap).
@@ -118,7 +118,7 @@ export async function flushLead(io, phone) {
     title: '💬 ליד כתב לבוט',
     customer: who(p.name, phone),
     detail: body.slice(0, 400),
-    text: `💬 ליד כתב לבוט (באמצע בניית האתר):\n${p.name ? `${p.name}\n` : ''}מספר: +${phone}\n\n${body.slice(0, 3000)}\n\n💬 לענות לו: https://wa.me/${phone}`,
+    text: `💬 ליד כתב לבוט (באמצע בניית האתר):\n${p.name ? `${p.name}\n` : ''}מספר: +${phone}\n\n${body.slice(0, 3000)}\n\n${replyLinks(phone)}`,
   });
   for (const m of p.media) await sendVoiceToOwner(io, m);
   return true;
