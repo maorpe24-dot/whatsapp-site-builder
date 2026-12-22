@@ -136,7 +136,8 @@ test('full flow after approval: details, photos, site built', async () => {
   const io = fakeIO();
   db.setApproved(PHONE, true);
   await onApproved(PHONE, io);
-  assert.match(last(io).text, /אושר/);
+  assert.match(io.sent[0].text, /אושר/);
+  assert.match(last(io).text, /מה שם העסק/);
 
   await say(io, { text: 'פיצה משה' });
   assert.deepEqual(last(io).buttons.map((b) => b.id), ['type_showcase', 'type_store']);
@@ -1397,7 +1398,7 @@ test('unpaid preview sites are deleted after the preview days; the customer stay
   assert.ok(u, 'the number stays in the customers list');
   assert.equal(u.site_id, null);
   await s({ text: 'היי' });
-  assert.match(io.sent.filter((m) => m.to === from).at(-2).text, /נמחק, כי עברו 7 ימים בלי תשלום/);
+  assert.match(io.sent.filter((m) => m.to === from).at(-3).text, /נמחק, כי עברו 7 ימים בלי תשלום/);
   assert.match(io.sent.filter((m) => m.to === from).at(-1).text, /מה שם העסק/);
 });
 
@@ -1926,25 +1927,32 @@ test('click counter: contact-button clicks on homepage and customer sites are co
   } finally { server.closeAllConnections(); server.close(); }
 });
 
-test('first message shows a ready site picture + "👀 עוד דוגמאות" (links), then the flow goes on as usual', async () => {
+test('first message shows example sites (picture + links), then asks the business name on its own', async () => {
   const sent = [];
   const io = {
     sendText: async (to, text) => sent.push({ to, text }),
     sendButtons: async (to, text, buttons) => sent.push({ to, text, buttons }),
-    sendImageButtons: async (to, link, text, buttons) => sent.push({ to, link, text, buttons }),
+    sendImage: async (to, link, text) => sent.push({ to, link, text }),
   };
   const from = '972511114444';
   const s = (m) => handleIncoming({ from, type: m.buttonId ? 'button' : 'text', text: '', ...m }, io, { ackDelayMs: 0 });
   const mine = () => sent.filter((m) => m.to === from);
   await s({ text: 'היי' });
-  const first = mine().at(-1);
-  assert.match(first.link, /\/sketches\/showcase-\d\.jpg$/);
-  assert.match(first.text, /ככה ייראה האתר שלך, בחינם ותוך כמה דקות/);
-  assert.match(first.text, /מה שם העסק/);
-  assert.deepEqual(first.buttons.map((b) => b.id), ['examples']);
+  assert.equal(mine().length, 2);
+  const [first, question] = mine();
+  assert.match(first.link, /\/sketches\/welcome\.jpg$/);
+  assert.ok(fs.existsSync(new URL('../assets/sketches/welcome.jpg', import.meta.url)));
+  assert.match(first.text, /דוגמאות לאתרים/);
+  for (const d of ['bakery', 'barber', 'cosmetics', 'carpenter']) assert.ok(first.text.includes(`https://demo-${d}.example.co.il`));
+  assert.ok(first.text.length <= 1024); // WhatsApp's caption limit
+  assert.doesNotMatch(first.text, /מה שם העסק/);
+  assert.match(question.text, /מה שם העסק/);
+  // a second "hi" asks again instead of becoming the business name
+  await s({ text: 'שלום' });
+  assert.match(mine().at(-1).text, /מה שם העסק/);
+  // the "more examples" button on messages sent before this change still works
   await s({ buttonId: 'examples' });
-  assert.match(mine().at(-2).text, /https:\/\/demo-bakery\.example\.co\.il/);
-  assert.match(mine().at(-2).text, /https:\/\/demo-barber\.example\.co\.il/);
+  assert.match(mine().at(-2).text, /demo-bakery/);
   assert.match(mine().at(-1).text, /מה שם העסק/);
   // typed too
   await s({ text: 'יש דוגמאות?' });
@@ -1952,4 +1960,15 @@ test('first message shows a ready site picture + "👀 עוד דוגמאות" (l
   // the business name goes on as usual
   await s({ text: 'מאפיית שרה' });
   assert.deepEqual(mine().at(-1).buttons.map((b) => b.id), ['type_showcase', 'type_store']);
+});
+
+test('first message: if the picture cannot be sent, the examples and the question still arrive', async () => {
+  const io = fakeIO();
+  io.sendImage = async () => { throw new Error('image refused'); };
+  const from = '972511114445';
+  await handleIncoming({ from, type: 'text', text: 'היי' }, io, { ackDelayMs: 0 });
+  const mine = io.sent.filter((m) => m.to === from);
+  assert.equal(mine.length, 2);
+  assert.match(mine[0].text, /demo-bakery/);
+  assert.match(mine[1].text, /מה שם העסק/);
 });

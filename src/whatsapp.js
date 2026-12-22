@@ -56,6 +56,8 @@ export const whatsappIO = {
   }).then((r) => { track('whatsapp', price, { who: '' }); return r; }), // templates are paid (Meta, per message)
   // A plain image with a caption (image must be a public https URL).
   sendImage: (to, link, caption) => post({ to, type: 'image', image: { link, caption } }),
+  // Pause before a text that must arrive after an image (WhatsApp delivers images later than text).
+  afterImageMs: 1500,
   // Buttons message with an image on top (image must be a public https URL).
   sendImageButtons: (to, link, text, buttons) => post({
     to,
