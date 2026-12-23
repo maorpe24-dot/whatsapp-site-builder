@@ -74,7 +74,7 @@ test('messages typed while building are sent to the owner as one summary, with t
   assert.match(io.sent[0].text, /ליד כתב לבוט/);
   assert.match(io.sent[0].text, /\[שם העסק\]: "مخبز أبو خليل"/);
   assert.match(io.sent[0].text, /\[תחום העסק\]: 🎤 הודעה קולית/);
-  assert.match(io.sent[0].text, /wa\.me\/972500000010/);
+  assert.match(io.sent[0].text, /\/w\/972500000010\//);
   assert.deepEqual(io.sent[1], { to: OWNER, audio: 'media-123' });
   assert.equal(pendingLeads().size, 0);
 });

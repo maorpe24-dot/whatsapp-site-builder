@@ -171,7 +171,7 @@ export function deleteUser(phone) {
   const u = findUser(phone);
   if (!u) return null;
   db.prepare('DELETE FROM users WHERE phone = ?').run(phone);
-  db.prepare('DELETE FROM settings WHERE key IN (?, ?, ?)').run(`delivery:${phone}`, `last_in:${phone}`, `quiet:${phone}`);
+  db.prepare('DELETE FROM settings WHERE key IN (?, ?, ?, ?)').run(`delivery:${phone}`, `last_in:${phone}`, `quiet:${phone}`, `welcomed:${phone}`);
   return u;
 }
 
