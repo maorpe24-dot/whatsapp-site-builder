@@ -4,6 +4,7 @@ import { buyUrl } from './domains.js';
 import { LEAD_STATUS } from './leads.js';
 import { costsPane, COSTS_STYLE } from './costspage.js';
 import { previewEndsShort } from './preview.js';
+import { waChat, welcomeText } from './welcome.js';
 import { PLANS, planOf, yearlyOffered, googlePrice } from './plans.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -186,7 +187,7 @@ const timeLeft = (h) => (h >= 2 ? `${Math.floor(h)} שעות` : h >= 1 ? 'שעה
 
 /** Someone who wrote to the bot and hasn't paid: answer them from the bot's own number, the chat they already know. */
 function leadReplyForm(u) {
-  return `${leadMessageBox(u)}${quietForm(u)}`;
+  return `${leadMessageBox(u)}${u.optout ? '' : `<p style="margin:10px 0 0"><a style="display:inline-block;padding:9px 14px;border-radius:8px;background:#e7f7ec;color:#14692c;font-weight:700;text-decoration:none" href="${esc(waChat(u.phone, welcomeText({ name: u.name, siteUrl: u.siteUrl })))}" target="_blank" rel="noopener">💬 מהוואטסאפ שלי, עם הודעת ברוכים הבאים</a></p>`}${quietForm(u)}`;
 }
 
 /** Whether the bot answers this contact now, with a button to switch. */

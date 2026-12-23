@@ -47,7 +47,7 @@ test('unapproved number starts building right away (no price wall first) and adm
   assert.equal(toAdmin.length, 1);
   assert.match(toAdmin[0].text, /לקוח חדש/);
   assert.match(toAdmin[0].text, /הודעה ראשונה: היי/);
-  assert.match(toAdmin[0].text, /wa\.me\/972501234567/);
+  assert.match(toAdmin[0].text, /\/w\/972501234567\//);
 });
 
 test('new-customer alert: approved template is used (works outside 24h), plain text as fallback', async () => {
@@ -1331,7 +1331,7 @@ test('unpaid customer builds the whole site first, sees it, then gets "call me" 
     await s({ text: 'כמה זמן לוקח עד שהאתר עולה?' });
     assert.equal(toOwner().length, n + 1);
     assert.match(toOwner().at(-1).text, /כמה זמן לוקח עד שהאתר עולה\?/);
-    assert.match(toOwner().at(-1).text, /wa\.me\/972511112222/);
+    assert.match(toOwner().at(-1).text, /\/w\/972511112222\//);
     assert.match(toUser().at(-1).text, /ההודעה שלך הועברה אלינו/);
     assert.deepEqual(toUser().at(-1).buttons.map((b) => b.id), ['call_me', 'pay_now']);
     await handleIncoming({ from, type: 'audio', mediaId: 'a1' }, io, { ackDelayMs: 0 });

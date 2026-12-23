@@ -1,9 +1,10 @@
 import { config } from './config.js';
 import * as db from './db.js';
+import { welcomeLink } from './welcome.js';
 import { OWNER_TEMPLATE, templateParam } from './whatsapp.js';
 
-/** How the owner answers a lead: from the bot's number (the chat the lead knows), or from their own WhatsApp. */
-export const replyLinks = (phone) => `✉️ לענות מהמספר של SiteUp: ${config.publicUrl}/admin/journey/${phone}#reply\n💬 מהוואטסאפ שלך: https://wa.me/${phone}`;
+/** How the owner answers a lead: from the bot's number (the chat the lead knows), or from their own WhatsApp (opens with a welcome message ready). */
+export const replyLinks = (phone) => `✉️ לענות מהמספר של SiteUp: ${config.publicUrl}/admin/journey/${phone}#reply\n💬 מהוואטסאפ שלך: ${welcomeLink(phone)}`;
 
 /**
  * Did the owner write to the bot in the last 24 hours (with an hour to spare)? Then a plain message is
