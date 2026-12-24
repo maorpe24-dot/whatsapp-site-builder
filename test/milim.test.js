@@ -27,6 +27,9 @@ test('word game: page, icon and manifest are served at /milim', async () => {
     assert.equal((await r.json()).name, 'משחק המילים');
     assert.equal((await fetch(`${base}/milim/icon-180.png`)).status, 200);
     assert.equal((await fetch(`${base}/milim/dict.json`)).status, 200);
+    for (const f of ['privacy.html', 'support.html', 'fonts/fonts.css', 'fonts/rubik-hebrew.woff2']) assert.equal((await fetch(`${base}/milim/${f}`)).status, 200, f);
+    assert.match(await (await fetch(`${base}/milim/privacy.html`)).text(), /30 יום/);
+    assert.doesNotMatch(await (await fetch(`${base}/milim/`)).text(), /fonts\.googleapis/, 'fonts are served from here, not Google');
   } finally { server.close(); }
 });
 
