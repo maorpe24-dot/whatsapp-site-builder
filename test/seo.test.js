@@ -34,6 +34,7 @@ test('homepage: one title, description, canonical, structured data and the FAQ s
 
 test('robots.txt and sitemap.xml: private pages blocked, customer sites listed, demos left out', () => {
   assert.match(robotsTxt(), /Disallow: \/admin/);
+  assert.match(robotsTxt(), /Disallow: \/_c\n/);
   assert.match(robotsTxt(), /Sitemap: https:\/\/siteup\.co\.il\/sitemap\.xml/);
   const xml = sitemapXml([site(), { ...site({ demo: true }), slug: 'demo-x' }]);
   assert.match(xml, /<loc>https:\/\/siteup\.co\.il\/<\/loc>/);
@@ -71,5 +72,31 @@ test('www address redirects permanently to the main domain; webhook and other ho
     assert.equal((await get('www.siteup.co.il', '/webhook')).statusCode, 403); // Meta's check is answered, not redirected
     assert.notEqual((await get('www.siteup.co.il', '/webhook', 'POST')).statusCode, 301);
     assert.equal((await get('localhost', '/healthz')).statusCode, 200);
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('customer site robots.txt comes from the code, also when an older file is in its folder', async () => {
+  const http = await import('node:http');
+  const db = await import('../src/db.js');
+  const { sitesDir } = await import('../src/config.js');
+  db.openDb(':memory:');
+  const add = (slug, extra) => {
+    const s = site(extra);
+    db.createSite({ slug, owner_phone: '972500000001', business: s.business, content: s.content, photos: s.photos });
+    fs.mkdirSync(path.join(sitesDir(), slug), { recursive: true });
+    fs.writeFileSync(path.join(sitesDir(), slug, 'robots.txt'), 'old');
+  };
+  add('pizza');
+  add('demo-x', { demo: true });
+  const { createApp } = await import('../src/server.js');
+  const server = createApp({ io: {} }).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  const robots = (host) => new Promise((resolve, reject) => {
+    http.request({ port: server.address().port, path: '/robots.txt', headers: { host } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve(b)); }).on('error', reject).end();
+  });
+  try {
+    assert.equal(await robots('pizza.siteup.co.il'), 'User-agent: *\nDisallow: /design-\nDisallow: /_c\nAllow: /\n');
+    assert.equal(await robots('demo-x.siteup.co.il'), 'User-agent: *\nDisallow: /\n');
+    assert.match(await robots('siteup.co.il'), /Sitemap:/);
   } finally { server.closeAllConnections(); server.close(); }
 });

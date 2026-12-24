@@ -21,7 +21,7 @@ import { findSocialPages } from './ai.js';
 import { addStockPhotos, stockOn, planFor, searchStock } from './stock.js';
 import { homeWithLaunchOffer } from './launch.js';
 import { homeWithPortfolio, homeWithHowItWorks, ensureDemoSites } from './demos.js';
-import { homeSeo, robotsTxt, sitemapXml } from './seo.js';
+import { homeSeo, robotsTxt, siteRobotsTxt, sitemapXml } from './seo.js';
 import { homeWithGuides, landingRoutes, landingPaths } from './landing.js';
 import { buildGiftSite, giftMessage, giftWaLink, giftForLead } from './gifts.js';
 import { sendLeadInvite } from './leadInvite.js';
@@ -79,7 +79,10 @@ export function createApp({ io = whatsappIO } = {}) {
       const moved = db.getSiteByAlias(slug);
       if (moved) return res.redirect(301, siteUrl(moved).replace(/\/$/, '') + req.originalUrl);
     }
-    if (!slug || !db.getSiteBySlug(slug)) return next(); // internal host (e.g. Caddy calling /caddy/ask)
+    const site = slug && db.getSiteBySlug(slug);
+    if (!site) return next(); // internal host (e.g. Caddy calling /caddy/ask)
+    // From the code and not from the site's folder, so a rule change reaches sites that were built before it.
+    if (req.path === '/robots.txt' && ['GET', 'HEAD'].includes(req.method)) return res.type('text/plain').set('Cache-Control', 'max-age=3600').send(siteRobotsTxt(site));
     return express.static(path.join(sitesDir(), slug), SITE_STATIC)(req, res, () => res.status(404).send('Not found'));
   });
 
