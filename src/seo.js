@@ -132,7 +132,7 @@ export function homeSeo(html, base = homeUrl()) {
     .replace(/<section id="contact"/, () => `${pricesSection()}\n\n${faqSection()}\n\n<section id="contact"`);
 }
 
-const PRIVATE = ['/admin', '/edit/', '/sim', '/setup', '/login', '/webhook', '/journey', '/caddy/', '/api/'];
+const PRIVATE = ['/admin', '/edit/', '/sim', '/setup', '/login', '/webhook', '/journey', '/caddy/', '/api/', '/_c'];
 
 export function robotsTxt(base = homeUrl()) {
   return `User-agent: *\n${PRIVATE.map((p) => `Disallow: ${p}`).join('\n')}\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`;
@@ -150,10 +150,10 @@ export function sitemapXml(sites = [], base = homeUrl(), pages = []) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${esc(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}<priority>${u.priority}</priority></url>`).join('\n')}\n</urlset>\n`;
 }
 
-/** robots.txt written next to each customer site (design previews are not indexed). */
+/** robots.txt of each customer site (design previews are not indexed; /_c is the click counter, not a page). */
 export function siteRobotsTxt(site) {
   if (site.business?.demo || site.business?.gift || site.business?.preview) return 'User-agent: *\nDisallow: /\n';
-  return 'User-agent: *\nDisallow: /design-\nAllow: /\n';
+  return 'User-agent: *\nDisallow: /design-\nDisallow: /_c\nAllow: /\n';
 }
 
 /** Extra <head> tags for a customer site: canonical address, social preview, LocalBusiness data. */
