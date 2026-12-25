@@ -1,6 +1,6 @@
 // Offline support: keep the game files cached; online rooms always go to the network.
-const CACHE = "mishak-hamilim-v1";
-const FILES = ["./", "index.html", "dict.json", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-180.png"];
+const CACHE = "mishak-hamilim-v2";
+const FILES = ["./", "index.html", "dict.json", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-180.png", "fonts/fonts.css", "fonts/rubik-hebrew.woff2", "fonts/rubik-latin.woff2", "fonts/secularone-hebrew.woff2", "fonts/secularone-latin.woff2"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

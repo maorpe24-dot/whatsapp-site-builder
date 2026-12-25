@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>משחק המילים</title>
-<meta name="claude:search" content="משחק המילים הוא משחק מילים בעברית עם שעון לכל תור ומוזיקת רקע בעיבוד אלקטרוני לבדינרי של באך, לשניים עד ארבעה שחקנים או נגד המחשב, על לוח של עשר על עשר משבצות. משבצים מילים מתוך שמונה אותיות, נגד המחשב, מול חבר על אותו מכשיר או אונליין,, צוברים נקודות ופותחים תיבות הפתעה שמסביב ללוח עם בונוסים ומשחקוני מילים קצרים בזמן. משחק לוח מילים בסגנון שבץ נא, בעיצוב שזיף וזהב.">
+<meta name="claude:search" content="משחק המילים הוא משחק מילים בעברית עם שעון לכל תור ומוזיקת רקע בעיבוד אלקטרוני לבדינרי של באך, לשניים עד ארבעה שחקנים או נגד המחשב, על לוח של עשר על עשר משבצות. משבצים מילים מתוך שמונה אותיות, נגד המחשב, מול חבר על אותו מכשיר או אונליין,, צוברים נקודות ופותחים תיבות הפתעה שמסביב ללוח עם בונוסים ומשחקוני מילים קצרים בזמן. משחק לוח מילים בעברית, בכמה ערכות צבעים.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#6a1f55">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,8 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="משחק המילים">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Secular+One&family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#6a1f55,#2a0b22);--bg2:light-dark(#53173f,#1c0617);--ink:#fff6ea;--muted:light-dark(#f2cfe2,#c9a2b9);
@@ -99,6 +98,7 @@ font-weight:800;font-size:clamp(14px,4.4vw,26px);box-shadow:inset 0 -3px 0 #e2c5
 .dlg{background:var(--panel);color:var(--pink);border-radius:20px;padding:20px;width:min(560px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .dlg h2{font-size:30px;margin-bottom:10px;color:light-dark(var(--accent),var(--gold))}
 .dlg p{margin:6px 0}
+.dlg a{color:light-dark(var(--accent),var(--gold))}
 .dlg .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .dlg .row button{flex:1}
 .dlg button.ghost{color:var(--pink)}
@@ -210,7 +210,9 @@ async function loadDict(){
   OFF=new Int32Array(words.length+1);let pos=0;const parts=[];
   for(let k=0;k<words.length;k++){OFF[k]=pos;const h=dec(words[k]);parts.push(h);pos+=h.length+1}
   OFF[words.length]=pos;BIG=parts.join('\n')+'\n';
-  COMMON=(await gunzipB64(d.common)).split(',').map(dec);
+  // The computer and the mini-games never pick crude words (players may still play them: the dictionary accepts them).
+  const CRUDE=/^ה?(חרא|זונ(ה|ות|ת)|כוסית|שרמוט(ה|ות)|ציצי(מ)?|סקס|בולבול|כוס|זיונ(ימ|י)?|.*זדיינ.*|.?זיינ.*|מזיינ.*|מניאק.*)$/;
+  COMMON=(await gunzipB64(d.common)).split(',').map(dec).filter(w=>!CRUDE.test(w));
   for(const w of COMMON){(BYLEN[w.length]=BYLEN[w.length]||[]).push(w)}
 }
 
@@ -396,6 +398,7 @@ function render(){
         <button class="ghost" id="bQuery">שאילתא: האם המילה חוקית?</button>
         <button class="ghost" id="bTable">טבלת אותיות</button>
         <button class="ghost" id="bSkin">צבעים</button>
+        <button class="ghost" id="bAbout">פרטיות וקרדיטים</button>
         <button class="ghost" id="bTime">זמן לתור: ${ttLabel(G.opts.turnTime)}</button>
         <button class="ghost" id="bEnd" ${G.over?'disabled':''}>סיום משחק</button></div></div>
       <div class="card"><h3>מהלכים</h3><div id="log">${G.log.slice(-30).reverse().map(x=>`<div>${x}</div>`).join('')||'<div>עוד לא שובצו מילים. המילה הראשונה יכולה להיות בכל מקום בלוח.</div>'}</div></div>
@@ -423,7 +426,7 @@ function bind(){
   on('bMusic',()=>{Music.toggle();render()});
   on('bMine',()=>{const mine=Music.on;Music.set(!mine);render();if(mine)toast('מוזיקת המשחק כבויה. פתחו את Apple Music או ספוטיפיי, והשירים ימשיכו להתנגן גם כשתחזרו למשחק',5000)});
   on('bZoom',()=>{zoomed=!zoomed;render();if(zoomed){const sc=$('bScroll');sc.scrollLeft=-(sc.scrollWidth-sc.clientWidth)/2;sc.scrollTop=(sc.scrollHeight-sc.clientHeight)/2}});
-  on('bSkin',skinDlg);
+  on('bSkin',skinDlg);on('bAbout',aboutDlg);
 }
 function clearPending(){P.placed=[];P.repl=[];P.sel=-1;uiMsg=''}
 function rackTap(i){
@@ -458,6 +461,7 @@ async function cellTap(r,c){
   P.sel=-1;
   uiMsg='';render();
 }
+function buzz(style){try{const H=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Haptics;if(H)style==='error'?H.notification({type:'ERROR'}):H.impact({style:style||'LIGHT'})}catch(e){}}
 function addLog(h){G.log.push(h);if(G.log.length>120)G.log.shift()}
 
 // ============ Commit / turns ============
@@ -465,7 +469,7 @@ async function commit(){
   if(busy)return;const p=cur();
   const cells=pendingCells(),ev=evaluate(G.board,cells,G.first);
   if(ev.err){setMsg(ev.err);return}
-  if(ev.bad.length){
+  if(ev.bad.length){buzz('error');
     const bw=ev.bad.map(x=>pretty(x.w)).join(', ');
     let ok=false;
     if(ev.bad.length===1&&G.opts.appeal&&p.appeals>0){
@@ -490,7 +494,7 @@ async function applyMove(cells,ev){
   else p.rack=p.rack.filter((_,i)=>!usedRi.has(i)).concat(back);
   for(const x of cells)G.board[x.r][x.c]={l:x.l,j:x.j,by:G.cur};
   const boxes=G.first?[]:cells.filter(x=>!x.rep&&isBox(x.r,x.c));
-  p.score+=pts;G.first=false;G.passes=0;G.last=cells.map(x=>[x.r,x.c]);
+  p.score+=pts;G.first=false;G.passes=0;G.last=cells.map(x=>[x.r,x.c]);if(!p.cpu)buzz('MEDIUM');
   addLog(`<b>${esc(p.name)}</b>: ${ev.words.map(w=>esc(pretty(w.w))).join(', ')} · <b>+${pts}</b>${m>1?` (×${m})`:''}${back.length?' · כולל החלפת אות':''}`);
   clearPending();
   if(p.quad)p.quad=false;else if(p.dbl>0)p.dbl--;
@@ -534,7 +538,7 @@ function handoff(){
 }
 
 // ============ Bonus boxes ============
-async function openBox(p){
+async function openBox(p){if(!p.cpu)buzz('HEAVY');
   let kind;
   if(p.cpu){kind=G.pool.length?G.pool.pop():['p25','p40','p100','p1'][rnd(4)];}
   else{
@@ -787,6 +791,17 @@ const RULES=`<ul>
 <li>אונליין: פותחים חדר ל־2 עד 5 שחקנים ושולחים לחברים את הקוד או הקישור. המשחק מתחיל כשכולם הצטרפו, או כשפותח החדר לוחץ "מתחילים עכשיו". כששחקן פותח משחקון בונוס, שאר השחקנים רואים אותו בשידור חי.</li>
 <li>המשחק נגמר כשלשחקן לא נשארו אותיות והקופה ריקה, כשמחליטים לסיים, או אחרי שני סבבים שלמים של ויתורים ברצף.</li></ul>`;
 function skinDlg(){dlg(`<h2>צבעים</h2><p>בחרו ערכת צבעים. הבחירה נשמרת בטלפון הזה בלבד.</p>${skinSeg()}<div class="row"><button id="dN">סגירה</button></div>`,d=>{wireSkins(d);d.querySelector('#dN').onclick=close})}
+// Privacy summary and credits. The full policy lives on the site (also linked from the App Store page).
+const PRIVACY_URL='https://siteup.co.il/milim/privacy.html',SUPPORT_URL='https://siteup.co.il/milim/support.html';
+function aboutDlg(){dlg(`<h2>פרטיות וקרדיטים</h2>
+  <p><b>פרטיות:</b> אין הרשמה, פרסומות, מדידה או מעקב. משחק נגד המחשב או על אותו מכשיר לא שולח שום מידע החוצה. במשחק אונליין נשמרים בשרת השם שהקלדתם (אפשר כינוי) ומצב המשחק, רק כדי ששאר השחקנים בחדר יראו אותו. חדר שלא נעשה בו שימוש 30 יום נמחק.</p>
+  <p><a href="${PRIVACY_URL}" target="_blank" rel="noopener">מדיניות הפרטיות המלאה</a> · <a href="${SUPPORT_URL}" target="_blank" rel="noopener">תמיכה ויצירת קשר</a></p>
+  <p><b>קרדיטים:</b></p><ul style="margin:0;padding-inline-start:20px;font-size:15px">
+  <li>המילון מבוסס על Hspell, מילון האיות העברי החופשי של נדב הראל ודן קניגסברג, ברישיון AGPL (hspell.ivrix.org.il).</li>
+  <li>רשימת המילים הנפוצות נבחרה בעזרת FrequencyWords של Hermit Dave, ברישיון CC BY-SA 4.0.</li>
+  <li>הגופנים Rubik ו־Secular One, ברישיון SIL Open Font License.</li>
+  <li>המוזיקה: עיבוד מקורי ל״בדינרי״ של יוהאן סבסטיאן באך (נחלת הכלל).</li></ul>
+  <div class="row"><button id="dN">סגירה</button></div>`,d=>{d.querySelector('#dN').onclick=close})}
 function rulesDlg(){dlg(`<h2>איך משחקים</h2><div style="font-size:15px">${RULES}</div><div class="row"><button id="dN">סגירה</button></div>`,d=>{d.querySelector('#dN').onclick=close})}
 
 // ============ Online play ============
@@ -927,6 +942,7 @@ function setup(){
     <label>צבעים</label>${skinSeg()}
     <label>מוזיקת רקע</label><div class="seg" id="sMus"><button data-v="1" class="${Music.on?'on':''}">עם מוזיקה</button><button data-v="0" class="${Music.on?'':'on'}">בלי</button></div>
     <div class="row"><button id="go">יאללה, מתחילים</button><button class="ghost" id="rl">חוקים</button></div>
+    <p style="text-align:center;margin:14px 0 0;font-size:14px"><a href="#" id="about" style="color:inherit">פרטיות וקרדיטים</a></p>
   </div>`;
   const wire=(id,key,cast)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;o[key]=cast(b.dataset.v);$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));upd()};
   const upd=()=>{if(o.mode!=='online'&&o.np>4){o.np=4;$('sNp').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v==='4'))}
@@ -936,7 +952,7 @@ function setup(){
     document.querySelectorAll('.hostOnly').forEach(x=>x.hidden=o.mode==='online'&&o.room==='join')};
   upd();
   wire('sMode','mode',String);wire('sSize','size',Number);wireSkins($('app'));wire('sNp','np',Number);wire('sRoom','room',String);wire('sLvl','cpuLevel',String);wire('sTime','cpuTime',Number);wire('sTurn','turnTime',Number);wire('sApp','appeal',v=>v==='true');wire('sAppr','approve',v=>v==='true');
-  $('rl').onclick=rulesDlg;
+  $('rl').onclick=rulesDlg;$('about').onclick=e=>{e.preventDefault();aboutDlg()};
   $('sMus').onclick=e=>{const b=e.target.closest('button');if(!b)return;Music.set(b.dataset.v==='1');$('sMus').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
   $('go').onclick=()=>{o.n1=$('n1').value.trim()||'שחקן 1';o.names=[o.n1,...[2,3,4].slice(0,o.np-1).map(k=>$('n'+k).value.trim()||'שחקן '+k)];Music.start();
     if(o.mode==='online'){o.code=$('rcode').value.trim();(o.room==='join'?joinRoom:createRoom)(o);return}
