@@ -310,3 +310,55 @@ test('Bit: waits for the owner, never counts as paid on the buyer\'s word', asyn
     } finally { config.trendsloop.bit = ''; }
   });
 });
+
+test('a product from an AliExpress link: price + 30%, both languages, sold at our price; risky ones wait', async () => {
+  const A = await import('../src/trendsloopAdd.js');
+  const { readShip } = await import('../src/trendsloop.js');
+  const { unitPrice } = await import('../src/trendsloopShop.js');
+  const sharp = (await import('sharp')).default;
+  const rate = readShip().IL.rate;
+  assert.deepEqual([A.readPrice('₪54.87 | x'), A.readPrice('US $4.20'), A.readPrice('1,234.50 ₪'), A.readPrice('€5')], [{ amount: 54.87, currency: 'ILS' }, { amount: 4.2, currency: 'USD' }, { amount: 1234.5, currency: 'ILS' }, null]);
+  for (const bad of ['', 'hi', 'https://evil.com/item/1005012379334866.html', 'https://aliexpress.com.evil.com/item/1005012379334866.html']) assert.equal(A.readPaste(bad), null);
+  for (const c of [{ amount: 54.87, currency: 'ILS' }, { amount: 3, currency: 'USD' }, { amount: 100, currency: 'ILS' }]) {
+    const cents = A.sellPrice(c, rate), costIls = c.currency === 'ILS' ? c.amount : c.amount * rate;
+    assert.equal(cents % 100, 99);
+    assert.ok(unitPrice(cents, { rate }) / 100 >= costIls * 1.3 - 1e-6 && cents / 100 <= (costIls * 1.3) / rate + 1.001);
+  }
+  const jpg = await sharp({ create: { width: 60, height: 60, channels: 3, background: '#c33' } }).jpeg().toBuffer();
+  const went = [];
+  const get = async (u) => {
+    went.push(u);
+    if (u.startsWith('https://a.aliexpress.com/')) return new Response(null, { status: 302, headers: { location: 'https://he.aliexpress.com/item/1005000000001.html?pdp_npi=6%40dis%21ILS%2193.40%2151.79%21%21' } });
+    if (u.includes('/item/')) return new Response('<meta property="og:title" content="Mug &quot;Cat&quot; Cup - AliExpress 13" /><meta property="og:image" content="https://ae-pic-a1.aliexpress-media.com/kf/x.jpg"/>');
+    if (u.includes('aliexpress-media.com')) return new Response(jpg);
+    throw new Error('no');
+  };
+  const listing = (o) => async ({ title, options }) => ({ titleEn: 'Cat Mug', titleHe: 'ספל חתול', linesEn: ['A mug </script><b>'], linesHe: ['ספל'], category: 'more', optionNameEn: options.length ? 'Color' : '', optionNameHe: options.length ? 'צבע' : '', options: options.map((x, i) => ({ en: `C${i}`, he: x })), hold: false, holdReason: '', seen: title, ...o });
+  const r = await A.addFromLink({ text: 'https://a.aliexpress.com/_abc', options: 'שחור, לבן' }, { rate, get, describe: listing() });
+  assert.deepEqual([r.item.id, r.item.cost, r.item.status], ['1005000000001', { amount: 51.79, currency: 'ILS' }, 'live']);
+  assert.ok(went.every((u) => /aliexpress/.test(u)));
+  await shop(fakePayPal(), async ({ base, post }) => {
+    const html = await (await fetch(`${base}/`)).text();
+    const data = JSON.parse(html.match(/id="data">(.*?)<\/script>/s)[1]), he = JSON.parse(html.match(/id="he">(.*?)<\/script>/s)[1]);
+    assert.deepEqual([data[0].h, he.t[data[0].h], he.v.C1], ['ali-1005000000001', 'ספל חתול', 'לבן']);
+    assert.equal((await fetch(`${base}/img/${data[0].i[0]}?width=200`)).status, 200);
+    assert.equal((await fetch(`${base}/img/add-1005000000001-9.jpg?width=200`)).status, 404);
+    const o = await post('/api/order', { country: 'IL', items: [{ h: data[0].h, s: ['C1'], q: 1 }] });
+    const { loadOrder } = await import('../src/trendsloopShop.js');
+    assert.equal(loadOrder(o.id).total, unitPrice(A.sellPrice(r.item.cost, rate), { rate }));
+    A.changeAdded('1005000000001', { action: 'hide' }, rate);
+    assert.equal((await post('/api/order', { items: [{ h: data[0].h, s: ['C1'], q: 1 }] })).error, 'items');
+    assert.ok(!(await (await fetch(`${base}/`)).text()).includes('ali-1005000000001'));
+  });
+  // a wall switch waits for the owner; missing price or a closed page is asked for, never guessed
+  const held = await A.addFromLink({ text: '₪60 https://www.aliexpress.com/item/1005000000002.html' }, { rate, get, describe: listing({ hold: true, holdReason: 'צריך תקן' }) });
+  assert.equal(held.item.status, 'held');
+  assert.equal(A.liveAdded().length, 0);
+  assert.deepEqual((await A.addFromLink({ text: 'https://www.aliexpress.com/item/1005000000003.html' }, { rate, get, describe: listing() })).need, ['price']);
+  const shut = async () => new Response('no', { status: 403 });
+  assert.deepEqual((await A.addFromLink({ text: 'https://www.aliexpress.com/item/1005000000003.html' }, { rate, get: shut, describe: listing() })).need, ['price', 'page']);
+  assert.equal((await A.addFromLink({ text: '₪20 https://www.aliexpress.com/item/1005000000003.html', photos: [jpg] }, { rate, get: shut, describe: listing() })).item.status, 'live');
+  assert.match(A.productsPage({ rate, unitPrice, shopUrl: 'https://x/' }), /צריך תקן/);
+  for (const x of A.listAdded()) A.changeAdded(x.id, { action: 'delete' }, rate);
+  assert.equal(A.listAdded().length, 0);
+});
