@@ -137,6 +137,19 @@ test('checkout: bad items, other countries and lost answers', async () => {
     for (const items of [[], null, [{ ...item, q: 0 }], [{ ...item, q: 1.5 }], [{ ...item, q: 11 }], [{ ...item, h: 'nope' }], [{ ...item, s: ['no such option'] }]]) assert.equal((await post('/api/order', { items })).status, 400);
     assert.equal((await post('/api/order/..%2f..%2fx/capture')).status, 404);
   });
+  await shop(fakePayPal({ country: 'IL' }), async ({ post }) => { // Israel: shipping is added, and free from the threshold
+    const { loadOrder } = await import('../src/trendsloopShop.js');
+    const { readShip } = await import('../src/trendsloop.js');
+    const il = readShip().IL, goods = Math.round(v[1] * 100);
+    let o = await post('/api/order', { country: 'IL', items: [item] });
+    assert.equal(loadOrder(o.id).total, goods + il.cents);
+    assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'paid');
+    const many = Array.from({ length: Math.ceil(il.free / goods / 10) }, () => ({ ...item, q: 10 }));
+    o = await post('/api/order', { country: 'IL', items: many });
+    assert.equal(loadOrder(o.id).shipping, 0);
+    assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'paid');
+    for (const country of ['FR', 'toString', 5]) assert.equal((await post('/api/order', { country, items: [item] })).status, 400);
+  });
   const abroad = fakePayPal({ country: 'IL' });
   await shop(abroad, async ({ post, alerts }) => {
     const { deleteOldDrafts, loadOrder } = await import('../src/trendsloopShop.js');

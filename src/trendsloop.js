@@ -69,9 +69,12 @@ export function readCatalog(html = fs.readFileSync(path.join(ASSETS, 'index.html
   return new Map(JSON.parse(html.match(/id="data">(.*?)<\/script>/s)[1]).map((p) => [p.h, p]));
 }
 
+/** Countries and shipping prices, from the same table the page uses. */
+export const readShip = (html = fs.readFileSync(path.join(ASSETS, 'index.html'), 'utf8')) => JSON.parse(html.match(/id="ship">(.*?)<\/script>/s)[1]);
+
 export function trendsloopRouter({ get = fetch, call = fetch, notify } = {}) {
   const r = express.Router();
-  r.use('/api', shopRouter({ catalog: readCatalog(), notify, call }));
+  r.use('/api', shopRouter({ catalog: readCatalog(), ship: readShip(), notify, call }));
   r.get('/img/status', (_req, res) => res.set('Cache-Control', 'no-store').json(imageStatus()));
   r.get('/img/:name', async (req, res) => {
     const { name } = req.params;
