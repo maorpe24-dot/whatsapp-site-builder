@@ -158,6 +158,8 @@ fieldset{border:0;padding:0;margin:0 0 18px}legend{font-weight:600;margin-bottom
 [dir=rtl] :is(#prev,#next) svg{transform:scaleX(-1)}
 .logo,.logo span,.price bdi{direction:ltr;unicode-bidi:isolate}
 #pref{width:min(480px,100vw - 32px);max-height:calc(100dvh - 32px);border-radius:36px;margin:auto;overflow:auto}#pref .in{padding:clamp(24px,5vw,40px)}#pref h2{font-weight:800;font-size:32px;line-height:1.05;padding-inline-end:60px;margin-bottom:24px}#pref .btn{width:100%;margin-top:6px}
+.logo,header .bag{flex:none}.worlds{min-width:0}
+@media(min-width:900px) and (max-width:1439px){.hero{height:calc(100svh - 116px)}header .wrap{flex-wrap:wrap;height:auto;padding-block:12px 8px;gap:4px 16px}header .logo{margin-inline-end:auto}.worlds{order:3;width:100%;margin:0}}
 @media(max-width:899px){
 header .wrap{flex-wrap:wrap;height:auto;padding-block:10px 6px;gap:6px 16px}.logo{margin-inline-end:auto}header .bag{flex:none}
 .worlds{order:3;width:100%;margin:0 -16px;padding-inline:16px;width:100vw}
@@ -168,6 +170,8 @@ header .wrap{flex-wrap:wrap;height:auto;padding-block:10px 6px;gap:6px 16px}.log
 .trip .bar{grid-template-columns:1fr;gap:32px}
 #item .in{grid-template-columns:1fr}footer nav span{margin-inline-start:0;width:100%}}
 @media(max-width:480px){#mename,#langname{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#openme,#openlang{width:40px;justify-content:center}header .wrap{gap:6px 6px}header .logo{font-size:23px}}
+/* the logo itself reads left to right, so its margin is set by side */
+@media(max-width:1439px){[dir=rtl] header .logo{margin-inline:auto 0}}
 @media(max-width:359px){#openbag .w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}header .logo{font-size:21px}}
 @media(max-width:420px){.now .btn{padding:0 18px}.now .ic{width:44px;height:44px}.now .row{gap:7px}.now .price{font-size:19px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
