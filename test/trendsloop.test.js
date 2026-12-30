@@ -417,3 +417,8 @@ test('AliExpress connection: signed like their docs, every choice at its own cos
     A.changeAdded(item.id, { action: 'delete' }, rate);
   } finally { Object.assign(config.aliexpress, { appKey: '', secret: '' }); }
 });
+
+test('no crossed-out prices: the store never sold at them', async () => {
+  const { readCatalog } = await import('../src/trendsloop.js');
+  for (const p of readCatalog().values()) for (const v of p.v) assert.ok(!(v[2] > 0), p.h);
+});
