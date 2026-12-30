@@ -145,11 +145,11 @@ test('checkout: bad items, other countries and lost answers', async () => {
     for (const items of [[], null, [{ ...item, q: 0 }], [{ ...item, q: 1.5 }], [{ ...item, q: 11 }], [{ ...item, h: 'nope' }], [{ ...item, s: ['no such option'] }]]) assert.equal((await post('/api/order', { items })).status, 400);
     assert.equal((await post('/api/order/..%2f..%2fx/capture')).status, 404);
   });
-  await shop(fakePayPal({ country: 'IL' }), async ({ post }) => { // Israel: also free, same price as the US
-    const { loadOrder, priceItems } = await import('../src/trendsloopShop.js');
+  await shop(fakePayPal({ country: 'IL' }), async ({ post }) => { // Israel: also free, in shekels
+    const { loadOrder, priceItems, unitPrice } = await import('../src/trendsloopShop.js');
     const { readShip, readCatalog } = await import('../src/trendsloop.js');
     const o = await post('/api/order', { country: 'IL', items: [item] });
-    assert.equal(loadOrder(o.id).total, Math.round(v[1] * 100));
+    assert.deepEqual([loadOrder(o.id).currency, loadOrder(o.id).total], ['ILS', unitPrice(Math.round(v[1] * 100), readShip().IL)]); // shekels
     assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'paid');
     assert.deepEqual(Object.values(readShip()).map((c) => c.cents), [0, 0]);
     // A paid rate still works, should one be set later.
@@ -267,4 +267,46 @@ test('trendsloop.com serves the store only: old links work, SiteUp stays unreach
   } finally {
     server.close();
   }
+});
+
+test('shekel prices: up to the next .90, charged in ILS with Hebrew names for Hebrew shoppers', async () => {
+  const { unitPrice } = await import('../src/trendsloopShop.js');
+  assert.deepEqual([499, 599, 2799].map((c) => unitPrice(c, { rate: 3.321 })), [1690, 1990, 9390]);
+  assert.equal(unitPrice(499, {}), 499);
+  const { readHebrew, readCatalog } = await import('../src/trendsloop.js');
+  const he = readHebrew();
+  for (const h of readCatalog().keys()) assert.match(he[h] || '', /[א-ת]/, h);
+});
+
+test('Bit: waits for the owner, never counts as paid on the buyer\'s word', async () => {
+  const { config } = await import('../src/config.js');
+  const { bitPay, loadOrder, ordersPage, orderAlert, deleteOldDrafts } = await import('../src/trendsloopShop.js');
+  assert.deepEqual(['0501234567', '+972 50-123-4567', 'https://x.co/a', 'http://x.co', 'abc', ''].map((x) => bitPay(x)), [{ phone: '050-1234567' }, { phone: '050-1234567' }, { link: 'https://x.co/a' }, null, null, null]);
+  const { p, v } = await necklace();
+  const items = [{ h: p.h, s: v[0], q: 2 }], ship = { name: '<b>Dana</b>', phone: '050-1234567', street: 'Herzl 1', city: 'Akko', zip: '' };
+  await shop(fakePayPal(), async ({ base, post, alerts, signup }) => {
+    assert.equal((await post('/api/bit', { items, ship })).status, 503); // off until the owner sets it
+    config.trendsloop.bit = '0501234567';
+    try {
+      assert.equal((await (await fetch(`${base}/api/config`)).json()).bit, true);
+      assert.equal((await post('/api/bit', { items, ship }, { cookie: '' })).error, 'signin');
+      assert.equal((await post('/api/bit', { items, ship: { ...ship, city: '' } })).error, 'address');
+      const o = await post('/api/bit', { items, ship });
+      assert.deepEqual([o.status, o.pay.phone, alerts.length], ['bit', '050-1234567', 0]);
+      assert.equal((await post(`/api/order/${o.id}/capture`)).http, 404);
+      assert.equal((await post(`/api/bit/${o.id}/sent`)).status, 'claimed');
+      await post(`/api/bit/${o.id}/sent`);
+      assert.equal(alerts.length, 1);
+      assert.match(orderAlert(alerts[0]).text, /₪.*\n.*לבדוק בביט/);
+      assert.equal(loadOrder(o.id).status, 'claimed');
+      const page = ordersPage();
+      assert.match(page, /הכסף הגיע/);
+      assert.ok(!page.includes('<b>Dana'));
+      await signup(`x${Math.random()}@example.com`);
+      assert.equal((await post(`/api/bit/${o.id}/sent`)).http, 404); // someone else's order
+      const n = await post('/api/bit', { items, ship });
+      deleteOldDrafts(Date.now() + 31 * 864e5);
+      assert.deepEqual([loadOrder(n.id), loadOrder(o.id).status], [null, 'claimed']);
+    } finally { config.trendsloop.bit = ''; }
+  });
 });

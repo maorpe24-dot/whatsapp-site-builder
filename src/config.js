@@ -52,6 +52,8 @@ export const config = {
     // Where new customers pay the setup fee: a Bit payment link, or a phone number for Bit.
     bitUrl: env.BRAND_BIT_URL || '',
   },
+  // The Trendsloop store: where Israeli customers pay in Bit (a phone number, or a https payment link). Empty = no Bit button.
+  trendsloop: { bit: env.TRENDSLOOP_BIT || '' },
   // domain: our own brand domain (e.g. siteup.co.il). When set, every site lives at <slug>.<domain>
   // and the admin/editor links use it; the old BASE_DOMAIN keeps working as a legacy alias.
   server: { ip: env.SERVER_IP || '', domain: env.MAIN_DOMAIN || '' },
@@ -114,6 +116,7 @@ export const EDITABLE = [
   { key: 'paypal.clientId', label: '🛍️ חנות Trendsloop: PayPal Client ID (מ-developer.paypal.com, לשונית Live)' },
   { key: 'paypal.secret', label: '🛍️ חנות Trendsloop: PayPal Secret', secret: true },
   { key: 'paypal.env', label: '🛍️ חנות Trendsloop: live = כסף אמיתי, sandbox = ניסיון (ריק = live)' },
+  { key: 'trendsloop.bit', label: '🛍️ חנות Trendsloop: תשלום בביט ללקוחות בישראל. מספר הטלפון שמקבל את הכסף (0501234567) או קישור תשלום (https://...). ריק = בלי כפתור ביט' },
   { key: 'server.domain', label: 'הדומיין הראשי של SiteUp (למשל siteup.co.il). כל אתר יקבל כתובת <שם>.הדומיין. לפני השמירה צריך רשומות A ל-@ ול-* שמצביעות על השרת' },
   { key: 'home.sites', label: 'אתרי לקוחות שיוצגו באתר של SiteUp ב"אתרים שבנינו" (שמות האתרים מהכתובת, מופרדים בפסיק, למשל amil-klkrim). אתרי הדוגמה מוצגים תמיד' },
   { key: 'server.ip', label: 'כתובת IP של השרת (לחיבור דומיינים; ריק = אוטומטי)' },
