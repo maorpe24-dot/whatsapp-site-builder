@@ -357,7 +357,7 @@ test('a product from an AliExpress link: price + 30%, both languages, sold at ou
   assert.deepEqual((await A.addFromLink({ text: 'https://www.aliexpress.com/item/1005000000003.html' }, { rate, get, describe: listing() })).need, ['price']);
   const shut = async () => new Response('no', { status: 403 });
   assert.deepEqual((await A.addFromLink({ text: 'https://www.aliexpress.com/item/1005000000003.html' }, { rate, get: shut, describe: listing() })).need, ['price', 'page']);
-  assert.equal((await A.addFromLink({ text: '₪20 https://www.aliexpress.com/item/1005000000003.html', photos: [jpg] }, { rate, get: shut, describe: listing() })).item.status, 'live');
+  assert.equal((await A.addFromLink({ text: '₪20 https://www.aliexpress.com/item/1005000000003.html', photos: [jpg] }, { rate, get: shut, describe: listing() })).item.kind, 'options'); // choices unknown: waits
   // choices read from screenshots: each at its own cost, an unseen price takes the highest, never below cost
   const g = [{ nameEn: 'Color', nameHe: 'צבע', values: [{ en: 'Black/Gold', he: 'שחור' }, { en: 'White', he: 'לבן' }] }, { nameEn: 'Size', nameHe: 'מידה', values: [{ en: 'S', he: 'S' }, { en: 'L', he: 'L' }] }];
   const s = (await A.addFromLink({ text: '₪20 https://www.aliexpress.com/item/1005000000001.html', shots: [jpg] }, { rate, get, describe: listing({ groups: g, prices: [{ picks: ['Black/Gold', 'S'], amount: 30, currency: 'ILS' }, { picks: ['White', 'S'], amount: 50, currency: 'ILS' }] }) })).item;
@@ -370,4 +370,50 @@ test('a product from an AliExpress link: price + 30%, both languages, sold at ou
   assert.match(A.productsPage({ rate, unitPrice, shopUrl: 'https://x/' }), /צריך תקן/);
   for (const x of A.listAdded()) A.changeAdded(x.id, { action: 'delete' }, rate);
   assert.equal(A.listAdded().length, 0);
+});
+
+test('AliExpress connection: signed like their docs, every choice at its own cost with shipping, nothing guessed', async () => {
+  const { config } = await import('../src/config.js');
+  const Ae = await import('../src/aliexpress.js');
+  const A = await import('../src/trendsloopAdd.js');
+  const { readShip } = await import('../src/trendsloop.js');
+  const sharp = (await import('sharp')).default;
+  const rate = readShip().IL.rate;
+  // the worked example in AliExpress's documentation
+  assert.match(Ae.sign({ app_key: '12345678', code: '3_500102_JxZ05Ux3cnnSSUm6dCxYg6Q26', sign_method: 'sha256', timestamp: '1517820392000' }, 'helloworld', '/auth/token/create'), /^35607762.*4D81$/);
+  Object.assign(config.aliexpress, { appKey: '1', secret: 's' });
+  try {
+    assert.equal(Ae.connection(), null);
+    const jpg = await sharp({ create: { width: 60, height: 60, channels: 3, background: '#33c' } }).jpeg().toBuffer();
+    const sku = (id, color, from, price, stock = 5) => ({ sku_id: id, offer_sale_price: price, sku_price: '99', currency_code: 'USD', sku_available_stock: stock, ae_sku_property_dtos: { ae_sku_property_d_t_o: [{ sku_property_name: 'Color', sku_property_value: 'x', property_value_definition_name: color }, { sku_property_name: 'Ships From', sku_property_value: from }] } });
+    let usShips = true, refreshed = 0;
+    const get = async (u, o) => {
+      if (/alicdn\.com/.test(u)) return new Response(jpg);
+      assert.ok(!u.includes('evil.com'));
+      if (u.includes('/item/')) return new Response('', { status: 403 });
+      const p = new URLSearchParams(o.body);
+      if (u.endsWith('/token/create')) return Response.json({ code: '0', access_token: 'A', refresh_token: 'R', expires_in: 3600, refresh_expires_in: 86400 });
+      if (u.endsWith('/token/refresh')) { refreshed++; return Response.json({ code: '0', access_token: 'B', refresh_token: 'R', expires_in: 864000, refresh_expires_in: 864000 }); }
+      assert.equal(p.get('access_token'), 'B');
+      if (p.get('method') === 'aliexpress.ds.product.get') return Response.json({ aliexpress_ds_product_get_response: { result: { ae_item_base_info_dto: { subject: 'Canvas bag' }, ae_multimedia_info_dto: { image_urls: 'https://ae01.alicdn.com/kf/a.jpg;https://ae01.alicdn.com/kf/b.jpg;https://evil.com/c.jpg' }, ae_item_properties: { ae_item_property: [{ attr_name: 'Material', attr_value: 'Canvas' }] }, ae_item_sku_info_dtos: { ae_item_sku_info_d_t_o: [sku('1', 'black', 'China', '10'), sku('2', 'Black#2', 'China', '12'), sku('3', 'Red', 'China', '9', 0)] } } } });
+      const q = JSON.parse(p.get('queryDeliveryReq'));
+      if (q.shipToCountry === 'US' && !usShips) return Response.json({ aliexpress_ds_freight_query_response: { result: { success: false } } });
+      return Response.json({ aliexpress_ds_freight_query_response: { result: { delivery_options: { delivery_option_d_t_o: [{ shipping_fee_cent: q.shipToCountry === 'US' ? '3.00' : '1.00', shipping_fee_currency: 'USD', shipping_fee_format: q.shipToCountry === 'US' ? 'US $3.00' : 'US $1.00' }, { shipping_fee_cent: '20', shipping_fee_currency: 'USD' }] } } } });
+    };
+    await Ae.connect('c', get);
+    assert.ok(Ae.connection());
+    const describe = async ({ groups, facts }) => { assert.deepEqual([groups, facts], [[{ name: 'Color', values: ['black', 'Black#2'] }], ['Material: Canvas']]); return { titleEn: 'Canvas Bag', titleHe: 'תיק קנבס', linesEn: ['Canvas'], linesHe: ['קנבס'], category: 'bags', groups: [{ nameEn: 'Color', nameHe: 'צבע', values: [{ en: 'Black', he: 'שחור' }, { en: 'Dark Black', he: 'שחור כהה' }] }], prices: [], hold: false, holdReason: '' }; };
+    const opt = { rate, get, describe, api: (id) => Ae.getProduct(id, ['IL', 'US'], get) }, text = 'https://www.aliexpress.com/item/1005000000009.html';
+    const first = await A.addFromLink({ text }, opt), { item } = first;
+    assert.ok(item, JSON.stringify(first));
+    const usd = (n) => A.sellPrice({ amount: n, currency: 'USD' }, rate) / 100;
+    assert.equal(refreshed, 1); // a token about to end is renewed once
+    assert.deepEqual([item.status, item.p.i.length, item.he.v.Black], ['live', 2, 'שחור']);
+    assert.deepEqual(item.p.v, [[['Black'], usd(13), 0, 1], [['Dark Black'], usd(15), 0, 1]]);
+    usShips = false;
+    const h = (await A.addFromLink({ text }, opt)).item;
+    assert.deepEqual([h.status, h.kind], ['held', 'shipping']);
+    assert.match((await A.addFromLink({ text }, { ...opt, api: async () => { throw Object.assign(new Error('x'), { code: 'login' }); } })).error, /לחבר מחדש/);
+    A.changeAdded(item.id, { action: 'delete' }, rate);
+  } finally { Object.assign(config.aliexpress, { appKey: '', secret: '' }); }
 });
