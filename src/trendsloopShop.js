@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
 import { config } from './config.js';
+import { accountsRouter, currentUser, countUsers } from './trendsloopAccounts.js';
 
 /**
  * Trendsloop checkout: PayPal payment and order storage.
@@ -60,6 +61,11 @@ export function listOrders() {
   try { names = fs.readdirSync(dir()).filter((f) => f.endsWith('.json')); } catch {}
   return names.map((f) => loadOrder(f.slice(0, -5))).filter((o) => o && o.status !== 'draft').sort((a, b) => String(b.paidAt || b.at).localeCompare(String(a.paidAt || a.at)));
 }
+/** What a customer sees of their own orders. */
+export const ordersOf = (userId) => listOrders().filter((o) => o.customer === userId).map((o) => ({
+  no: o.no, at: o.paidAt, total: o.total, status: o.status === 'pending' ? 'pending' : o.shipped ? 'shipped' : 'paid', tracking: o.tracking || '',
+  lines: o.lines.map((l) => ({ h: l.h, title: l.title, options: l.options, q: l.q, cents: l.cents })), ship: shipText(o.ship) }));
+
 /** Checkouts that were opened and never paid. A draft whose capture we tried is kept: it may have been paid. */
 export function deleteOldDrafts(now = Date.now()) {
   let n = 0, names = [];
@@ -150,9 +156,13 @@ export function shopRouter({ catalog, ship, notify = async () => {}, call = fetc
   r.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   r.get('/config', (_req, res) => res.json(paypalOn() ? { on: true, clientId: config.paypal.clientId, currency: 'USD' } : { on: false }));
 
+  r.use(accountsRouter({ orders: ordersOf, released: (id) => { for (const o of listOrders()) if (o.customer === id) saveOrder({ ...o, customer: null }); } }));
+
   r.post('/order', express.json({ limit: '20kb' }), async (req, res) => {
     if (!paypalOn()) return res.status(503).json({ error: 'closed' });
     if (!allow(req.ip || '')) return res.status(429).json({ error: 'busy' });
+    const user = currentUser(req);
+    if (!user) return res.status(401).json({ error: 'signin' });
     const country = req.body?.country ?? 'US';
     if (typeof country !== 'string' || !Object.hasOwn(ship, country)) return res.status(400).json({ error: 'country' });
     const priced = priceItems(req.body?.items, catalog, ship[country]);
@@ -170,7 +180,7 @@ export function shopRouter({ catalog, ship, notify = async () => {}, call = fetc
         application_context: { brand_name: 'Trendsloop', shipping_preference: 'GET_FROM_FILE', user_action: 'PAY_NOW' },
       } });
       if (!goodId(d.id)) throw new Error('PayPal: no order id');
-      saveOrder({ id: d.id, no, status: 'draft', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total, country });
+      saveOrder({ id: d.id, no, status: 'draft', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total, country, customer: user.id, account: user.email });
       res.json({ id: d.id });
     } catch (e) {
       console.error('trendsloop order', e.message);
@@ -217,18 +227,20 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const shipText = (s) => (s ? [s.name, s.address_line_1, s.address_line_2, [s.admin_area_2, s.admin_area_1, s.postal_code].filter(Boolean).join(', '), s.country_code].filter(Boolean) : []);
 
 /** The owner's order list. */
-export function ordersPage(check = null) {
+export function ordersPage(check = null, note = '') {
   const list = listOrders();
   const state = (o) => (o.status === 'pending' ? '⏳ PayPal עוד מעכב את הכסף, לא לשלוח' : o.amountOk === false ? '⚠️ הסכום לא תואם, לבדוק ב-PayPal' : o.shipped ? '📦 נשלח' : '✅ שולם, צריך להזמין מהספק');
   return `<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הזמנות Trendsloop</title>
-<style>body{font:16px/1.5 system-ui;margin:0;background:#fff4fa;color:#3a0524}main{max-width:760px;margin:auto;padding:20px}article{background:#fff;border:1px solid #f3c6de;border-radius:14px;padding:16px;margin:14px 0}[dir=ltr]{text-align:left}button{font:inherit;padding:10px 18px;border:0;border-radius:10px;background:#3a0524;color:#fff}ul{margin:8px 0;padding:0 20px}</style>
+<style>body{font:16px/1.5 system-ui;margin:0;background:#fff4fa;color:#3a0524}main{max-width:760px;margin:auto;padding:20px}article{background:#fff;border:1px solid #f3c6de;border-radius:14px;padding:16px;margin:14px 0}[dir=ltr]{text-align:left}input{font:inherit;padding:9px;border:1px solid #c98aac;border-radius:10px;max-width:100%}button{font:inherit;padding:10px 18px;border:0;border-radius:10px;background:#3a0524;color:#fff}ul{margin:8px 0;padding:0 20px}</style>
 <main><p><a href="/admin">חזרה לניהול</a></p><h1>הזמנות Trendsloop</h1>
 ${check ? `<p><b>${esc(check.text)}</b></p>` : ''}${lastError && check?.ok ? `<p>השגיאה האחרונה מ-PayPal: <span dir="ltr">${esc(lastError.text)}</span></p>` : ''}
 <p>${paypalOn() ? `מפתחות PayPal מוגדרים${mode() === 'sandbox' ? ' <b>(מצב ניסיון, בלי כסף אמיתי)</b>' : ''}` : '⚠️ עדיין לא הוזנו מפתחות PayPal ב<a href="/admin/settings">הגדרות</a>, ולכן אי אפשר לשלם באתר.'}</p>
 ${list.map((o) => `<article><b>${esc(o.no)}</b> · $${money(o.total)} · ${esc(new Date(o.paidAt).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }))}<br>${state(o)}
 <ul dir="ltr">${o.lines.map((l) => `<li>${l.q} × ${esc(l.title)}${l.options.length ? ` (${esc(l.options.join(', '))})` : ''}</li>`).join('')}${o.shipping ? `<li>Shipping $${money(o.shipping)}</li>` : ''}</ul>
-<p dir="ltr">${shipText(o.ship).map(esc).join('<br>')}<br>${esc(o.buyer?.email)}</p>
-<form method="post" action="/admin/trendsloop/${esc(o.id)}/shipped"><button>${o.shipped ? 'לבטל סימון "נשלח"' : 'לסמן שנשלח'}</button></form></article>`).join('') || '<p>עוד אין הזמנות.</p>'}</main></html>`;
+<p dir="ltr">${shipText(o.ship).map(esc).join('<br>')}<br>${esc(o.buyer?.email)}${o.account && o.account !== o.buyer?.email ? `<br>Account: ${esc(o.account)}` : ''}</p>
+<form method="post" action="/admin/trendsloop/${esc(o.id)}/shipped">${o.shipped ? `<p>מספר מעקב: <span dir="ltr">${esc(o.tracking || 'אין')}</span></p><button>לבטל סימון "נשלח"</button>` : '<label>מספר מעקב (הלקוח יראה אותו בחשבון שלו) <input name="tracking" dir="ltr" maxlength="60"></label> <button>לסמן שנשלח</button>'}</form></article>`).join('') || '<p>עוד אין הזמנות.</p>'}
+<article><b>לקוחות רשומים: ${countUsers()}</b><p>לקוח ששכח סיסמה כותב לך במייל. ודא שהוא כותב מאותה כתובת שבה נרשם, הקלד אותה כאן, ושלח לו את הסיסמה הזמנית.</p>
+<form method="post" action="/admin/trendsloop/reset"><input name="email" type="email" dir="ltr" required placeholder="email"> <button>ליצור סיסמה זמנית</button></form>${note ? `<p><b dir="auto">${esc(note)}</b></p>` : ''}</article></main></html>`;
 }
 
 /** What the owner gets on WhatsApp when an order comes in. */

@@ -101,8 +101,16 @@ async function shop(fake, run) {
   const alerts = [];
   const server = express().use('/', trendsloopRouter({ call: fake.call, notify: async (o) => { alerts.push(o); } })).listen(0);
   const base = `http://localhost:${server.address().port}`;
-  const post = async (u, b) => { const r = await fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }); const d = await r.json(); return { ...d, status: d.no ? d.status : r.status, http: r.status }; };
-  try { await run({ base, post, alerts }); } finally { server.close(); Object.assign(config.paypal, { clientId: '', secret: '', env: 'live' }); }
+  let cookie = '';
+  const post = async (u, b, h = {}) => { const r = await fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json', cookie, ...h }, body: JSON.stringify(b || {}) }); const d = await r.json(); return { ...d, status: d.no ? d.status : r.status, http: r.status }; };
+  const signup = async (email) => {
+    const r = await fetch(`${base}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Ann', email, password: 'long enough' }) });
+    assert.equal(r.status, 200);
+    cookie = r.headers.get('set-cookie').split(';')[0];
+    return cookie;
+  };
+  await signup(`buyer${Math.random()}@example.com`);
+  try { await run({ base, post, alerts, signup }); } finally { server.close(); Object.assign(config.paypal, { clientId: '', secret: '', env: 'live' }); }
 }
 const necklace = async () => { const { readCatalog } = await import('../src/trendsloop.js'); const p = readCatalog().get('zircon-layered-pendant-necklace'); return { p, v: p.v.find((x) => x[3]) }; };
 
@@ -168,6 +176,57 @@ test('checkout: bad items, other countries and lost answers', async () => {
   await shop(fakePayPal({ capture: 'PENDING' }), async ({ post }) => {
     const o = await post('/api/order', { items: [item] });
     assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'pending');
+  });
+});
+
+test('accounts: sign up, sign in, own orders only, sign out, delete', async () => {
+  const { p, v } = await necklace();
+  const item = { h: p.h, s: v[0], q: 1 };
+  await shop(fakePayPal(), async ({ base, post, signup }) => {
+    const { saveOrder, loadOrder } = await import('../src/trendsloopShop.js');
+    const { temporaryPassword } = await import('../src/trendsloopAccounts.js');
+    const as = async (cookie, u) => (await fetch(base + u, { headers: { cookie } })).json();
+    const res = await fetch(`${base}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'Dana@Example.com ', password: 'password1' }) });
+    assert.match(res.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
+    const dana = res.headers.get('set-cookie').split(';')[0];
+    const o = await post('/api/order', { items: [item] }, { cookie: dana });
+    assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'paid');
+    saveOrder({ ...loadOrder(o.id), shipped: 'x', tracking: 'TRK1' });
+    const mine = await as(dana, '/api/orders');
+    assert.deepEqual([mine.orders.length, mine.orders[0].status, mine.orders[0].tracking], [1, 'shipped', 'TRK1']);
+    const other = await signup('other@example.com');
+    assert.equal((await as(other, '/api/orders')).orders.length, 0);
+    // nobody signed in: no order, no list
+    assert.deepEqual(await post('/api/order', { items: [item] }, { cookie: '' }).then((x) => [x.http, x.error]), [401, 'signin']);
+    assert.equal((await as('', '/api/orders')).error, 'signin');
+    assert.equal((await as('ts_session=' + 'a'.repeat(64), '/api/me')).user, null);
+    // refused: used email, weak password, bad email, wrong password, another site's page
+    assert.equal((await post('/api/signup', { email: 'dana@example.com', password: 'password2' })).http, 409);
+    assert.equal((await post('/api/signup', { email: 'x@example.com', password: 'short' })).error, 'password');
+    assert.equal((await post('/api/signup', { email: 'nope', password: 'password2' })).error, 'email');
+    assert.equal((await post('/api/login', { email: 'dana@example.com', password: 'password2' })).http, 401);
+    assert.equal((await post('/api/login', { email: 'dana@example.com', password: 'password1' }, { origin: 'https://evil.example' })).http, 403);
+    assert.equal((await post('/api/login', { email: 'DANA@example.com', password: 'password1' })).user.email, 'dana@example.com');
+    // the store of passwords and sessions holds nothing usable
+    const dump = JSON.stringify([db.settingsWithPrefix('shopuser:'), db.settingsWithPrefix('shopsession:')]);
+    assert.ok(!dump.includes('password1') && !dump.includes(dana.split('=')[1]));
+    // forgotten password: the owner makes a temporary one, old sessions end
+    const temp = await temporaryPassword('dana@example.com');
+    assert.equal((await as(dana, '/api/me')).user, null);
+    assert.equal(await temporaryPassword('unknown@example.com'), null);
+    const again = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'dana@example.com', password: temp }) });
+    const dana2 = again.headers.get('set-cookie').split(';')[0];
+    assert.equal((await as(dana2, '/api/orders')).orders.length, 1);
+    assert.equal((await post('/api/delete-account', { password: 'wrong one' }, { cookie: dana2 })).http, 401);
+    assert.equal((await post('/api/delete-account', { password: temp }, { cookie: dana2 })).http, 200);
+    assert.equal((await as(dana2, '/api/me')).user, null);
+    assert.equal(loadOrder(o.id).customer, null); // the order record itself stays
+    // signing out ends the session on the server too
+    await post('/api/logout', {}, { cookie: other });
+    assert.equal((await as(other, '/api/me')).user, null);
+    // guessing passwords is cut off
+    let last; for (let i = 0; i < 12; i++) last = await post('/api/login', { email: 'victim@example.com', password: `guess ${i} x` });
+    assert.equal(last.http, 429);
   });
 });
 
