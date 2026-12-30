@@ -178,8 +178,8 @@ header .wrap{flex-wrap:wrap;height:auto;padding-block:10px 6px;gap:6px 16px}.log
 <script>{
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const P=JSON.parse($('data').textContent),POL=JSON.parse($('pol').textContent),by=Object.fromEntries(P.map(p=>[p.h,p]));
-const IMG='https://cdn.shopify.com/s/files/1/0872/6849/1352/files/';
-const im=(f,w)=>esc(f.startsWith('http')?f:IMG+f+(f.includes('?')?'&':'?')+'width='+w);
+const IMG='img/'; // our own copies, served by src/trendsloop.js
+const im=(f,w)=>esc(IMG+f.split('?')[0]+'?width='+w);
 {const i=P.findIndex(p=>p.h==='zircon-layered-pendant-necklace');P.unshift(...P.splice(i,1))}
 const mod=(a,n)=>((a%n)+n)%n;
 const $$=n=>'$'+n.toFixed(2);

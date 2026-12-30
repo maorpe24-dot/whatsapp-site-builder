@@ -37,6 +37,7 @@ import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
 import { englishRouter } from './english.js';
+import { trendsloopRouter, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
 import { voiceFile } from './leadMessages.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
@@ -119,7 +120,7 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // ---------- Trendsloop: draft of the owner's own online store (one static page), on the main address only ----------
   app.get('/trendsloop', (req, res, next) => (req.originalUrl === '/trendsloop' ? res.redirect(301, '/trendsloop/') : next()));
-  const trendsloop = express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'trendsloop'), { maxAge: 0 });
+  const trendsloop = trendsloopRouter();
   app.use('/trendsloop', (req, res, next) => {
     const host = req.hostname?.toLowerCase();
     if (host && host !== 'localhost' && ourHost(host) !== '') return next();
@@ -1178,4 +1179,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   createApp().listen(config.port, () => console.log(`site-bot listening on :${config.port}`));
   // Example sites for the homepage (needs stock photos); missing ones are built in the background.
   setTimeout(() => ensureDemoSites().then((n) => n && console.log(`built ${n} demo sites`)).catch((e) => console.error('demo sites failed', e.message)), 5000);
+  // Our own copies of the Trendsloop product photos: only missing ones are fetched, so later starts do nothing.
+  setTimeout(() => copyTrendsloopPhotos().catch((e) => console.error('trendsloop photos', e.message)), 8000);
 }
