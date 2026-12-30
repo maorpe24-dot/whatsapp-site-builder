@@ -72,7 +72,7 @@ export function deleteOldDrafts(now = Date.now()) {
 }
 
 /** [{h, s, q}] from the browser -> priced lines from the catalog, or null when anything doesn't add up. */
-export function priceItems(items, catalog) {
+export function priceItems(items, catalog, ship = { cents: 0 }) {
   if (!Array.isArray(items) || !items.length || items.length > MAX_LINES) return null;
   const lines = [];
   for (const it of items) {
@@ -83,10 +83,13 @@ export function priceItems(items, catalog) {
     if (!v || !v[3] || !Number.isInteger(q) || q < 1 || q > MAX_QTY) return null;
     lines.push({ h: p.h, title: p.t, options: opts, q, cents: Math.round(v[1] * 100) });
   }
-  return { lines, total: lines.reduce((a, l) => a + l.cents * l.q, 0) };
+  const goods = lines.reduce((a, l) => a + l.cents * l.q, 0);
+  const shipping = ship.free && goods >= ship.free ? 0 : ship.cents;
+  return { lines, goods, shipping, total: goods + shipping };
 }
 
-export function shopRouter({ catalog, notify = async () => {}, call = fetch } = {}) {
+/** ship: { US: { name, cents, free } } - countries we deliver to, the price, and from what sum it is free. */
+export function shopRouter({ catalog, ship, notify = async () => {}, call = fetch } = {}) {
   let token = { value: '', until: 0, key: '' };
   async function accessToken() {
     const key = `${mode()}|${config.paypal.clientId}|${config.paypal.secret}`;
@@ -150,7 +153,9 @@ export function shopRouter({ catalog, notify = async () => {}, call = fetch } = 
   r.post('/order', express.json({ limit: '20kb' }), async (req, res) => {
     if (!paypalOn()) return res.status(503).json({ error: 'closed' });
     if (!allow(req.ip || '')) return res.status(429).json({ error: 'busy' });
-    const priced = priceItems(req.body?.items, catalog);
+    const country = req.body?.country ?? 'US';
+    if (typeof country !== 'string' || !Object.hasOwn(ship, country)) return res.status(400).json({ error: 'country' });
+    const priced = priceItems(req.body?.items, catalog, ship[country]);
     if (!priced) return res.status(400).json({ error: 'items' });
     const no = `T${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const usd = (c) => ({ currency_code: 'USD', value: money(c) });
@@ -159,13 +164,13 @@ export function shopRouter({ catalog, notify = async () => {}, call = fetch } = 
         intent: 'CAPTURE',
         purchase_units: [{
           custom_id: no, description: 'Trendsloop order',
-          amount: { ...usd(priced.total), breakdown: { item_total: usd(priced.total) } },
+          amount: { ...usd(priced.total), breakdown: { item_total: usd(priced.goods), shipping: usd(priced.shipping) } },
           items: priced.lines.map((l) => ({ name: l.title.slice(0, 127), description: l.options.join(', ').slice(0, 127) || undefined, quantity: String(l.q), unit_amount: usd(l.cents), category: 'PHYSICAL_GOODS' })),
         }],
         application_context: { brand_name: 'Trendsloop', shipping_preference: 'GET_FROM_FILE', user_action: 'PAY_NOW' },
       } });
       if (!goodId(d.id)) throw new Error('PayPal: no order id');
-      saveOrder({ id: d.id, no, status: 'draft', at: new Date().toISOString(), lines: priced.lines, total: priced.total });
+      saveOrder({ id: d.id, no, status: 'draft', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total, country });
       res.json({ id: d.id });
     } catch (e) {
       console.error('trendsloop order', e.message);
@@ -184,8 +189,8 @@ export function shopRouter({ catalog, notify = async () => {}, call = fetch } = 
       const before = await paypal('GET', `/v2/checkout/orders/${order.id}`);
       if (before.status === 'COMPLETED') { const o = markPaid(order, before); if (o) return done(o); }
       const pu = before.purchase_units?.[0];
-      // We ship to the United States only. Checked before any money moves.
-      if (pu?.shipping?.address?.country_code !== 'US') return res.status(422).json({ error: 'country' });
+      // The shipping price was set for one country, so the address must be there. Checked before any money moves.
+      if (pu?.shipping?.address?.country_code !== (order.country || 'US')) return res.status(422).json({ error: 'country' });
       if (pu.amount?.currency_code !== 'USD' || pu.amount?.value !== money(order.total)) return res.status(409).json({ error: 'amount' });
       order.tried = new Date().toISOString();
       order.ship = { name: pu.shipping.name?.full_name || '', ...pu.shipping.address };
@@ -221,7 +226,7 @@ export function ordersPage(check = null) {
 ${check ? `<p><b>${esc(check.text)}</b></p>` : ''}${lastError && check?.ok ? `<p>השגיאה האחרונה מ-PayPal: <span dir="ltr">${esc(lastError.text)}</span></p>` : ''}
 <p>${paypalOn() ? `מפתחות PayPal מוגדרים${mode() === 'sandbox' ? ' <b>(מצב ניסיון, בלי כסף אמיתי)</b>' : ''}` : '⚠️ עדיין לא הוזנו מפתחות PayPal ב<a href="/admin/settings">הגדרות</a>, ולכן אי אפשר לשלם באתר.'}</p>
 ${list.map((o) => `<article><b>${esc(o.no)}</b> · $${money(o.total)} · ${esc(new Date(o.paidAt).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }))}<br>${state(o)}
-<ul dir="ltr">${o.lines.map((l) => `<li>${l.q} × ${esc(l.title)}${l.options.length ? ` (${esc(l.options.join(', '))})` : ''}</li>`).join('')}</ul>
+<ul dir="ltr">${o.lines.map((l) => `<li>${l.q} × ${esc(l.title)}${l.options.length ? ` (${esc(l.options.join(', '))})` : ''}</li>`).join('')}${o.shipping ? `<li>Shipping $${money(o.shipping)}</li>` : ''}</ul>
 <p dir="ltr">${shipText(o.ship).map(esc).join('<br>')}<br>${esc(o.buyer?.email)}</p>
 <form method="post" action="/admin/trendsloop/${esc(o.id)}/shipped"><button>${o.shipped ? 'לבטל סימון "נשלח"' : 'לסמן שנשלח'}</button></form></article>`).join('') || '<p>עוד אין הזמנות.</p>'}</main></html>`;
 }
