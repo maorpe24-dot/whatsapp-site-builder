@@ -38,6 +38,7 @@ import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
 import { englishRouter } from './english.js';
 import { trendsloopRouter, shopHost, isShopHost, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
+import { temporaryPassword, deleteOldSessions } from './trendsloopAccounts.js';
 import { ordersPage, checkPaypal, orderAlert, loadOrder, saveOrder, deleteOldDrafts } from './trendsloopShop.js';
 import { voiceFile } from './leadMessages.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
@@ -72,7 +73,7 @@ export function createApp({ io = whatsappIO } = {}) {
   // trendsloop.com: answered here, before anything of SiteUp (admin included) can be reached on that domain.
   const trendsloop = trendsloopRouter({ notify: (o) => alertOwner(io, orderAlert(o)) });
   app.use(shopHost(trendsloop));
-  setInterval(() => deleteOldDrafts(), 864e5).unref();
+  setInterval(() => { deleteOldDrafts(); deleteOldSessions(); }, 864e5).unref();
 
   // ---------- serve customer sites by Host header ----------
   app.use((req, res, next) => {
@@ -572,9 +573,14 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // ---------- Trendsloop orders ----------
   app.get('/admin/trendsloop', adminAuth, async (_req, res) => res.set('Cache-Control', 'no-store').send(ordersPage(await checkPaypal())));
-  app.post('/admin/trendsloop/:id/shipped', adminAuth, (req, res) => {
+  app.post('/admin/trendsloop/reset', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
+    const pass = await temporaryPassword(req.body?.email);
+    res.set('Cache-Control', 'no-store').send(ordersPage(await checkPaypal(), pass ? `סיסמה זמנית: ${pass}` : 'אין לקוח רשום עם הכתובת הזו.'));
+  });
+  app.post('/admin/trendsloop/:id/shipped', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
     const o = loadOrder(req.params.id);
     if (!o || o.status === 'draft') return res.sendStatus(404);
+    o.tracking = o.shipped ? '' : String(req.body?.tracking || '').trim().slice(0, 60);
     o.shipped = o.shipped ? null : new Date().toISOString();
     saveOrder(o);
     res.redirect('/admin/trendsloop');
