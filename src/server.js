@@ -117,6 +117,16 @@ export function createApp({ io = whatsappIO } = {}) {
     return english(req, res, next);
   });
 
+  // ---------- Trendsloop: draft of the owner's own online store (one static page), on the main address only ----------
+  app.get('/trendsloop', (req, res, next) => (req.originalUrl === '/trendsloop' ? res.redirect(301, '/trendsloop/') : next()));
+  const trendsloop = express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'trendsloop'), { maxAge: 0 });
+  app.use('/trendsloop', (req, res, next) => {
+    const host = req.hostname?.toLowerCase();
+    if (host && host !== 'localhost' && ourHost(host) !== '') return next();
+    res.set('X-Robots-Tag', 'noindex'); // a draft: not for Google yet
+    return trendsloop(req, res, next);
+  });
+
   // The owner taps "from your WhatsApp" in an alert: their chat with the contact opens with a welcome message ready.
   app.get('/w/:phone/:sig', (req, res) => {
     const { phone, sig } = req.params;
