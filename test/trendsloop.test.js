@@ -422,3 +422,19 @@ test('no crossed-out prices: the store never sold at them', async () => {
   const { readCatalog } = await import('../src/trendsloop.js');
   for (const p of readCatalog().values()) for (const v of p.v) assert.ok(!(v[2] > 0), p.h);
 });
+
+test('a product the owner took down leaves the site once, and he can publish it again', async () => {
+  const A = await import('../src/trendsloopAdd.js');
+  const { config } = await import('../src/config.js');
+  const fs = await import('node:fs'), path = await import('node:path');
+  const f = path.join(config.dataDir, 'trendsloop-products.json');
+  const x = (id) => ({ id, status: 'live', approvedAt: 'x', p: { h: `ali-${id}` } });
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.writeFileSync(f, JSON.stringify([x('4000115792776'), x('1')]));
+  assert.equal(A.takeDown(), 1);
+  assert.deepEqual(A.liveAdded().map((y) => y.id), ['1']);
+  A.changeAdded('4000115792776', { action: 'approve' }, 3);
+  assert.equal(A.takeDown(), 0);
+  assert.equal(A.liveAdded().length, 2);
+  fs.rmSync(f);
+});

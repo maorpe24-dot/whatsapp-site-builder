@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { shopRouter } from './trendsloopShop.js';
-import { findAdded, isAddedPhoto, listAdded, withAdded } from './trendsloopAdd.js';
+import { findAdded, isAddedPhoto, listAdded, takeDown, withAdded } from './trendsloopAdd.js';
 
 /**
  * Trendsloop: the owner's own online store (one static page), at trendsloop.com and at /trendsloop on the main address.
@@ -79,6 +79,7 @@ export const readHebrew = (html = fs.readFileSync(path.join(ASSETS, 'index.html'
 export function trendsloopRouter({ get = fetch, call = fetch, notify } = {}) {
   const r = express.Router();
   // The page's own products, plus those the owner added from a link (they change while we run).
+  try { takeDown(); } catch (e) { console.error('trendsloop take down', e.message); }
   const own = readCatalog(), he = readHebrew();
   const catalog = { get: (h) => own.get(h) || findAdded(h)?.p };
   const hebrew = new Proxy(he, { get: (t, h) => t[h] ?? findAdded(h)?.he.t });

@@ -223,6 +223,19 @@ export function changeAdded(id, { action, price } = {}, rate) {
   return x;
 }
 
+/** Products the owner asked to take off the site (30 Dec 2026: a wall switch with no Israeli standard approval). Done once; he can still publish it again. */
+const TAKE_DOWN = ['4000115792776'];
+export function takeDown(ids = TAKE_DOWN) {
+  const list = listAdded().map((x) => structuredClone(x)), hit = list.filter((x) => ids.includes(x.id) && !x.takenDown);
+  if (!hit.length) return 0;
+  for (const x of hit) {
+    Object.assign(x, { takenDown: new Date().toISOString(), status: 'held', kind: 'approval', why: 'הורדת אותו מהאתר. מפסק קיר צריך אישור תקן ישראלי לפני מכירה.' });
+    delete x.approvedAt;
+  }
+  save(list);
+  return hit.length;
+}
+
 // ---------- into the page ----------
 /** The store page with the added products first (they are the newest). */
 export function withAdded(html, added = liveAdded()) {
