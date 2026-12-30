@@ -37,9 +37,10 @@ import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
 import { englishRouter } from './english.js';
-import { trendsloopRouter, shopHost, isShopHost, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
+import { addFromLink, changeAdded, productsPage } from './trendsloopAdd.js';
+import { trendsloopRouter, readShip, SHOP_DOMAIN, shopHost, isShopHost, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
 import { temporaryPassword, deleteOldSessions } from './trendsloopAccounts.js';
-import { ordersPage, checkPaypal, orderAlert, loadOrder, saveOrder, deleteOldDrafts } from './trendsloopShop.js';
+import { unitPrice, ordersPage, checkPaypal, orderAlert, loadOrder, saveOrder, deleteOldDrafts } from './trendsloopShop.js';
 import { voiceFile } from './leadMessages.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
@@ -573,6 +574,20 @@ export function createApp({ io = whatsappIO } = {}) {
 
   // ---------- Trendsloop orders ----------
   app.get('/admin/trendsloop', adminAuth, async (_req, res) => res.set('Cache-Control', 'no-store').send(ordersPage(await checkPaypal())));
+  // Products from an AliExpress link: read, translated, priced at cost + 30% and put on the site.
+  const shopRate = readShip().IL.rate;
+  app.get('/admin/trendsloop/products', adminAuth, (_req, res) => res.set('Cache-Control', 'no-store').send(productsPage({ rate: shopRate, unitPrice, shopUrl: `https://${SHOP_DOMAIN}/?lang=he&to=IL` })));
+  app.post('/admin/trendsloop/products', adminAuth, express.json({ limit: '30mb' }), async (req, res) => {
+    const { text, price, options, photos } = req.body || {};
+    try {
+      const pics = (Array.isArray(photos) ? photos : []).filter((x) => typeof x === 'string').slice(0, 8).map((x) => Buffer.from(x, 'base64'));
+      res.json(await addFromLink({ text, price: price || '', options: options || '', photos: pics }, { rate: shopRate }));
+    } catch (e) { console.error('trendsloop add', e.message); res.status(500).json({ error: 'משהו השתבש בשרת. לנסות שוב.' }); }
+  });
+  app.post('/admin/trendsloop/products/:id', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const x = changeAdded(req.params.id, req.body, shopRate);
+    res.redirect(`/admin/trendsloop/products${x && req.body?.action !== 'delete' ? `#p${x.id}` : ''}`);
+  });
   app.post('/admin/trendsloop/reset', adminAuth, express.urlencoded({ extended: false }), async (req, res) => {
     const pass = await temporaryPassword(req.body?.email);
     res.set('Cache-Control', 'no-store').send(ordersPage(await checkPaypal(), pass ? `סיסמה זמנית: ${pass}` : 'אין לקוח רשום עם הכתובת הזו.'));

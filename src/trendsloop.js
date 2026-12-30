@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { shopRouter } from './trendsloopShop.js';
+import { findAdded, isAddedPhoto, listAdded, withAdded } from './trendsloopAdd.js';
 
 /**
  * Trendsloop: the owner's own online store (one static page), at trendsloop.com and at /trendsloop on the main address.
@@ -77,16 +78,21 @@ export const readHebrew = (html = fs.readFileSync(path.join(ASSETS, 'index.html'
 
 export function trendsloopRouter({ get = fetch, call = fetch, notify } = {}) {
   const r = express.Router();
-  r.use('/api', shopRouter({ catalog: readCatalog(), ship: readShip(), hebrew: readHebrew(), notify, call }));
+  // The page's own products, plus those the owner added from a link (they change while we run).
+  const own = readCatalog(), he = readHebrew();
+  const catalog = { get: (h) => own.get(h) || findAdded(h)?.p };
+  const hebrew = new Proxy(he, { get: (t, h) => t[h] ?? findAdded(h)?.he.t });
+  r.use('/api', shopRouter({ catalog, ship: readShip(), hebrew, notify, call }));
   r.get('/img/status', (_req, res) => res.set('Cache-Control', 'no-store').json(imageStatus()));
   r.get('/img/:name', async (req, res) => {
     const { name } = req.params;
     const w = Number(req.query.width);
-    if (!FILES.has(name) || !WIDTHS.has(w)) return res.sendStatus(404);
+    const added = isAddedPhoto(name) && saved(origFile(name));
+    if (!(FILES.has(name) || added) || !WIDTHS.has(w)) return res.sendStatus(404);
     try {
       const out = path.join(dir(), String(w), `${name}.webp`);
       if (!saved(out)) {
-        const orig = await copyOne(name, get);
+        const orig = added ? origFile(name) : await copyOne(name, get);
         await writeSafe(out, await sharp(orig).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer());
       }
       res.sendFile(out, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=2592000' } });
@@ -94,6 +100,13 @@ export function trendsloopRouter({ get = fetch, call = fetch, notify } = {}) {
       console.error('trendsloop photo', name, e.message);
       res.set('Cache-Control', 'no-store').sendStatus(502);
     }
+  });
+  const html = fs.readFileSync(path.join(ASSETS, 'index.html'), 'utf8');
+  let page = { from: null, html };
+  r.get(['/', '/index.html'], (_req, res) => {
+    const list = listAdded(); // the same array until something changes
+    if (page.from !== list) page = { from: list, html: withAdded(html) };
+    res.set('Cache-Control', 'no-cache').type('html').send(page.html);
   });
   r.use(express.static(ASSETS, { maxAge: 0 }));
   return r;
