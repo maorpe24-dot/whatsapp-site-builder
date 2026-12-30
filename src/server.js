@@ -38,7 +38,7 @@ import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
 import { englishRouter } from './english.js';
 import { trendsloopRouter, shopHost, isShopHost, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
-import { ordersPage, orderAlert, loadOrder, saveOrder, deleteOldDrafts } from './trendsloopShop.js';
+import { ordersPage, checkPaypal, orderAlert, loadOrder, saveOrder, deleteOldDrafts } from './trendsloopShop.js';
 import { voiceFile } from './leadMessages.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
@@ -571,7 +571,7 @@ export function createApp({ io = whatsappIO } = {}) {
   });
 
   // ---------- Trendsloop orders ----------
-  app.get('/admin/trendsloop', adminAuth, (_req, res) => res.set('Cache-Control', 'no-store').send(ordersPage()));
+  app.get('/admin/trendsloop', adminAuth, async (_req, res) => res.set('Cache-Control', 'no-store').send(ordersPage(await checkPaypal())));
   app.post('/admin/trendsloop/:id/shipped', adminAuth, (req, res) => {
     const o = loadOrder(req.params.id);
     if (!o || o.status === 'draft') return res.sendStatus(404);

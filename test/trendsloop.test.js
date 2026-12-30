@@ -159,6 +159,21 @@ test('checkout: bad items, other countries and lost answers', async () => {
   });
 });
 
+test('PayPal key check names the mistake', async () => {
+  const { config } = await import('../src/config.js');
+  const { checkPaypal } = await import('../src/trendsloopShop.js');
+  const on = (good) => async (url) => (url.includes(good) ? new Response('{"access_token":"x"}') : new Response('{"error":"invalid_client"}', { status: 401 }));
+  assert.equal((await checkPaypal(on('x'))).ok, false);
+  Object.assign(config.paypal, { clientId: 'c', secret: 'hush', env: 'live' });
+  try {
+    assert.equal((await checkPaypal(on('api-m.paypal'))).ok, true);
+    assert.match((await checkPaypal(on('sandbox'))).text, /sandbox/);
+    const bad = await checkPaypal(on('nowhere'));
+    assert.match(bad.text, /401 invalid_client/);
+    assert.doesNotMatch(bad.text, /hush/);
+  } finally { Object.assign(config.paypal, { clientId: '', secret: '', env: 'live' }); }
+});
+
 test('trendsloop.com serves the store only: old links work, SiteUp stays unreachable there', async () => {
   const http = await import('node:http');
   const server = createApp().listen(0);
