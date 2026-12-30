@@ -578,10 +578,10 @@ export function createApp({ io = whatsappIO } = {}) {
   const shopRate = readShip().IL.rate;
   app.get('/admin/trendsloop/products', adminAuth, (_req, res) => res.set('Cache-Control', 'no-store').send(productsPage({ rate: shopRate, unitPrice, shopUrl: `https://${SHOP_DOMAIN}/?lang=he&to=IL` })));
   app.post('/admin/trendsloop/products', adminAuth, express.json({ limit: '30mb' }), async (req, res) => {
-    const { text, price, options, photos } = req.body || {};
+    const { text, price, options, photos, shots } = req.body || {};
     try {
-      const pics = (Array.isArray(photos) ? photos : []).filter((x) => typeof x === 'string').slice(0, 8).map((x) => Buffer.from(x, 'base64'));
-      res.json(await addFromLink({ text, price: price || '', options: options || '', photos: pics }, { rate: shopRate }));
+      const pics = (list) => (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').slice(0, 8).map((x) => Buffer.from(x, 'base64'));
+      res.json(await addFromLink({ text, price: price || '', options: options || '', photos: pics(photos), shots: pics(shots) }, { rate: shopRate }));
     } catch (e) { console.error('trendsloop add', e.message); res.status(500).json({ error: 'משהו השתבש בשרת. לנסות שוב.' }); }
   });
   app.post('/admin/trendsloop/products/:id', adminAuth, express.urlencoded({ extended: false }), (req, res) => {

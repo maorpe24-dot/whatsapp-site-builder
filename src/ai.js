@@ -204,13 +204,13 @@ Reply at the end with JSON only: {"facebook": "https://www.facebook.com/... or e
 // ---------- Trendsloop: a product from its AliExpress title and photos ----------
 const PRODUCT_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['titleEn', 'titleHe', 'linesEn', 'linesHe', 'category', 'optionNameEn', 'optionNameHe', 'options', 'hold', 'holdReason'],
+  required: ['titleEn', 'titleHe', 'linesEn', 'linesHe', 'category', 'groups', 'prices', 'hold', 'holdReason'],
   properties: {
     titleEn: { type: 'string', description: '3-7 words, plain, no brand' }, titleHe: { type: 'string', description: 'שם קצר וטבעי בעברית, 3-7 מילים, בלי מותג' },
     linesEn: { type: 'array', items: { type: 'string' }, description: '3 short facts' }, linesHe: { type: 'array', items: { type: 'string' }, description: 'The same facts in Hebrew, same order and number' },
     category: { type: 'string', enum: ['jewelry', 'bags', 'hair', 'beauty', 'cozy', 'more'] },
-    optionNameEn: { type: 'string', description: 'Color, Size or Style; empty when no options were given' }, optionNameHe: { type: 'string' },
-    options: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['en', 'he'], properties: { en: { type: 'string' }, he: { type: 'string' } } } },
+    groups: { type: 'array', description: 'What the buyer chooses, e.g. Color and Size. Empty when there is nothing to choose', items: { type: 'object', additionalProperties: false, required: ['nameEn', 'nameHe', 'values'], properties: { nameEn: { type: 'string' }, nameHe: { type: 'string' }, values: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['en', 'he'], properties: { en: { type: 'string' }, he: { type: 'string' } } } } } } },
+    prices: { type: 'array', description: 'Only prices readable in the screenshots', items: { type: 'object', additionalProperties: false, required: ['picks', 'amount', 'currency'], properties: { picks: { type: 'array', items: { type: 'string' }, description: 'The English value selected in each group, in group order' }, amount: { type: 'number' }, currency: { type: 'string', enum: ['ILS', 'USD'] } } } },
     hold: { type: 'boolean' }, holdReason: { type: 'string', description: 'בעברית פשוטה, משפט אחד: למה אסור לפרסם בלי לבדוק ומה צריך. ריק אם hold=false' },
   },
 };
@@ -219,17 +219,20 @@ You get a supplier's title (any language, stuffed with keywords) and photos. The
 - Say only what the title or photos show. No invented materials, sizes, certifications, ratings or results. Leave out unproven claims: medical or health effects, "hypoallergenic", "real gold", "sterling silver", UV or waterproof ratings.
 - No brand names, no hype, no emoji, no shipping promises. Hebrew that doesn't address a man or a woman.
 - category: jewelry; bags (also sunglasses and wallets); hair; beauty; cozy (winter clothing, slippers, sleep); more (anything else).
-- options: when the owner lists options, translate each one, same order and number, every English name different. Otherwise empty.
+- groups: when the owner lists options, one group with each of them translated, same order and number, every English name different.
+  When there are screenshots of the AliExpress choice window, list every group and every value you can read in them, joined over all screenshots, without repeats. Leave out greyed out or crossed out values, "Ships from" and quantity. If a value is only a picture, name what the picture shows. Don't guess values you can't see. With neither, groups is empty.
+- prices: for each screenshot that clearly shows which value is selected in every group, give those values and the price to pay now (not the crossed out one, not a coupon price for new customers). Otherwise leave it out.
 - hold=true when selling it needs an approval or is likely unlawful or unsafe without a check: anything that plugs into or is wired to mains electricity (switches, sockets, plugs, chargers, power strips, lamps, heaters), gas, children's toys and baby products, car seats, helmets and protective gear, cosmetics that stay on or go into the body, food and supplements, medical or massage devices with a health claim, lasers, weapons, knives sold as weapons, drones, radio transmitters, e-bikes and scooters, loose lithium batteries, adult products, tobacco and vapes, and copies of known brands, characters or logos. When unsure, hold.`;
 
 /** Returns the listing in both languages, or null when Claude isn't set up or didn't answer properly. */
-export async function describeProduct({ title, options = [], photos = [] }) {
+export async function describeProduct({ title, options = [], photos = [], shots = [] }) {
   if (!config.ai.apiKey) return null;
   try {
-    const images = await Promise.all(photos.map(async (b) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b.toString('base64') } })));
+    const img = (b) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b.toString('base64') } });
+    const images = [...photos.map(img), ...(shots.length ? [{ type: 'text', text: 'Screenshots of the choice window:' }, ...shots.map(img)] : [])];
     const res = await getClient().beta.messages.create({
-      model: config.ai.model, max_tokens: 4000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: PRODUCT_SCHEMA } },
+      model: config.ai.model, max_tokens: 12000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      output_config: { effort: shots.length ? 'medium' : 'low', format: { type: 'json_schema', schema: PRODUCT_SCHEMA } },
       system: PRODUCT_SYSTEM,
       messages: [{ role: 'user', content: [...images, { type: 'text', text: `<supplier_title>${title || '(none, use the photos)'}</supplier_title>\n<options>${options.join(' | ') || 'none'}</options>` }] }],
     });

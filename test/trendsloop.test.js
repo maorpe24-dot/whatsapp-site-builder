@@ -333,7 +333,7 @@ test('a product from an AliExpress link: price + 30%, both languages, sold at ou
     if (u.includes('aliexpress-media.com')) return new Response(jpg);
     throw new Error('no');
   };
-  const listing = (o) => async ({ title, options }) => ({ titleEn: 'Cat Mug', titleHe: 'ספל חתול', linesEn: ['A mug </script><b>'], linesHe: ['ספל'], category: 'more', optionNameEn: options.length ? 'Color' : '', optionNameHe: options.length ? 'צבע' : '', options: options.map((x, i) => ({ en: `C${i}`, he: x })), hold: false, holdReason: '', seen: title, ...o });
+  const listing = (o) => async ({ title, options }) => ({ titleEn: 'Cat Mug', titleHe: 'ספל חתול', linesEn: ['A mug </script><b>'], linesHe: ['ספל'], category: 'more', groups: options.length ? [{ nameEn: 'Color', nameHe: 'צבע', values: options.map((x, i) => ({ en: `C${i}`, he: x })) }] : [], prices: [], hold: false, holdReason: '', seen: title, ...o });
   const r = await A.addFromLink({ text: 'https://a.aliexpress.com/_abc', options: 'שחור, לבן' }, { rate, get, describe: listing() });
   assert.deepEqual([r.item.id, r.item.cost, r.item.status], ['1005000000001', { amount: 51.79, currency: 'ILS' }, 'live']);
   assert.ok(went.every((u) => /aliexpress/.test(u)));
@@ -358,6 +358,15 @@ test('a product from an AliExpress link: price + 30%, both languages, sold at ou
   const shut = async () => new Response('no', { status: 403 });
   assert.deepEqual((await A.addFromLink({ text: 'https://www.aliexpress.com/item/1005000000003.html' }, { rate, get: shut, describe: listing() })).need, ['price', 'page']);
   assert.equal((await A.addFromLink({ text: '₪20 https://www.aliexpress.com/item/1005000000003.html', photos: [jpg] }, { rate, get: shut, describe: listing() })).item.status, 'live');
+  // choices read from screenshots: each at its own cost, an unseen price takes the highest, never below cost
+  const g = [{ nameEn: 'Color', nameHe: 'צבע', values: [{ en: 'Black/Gold', he: 'שחור' }, { en: 'White', he: 'לבן' }] }, { nameEn: 'Size', nameHe: 'מידה', values: [{ en: 'S', he: 'S' }, { en: 'L', he: 'L' }] }];
+  const s = (await A.addFromLink({ text: '₪20 https://www.aliexpress.com/item/1005000000001.html', shots: [jpg] }, { rate, get, describe: listing({ groups: g, prices: [{ picks: ['Black/Gold', 'S'], amount: 30, currency: 'ILS' }, { picks: ['White', 'S'], amount: 50, currency: 'ILS' }] }) })).item;
+  const usd = (n) => A.sellPrice({ amount: n, currency: 'ILS' }, rate) / 100;
+  assert.deepEqual(s.p.v.map((v) => [v[0].join('/'), v[1]]), [['Black-Gold/S', usd(30)], ['Black-Gold/L', usd(50)], ['White/S', usd(50)], ['White/L', usd(50)]]);
+  assert.equal(s.guessed, 2);
+  assert.match((await A.addFromLink({ text: '₪20 https://www.aliexpress.com/item/1005000000001.html', shots: [jpg] }, { rate, get, describe: listing() })).error, /צילומי המסך/);
+  // a wall switch is held even if Claude let it pass
+  assert.equal((await A.addFromLink({ text: '₪20 https://www.aliexpress.com/item/1005000000004.html' }, { rate, get, describe: listing({ titleEn: 'Wi-Fi Smart Touch Light Switch' }) })).item.status, 'held');
   assert.match(A.productsPage({ rate, unitPrice, shopUrl: 'https://x/' }), /צריך תקן/);
   for (const x of A.listAdded()) A.changeAdded(x.id, { action: 'delete' }, rate);
   assert.equal(A.listAdded().length, 0);
