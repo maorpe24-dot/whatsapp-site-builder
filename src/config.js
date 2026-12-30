@@ -34,6 +34,8 @@ export const config = {
     apiKey: env.PHOTOROOM_API_KEY || '',
     studio: env.PHOTOROOM_STUDIO || 'true',
   },
+  // Trendsloop store checkout (src/trendsloopShop.js). env: live, or sandbox for tests without real money.
+  paypal: { clientId: env.PAYPAL_CLIENT_ID || '', secret: env.PAYPAL_SECRET || '', env: env.PAYPAL_ENV || 'live' },
   porkbun: {
     apiKey: env.PORKBUN_API_KEY || '',
     secretKey: env.PORKBUN_SECRET_KEY || '',
@@ -109,6 +111,9 @@ export const EDITABLE = [
   { key: 'pexels.apiKey', label: 'Pexels API key (תמונות מקצועיות לפי תחום העסק, חינם)', secret: true },
   { key: 'photoroom.apiKey', label: 'Photoroom API key (עריכת תמונות מקצועית)', secret: true },
   { key: 'photoroom.studio', label: 'רקע סטודיו AI (true/false, דורש Plus plan)' },
+  { key: 'paypal.clientId', label: '🛍️ חנות Trendsloop: PayPal Client ID (מ-developer.paypal.com, לשונית Live)' },
+  { key: 'paypal.secret', label: '🛍️ חנות Trendsloop: PayPal Secret', secret: true },
+  { key: 'paypal.env', label: '🛍️ חנות Trendsloop: live = כסף אמיתי, sandbox = ניסיון (ריק = live)' },
   { key: 'server.domain', label: 'הדומיין הראשי של SiteUp (למשל siteup.co.il). כל אתר יקבל כתובת <שם>.הדומיין. לפני השמירה צריך רשומות A ל-@ ול-* שמצביעות על השרת' },
   { key: 'home.sites', label: 'אתרי לקוחות שיוצגו באתר של SiteUp ב"אתרים שבנינו" (שמות האתרים מהכתובת, מופרדים בפסיק, למשל amil-klkrim). אתרי הדוגמה מוצגים תמיד' },
   { key: 'server.ip', label: 'כתובת IP של השרת (לחיבור דומיינים; ריק = אוטומטי)' },

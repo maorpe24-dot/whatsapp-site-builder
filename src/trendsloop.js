@@ -4,9 +4,10 @@ import express from 'express';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
+import { shopRouter } from './trendsloopShop.js';
 
 /**
- * Trendsloop: draft of the owner's own online store (one static page) at /trendsloop, on the main address only.
+ * Trendsloop: the owner's own online store (one static page), at trendsloop.com and at /trendsloop on the main address.
  * The product photos came from the old Shopify store. The server copies the originals once into DATA_DIR,
  * so the page keeps its photos after that store is closed, and serves them resized from there.
  * Only the photos listed in images.json can be fetched.
@@ -59,8 +60,18 @@ export function copyAll({ get = fetch, at = 4 } = {}) {
   })().finally(() => { running = null; });
 }
 
-export function trendsloopRouter({ get = fetch } = {}) {
+/** The store's own domain (bare or www). */
+export const SHOP_DOMAIN = (process.env.TRENDSLOOP_DOMAIN || 'trendsloop.com').toLowerCase();
+export const isShopHost = (host) => String(host || '').toLowerCase().replace(/^www\./, '') === SHOP_DOMAIN;
+
+/** Products as the page shows them, so the checkout charges exactly those prices. */
+export function readCatalog(html = fs.readFileSync(path.join(ASSETS, 'index.html'), 'utf8')) {
+  return new Map(JSON.parse(html.match(/id="data">(.*?)<\/script>/s)[1]).map((p) => [p.h, p]));
+}
+
+export function trendsloopRouter({ get = fetch, call = fetch, notify } = {}) {
   const r = express.Router();
+  r.use('/api', shopRouter({ catalog: readCatalog(), notify, call }));
   r.get('/img/status', (_req, res) => res.set('Cache-Control', 'no-store').json(imageStatus()));
   r.get('/img/:name', async (req, res) => {
     const { name } = req.params;
@@ -80,4 +91,16 @@ export function trendsloopRouter({ get = fetch } = {}) {
   });
   r.use(express.static(ASSETS, { maxAge: 0 }));
   return r;
+}
+
+/** trendsloop.com itself: the store and nothing else of SiteUp. Links from the old Shopify store still land in the right place. */
+export function shopHost(router) {
+  return (req, res, next) => {
+    if (!isShopHost(req.hostname)) return next();
+    if (req.hostname.toLowerCase().startsWith('www.') && ['GET', 'HEAD'].includes(req.method)) return res.redirect(301, `https://${SHOP_DOMAIN}${req.originalUrl}`);
+    const old = /^\/(?:collections\/[^/]+\/)?products\/([a-z0-9-]+)\/?$/i.exec(req.path);
+    if (old) return res.redirect(302, `/#p-${old[1].toLowerCase()}`);
+    if (req.path === '/robots.txt') return res.type('text/plain').send('User-agent: *\nAllow: /\n');
+    return router(req, res, () => (['GET', 'HEAD'].includes(req.method) && !/\.[a-z0-9]{1,5}$/i.test(req.path) ? res.redirect(302, '/') : res.status(404).send('Not found')));
+  };
 }
