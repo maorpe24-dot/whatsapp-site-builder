@@ -37,7 +37,8 @@ import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
 import { englishRouter } from './english.js';
-import { trendsloopRouter, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
+import { trendsloopRouter, shopHost, isShopHost, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
+import { ordersPage, orderAlert, loadOrder, saveOrder, deleteOldDrafts } from './trendsloopShop.js';
 import { voiceFile } from './leadMessages.js';
 import { journeyPage, adminPage, simulatorPage, setupPage, loginPage, settingsPage, callerPage, callerLoginPage } from './pages.js';
 
@@ -67,6 +68,11 @@ export function createApp({ io = whatsappIO } = {}) {
     try { if (!validSession(req)) countClick(req); } catch (e) { console.error('click count failed', e.message); }
     res.status(204).end();
   });
+
+  // trendsloop.com: answered here, before anything of SiteUp (admin included) can be reached on that domain.
+  const trendsloop = trendsloopRouter({ notify: (o) => alertOwner(io, orderAlert(o)) });
+  app.use(shopHost(trendsloop));
+  setInterval(() => deleteOldDrafts(), 864e5).unref();
 
   // ---------- serve customer sites by Host header ----------
   app.use((req, res, next) => {
@@ -118,13 +124,12 @@ export function createApp({ io = whatsappIO } = {}) {
     return english(req, res, next);
   });
 
-  // ---------- Trendsloop: draft of the owner's own online store (one static page), on the main address only ----------
+  // ---------- Trendsloop: the owner's own store; a copy on the main address for checking (kept out of Google) ----------
   app.get('/trendsloop', (req, res, next) => (req.originalUrl === '/trendsloop' ? res.redirect(301, '/trendsloop/') : next()));
-  const trendsloop = trendsloopRouter();
   app.use('/trendsloop', (req, res, next) => {
     const host = req.hostname?.toLowerCase();
     if (host && host !== 'localhost' && ourHost(host) !== '') return next();
-    res.set('X-Robots-Tag', 'noindex'); // a draft: not for Google yet
+    res.set('X-Robots-Tag', 'noindex');
     return trendsloop(req, res, next);
   });
 
@@ -191,6 +196,7 @@ export function createApp({ io = whatsappIO } = {}) {
   app.get('/caddy/ask', (req, res) => {
     const d = String(req.query.domain || '').toLowerCase();
     const bare = d.replace(/^www\./, '');
+    if (isShopHost(bare)) return res.sendStatus(200);
     const ours = ourHost(bare);
     if (ours === '') return res.sendStatus(200);
     if (ours && (db.getSiteBySlug(ours) || db.getSiteByAlias(ours))) return res.sendStatus(200);
@@ -562,6 +568,16 @@ export function createApp({ io = whatsappIO } = {}) {
     clearGeminiPause(); // a new key or billing may have fixed it; the next request will tell
     rewriteAllSites();
     res.redirect('/admin/settings?msg=' + encodeURIComponent('ההגדרות נשמרו' + note));
+  });
+
+  // ---------- Trendsloop orders ----------
+  app.get('/admin/trendsloop', adminAuth, (_req, res) => res.set('Cache-Control', 'no-store').send(ordersPage()));
+  app.post('/admin/trendsloop/:id/shipped', adminAuth, (req, res) => {
+    const o = loadOrder(req.params.id);
+    if (!o || o.status === 'draft') return res.sendStatus(404);
+    o.shipped = o.shipped ? null : new Date().toISOString();
+    saveOrder(o);
+    res.redirect('/admin/trendsloop');
   });
 
   // ---------- what running SiteUp costs (costs tab) ----------

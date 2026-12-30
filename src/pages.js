@@ -36,7 +36,7 @@ const STYLE = `<style>
   }
 </style>`;
 
-const NAV = `<nav><a href="/admin">ניהול</a><a href="/admin/settings">הגדרות</a><a href="/sim">סימולטור צ'אט</a>
+const NAV = `<nav><a href="/admin">ניהול</a><a href="/admin/settings">הגדרות</a><a href="/admin/trendsloop">הזמנות Trendsloop</a><a href="/sim">סימולטור צ'אט</a>
   <form class="inline" method="post" action="/logout" style="float:left"><button class="grey">התנתק</button></form></nav>`;
 
 const DOMAIN_STATUS = { active: '✅ פעיל', requested: 'הלקוח ביקש · לקנות ולחבר', dns_pending: '⏳ ממתין ל-DNS' };
@@ -628,7 +628,7 @@ export function adminPage({ missed = 0, ownerDelivery = null, costs = null, site
   return `<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול SiteUp</title>${STYLE}${ADMIN_STYLE}${LEADS_STYLE}${COSTS_STYLE}</head>
 <body>
 <div class="top"><div class="bar"><span class="brand">SiteUp · ניהול</span>
-  <a class="lnk" href="/admin/settings">⚙️ <span>הגדרות</span></a><a class="lnk" href="/sim">💬 <span>סימולטור</span></a>
+  <a class="lnk" href="/admin/settings">⚙️ <span>הגדרות</span></a><a class="lnk" href="/admin/trendsloop">🛍️ <span>Trendsloop</span></a><a class="lnk" href="/sim">💬 <span>סימולטור</span></a>
   <form class="inline" method="post" action="/logout"><button class="grey">התנתק</button></form></div>
   <div class="tabs" role="tablist">
     <button data-tab="home">🏠 סקירה</button>

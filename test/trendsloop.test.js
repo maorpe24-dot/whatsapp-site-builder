@@ -73,3 +73,112 @@ test('every photo in the Trendsloop page is on the copy list', () => {
   for (const p of data) for (const f of p.i) assert.ok(files[f.split('?')[0]], f);
   assert.doesNotMatch(html, /cdn\.shopify\.com/);
 });
+
+// ---------- checkout ----------
+function fakePayPal({ country = 'US', capture = 'COMPLETED', lose = false } = {}) {
+  const log = [], orders = {};
+  const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } });
+  const view = (o) => ({ id: o.id, status: o.status, payer: { name: { given_name: 'Ann', surname: 'Lee' }, email_address: 'ann@example.com' },
+    purchase_units: [{ amount: o.amount, shipping: { name: { full_name: 'Ann Lee' }, address: { address_line_1: '1 Main St', admin_area_2: 'Austin', admin_area_1: 'TX', postal_code: '78701', country_code: country } },
+      ...(o.status === 'COMPLETED' && { payments: { captures: [{ id: 'CAP1', status: capture, amount: { currency_code: o.amount.currency_code, value: o.amount.value } }] } }) }] });
+  const call = async (url, opt) => {
+    const p = new URL(url).pathname;
+    log.push(`${opt.method} ${p}`);
+    if (p.endsWith('/token')) return json({ access_token: 't', expires_in: 3600 });
+    if (p === '/v2/checkout/orders') { const b = JSON.parse(opt.body); const id = `ORDER${Object.keys(orders).length}ABCDE`; orders[id] = { id, status: 'APPROVED', amount: b.purchase_units[0].amount }; return json({ id }); }
+    const id = p.split('/')[4];
+    if (p.endsWith('/capture')) { orders[id].status = 'COMPLETED'; if (lose) throw new Error('connection lost'); return json(view(orders[id]), 201); }
+    return json(view(orders[id]));
+  };
+  return { call, log, orders };
+}
+
+async function shop(fake, run) {
+  const { config } = await import('../src/config.js');
+  const { trendsloopRouter } = await import('../src/trendsloop.js');
+  const express = (await import('express')).default;
+  Object.assign(config.paypal, { clientId: 'cid', secret: 'very-secret', env: 'sandbox' });
+  const alerts = [];
+  const server = express().use('/', trendsloopRouter({ call: fake.call, notify: async (o) => { alerts.push(o); } })).listen(0);
+  const base = `http://localhost:${server.address().port}`;
+  const post = async (u, b) => { const r = await fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }); const d = await r.json(); return { ...d, status: d.no ? d.status : r.status, http: r.status }; };
+  try { await run({ base, post, alerts }); } finally { server.close(); Object.assign(config.paypal, { clientId: '', secret: '', env: 'live' }); }
+}
+const necklace = async () => { const { readCatalog } = await import('../src/trendsloop.js'); const p = readCatalog().get('zircon-layered-pendant-necklace'); return { p, v: p.v.find((x) => x[3]) }; };
+
+test('checkout: our price is charged, the order is kept and the owner is told once', async () => {
+  const fake = fakePayPal();
+  const { p, v } = await necklace();
+  await shop(fake, async ({ base, post, alerts }) => {
+    const conf = await (await fetch(`${base}/api/config`)).text();
+    assert.match(conf, /"on":true/);
+    assert.doesNotMatch(conf, /very-secret/);
+    const o = await post('/api/order', { items: [{ h: p.h, s: v[0], q: 3, price: 0.01 }], total: 0.01 });
+    assert.equal(o.status, 200);
+    assert.equal(fake.orders[o.id].amount.value, (v[1] * 3).toFixed(2));
+    const { listOrders, loadOrder, ordersPage } = await import('../src/trendsloopShop.js');
+    assert.equal(listOrders().length, 0); // not paid yet
+    const [a, b] = [await post(`/api/order/${o.id}/capture`), await post(`/api/order/${o.id}/capture`)];
+    assert.equal(a.status, 'paid');
+    assert.equal(b.no, a.no);
+    assert.equal(alerts.length, 1);
+    assert.equal(fake.log.filter((x) => x.endsWith('/capture')).length, 1);
+    const saved = loadOrder(o.id);
+    assert.equal(saved.ship.postal_code, '78701');
+    assert.equal(saved.amountOk, true);
+    assert.match(ordersPage(), /Ann Lee/);
+  });
+});
+
+test('checkout: bad items, other countries and lost answers', async () => {
+  const { p, v } = await necklace();
+  const item = { h: p.h, s: v[0], q: 1 };
+  await shop(fakePayPal(), async ({ post }) => {
+    for (const items of [[], null, [{ ...item, q: 0 }], [{ ...item, q: 1.5 }], [{ ...item, q: 11 }], [{ ...item, h: 'nope' }], [{ ...item, s: ['no such option'] }]]) assert.equal((await post('/api/order', { items })).status, 400);
+    assert.equal((await post('/api/order/..%2f..%2fx/capture')).status, 404);
+  });
+  const abroad = fakePayPal({ country: 'IL' });
+  await shop(abroad, async ({ post, alerts }) => {
+    const { deleteOldDrafts, loadOrder } = await import('../src/trendsloopShop.js');
+    const o = await post('/api/order', { items: [item] });
+    const r = await post(`/api/order/${o.id}/capture`);
+    assert.deepEqual([r.status, r.error], [422, 'country']);
+    assert.ok(!abroad.log.some((x) => x.endsWith('/capture')));
+    assert.equal(alerts.length, 0);
+    assert.equal(deleteOldDrafts(Date.now() + 8 * 864e5), 1);
+    assert.equal(loadOrder(o.id), null);
+  });
+  await shop(fakePayPal({ lose: true }), async ({ post, alerts }) => { // the money moved but the answer got lost
+    const o = await post('/api/order', { items: [item] });
+    assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'paid');
+    assert.equal(alerts.length, 1);
+  });
+  await shop(fakePayPal({ capture: 'PENDING' }), async ({ post }) => {
+    const o = await post('/api/order', { items: [item] });
+    assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'pending');
+  });
+});
+
+test('trendsloop.com serves the store only: old links work, SiteUp stays unreachable there', async () => {
+  const http = await import('node:http');
+  const server = createApp().listen(0);
+  const get = (host, p) => new Promise((ok, no) => http.get({ port: server.address().port, path: p, headers: { host } }, (r) => { let b = ''; r.on('data', (d) => { b += d; }).on('end', () => ok({ status: r.statusCode, loc: r.headers.location, robots: r.headers['x-robots-tag'], b })); }).on('error', no));
+  try {
+    let r = await get('trendsloop.com', '/');
+    assert.equal(r.status, 200);
+    assert.equal(r.robots, undefined);
+    assert.match(r.b, /Good things/);
+    r = await get('www.trendsloop.com', '/products/sunset-projection-lamp');
+    assert.deepEqual([r.status, r.loc], [301, 'https://trendsloop.com/products/sunset-projection-lamp']);
+    assert.equal((await get('trendsloop.com', '/collections/all/products/sunset-projection-lamp')).loc, '/#p-sunset-projection-lamp');
+    assert.equal((await get('trendsloop.com', '/collections/jewelry-watches')).loc, '/');
+    for (const p of ['/admin', '/admin/settings', '/login', '/setup', '/calls']) assert.equal((await get('trendsloop.com', p)).loc, '/');
+    assert.match((await get('trendsloop.com', '/api/config')).b, /"on":false/);
+    assert.equal((await get('app', '/caddy/ask?domain=www.trendsloop.com')).status, 200);
+    assert.equal((await get('app', '/caddy/ask?domain=other.com')).status, 404);
+    r = await get('localhost', '/admin/trendsloop');
+    assert.equal(r.status, 302);
+  } finally {
+    server.close();
+  }
+});
