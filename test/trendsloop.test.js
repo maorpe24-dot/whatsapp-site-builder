@@ -137,17 +137,16 @@ test('checkout: bad items, other countries and lost answers', async () => {
     for (const items of [[], null, [{ ...item, q: 0 }], [{ ...item, q: 1.5 }], [{ ...item, q: 11 }], [{ ...item, h: 'nope' }], [{ ...item, s: ['no such option'] }]]) assert.equal((await post('/api/order', { items })).status, 400);
     assert.equal((await post('/api/order/..%2f..%2fx/capture')).status, 404);
   });
-  await shop(fakePayPal({ country: 'IL' }), async ({ post }) => { // Israel: shipping is added, and free from the threshold
-    const { loadOrder } = await import('../src/trendsloopShop.js');
-    const { readShip } = await import('../src/trendsloop.js');
-    const il = readShip().IL, goods = Math.round(v[1] * 100);
-    let o = await post('/api/order', { country: 'IL', items: [item] });
-    assert.equal(loadOrder(o.id).total, goods + il.cents);
+  await shop(fakePayPal({ country: 'IL' }), async ({ post }) => { // Israel: also free, same price as the US
+    const { loadOrder, priceItems } = await import('../src/trendsloopShop.js');
+    const { readShip, readCatalog } = await import('../src/trendsloop.js');
+    const o = await post('/api/order', { country: 'IL', items: [item] });
+    assert.equal(loadOrder(o.id).total, Math.round(v[1] * 100));
     assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'paid');
-    const many = Array.from({ length: Math.ceil(il.free / goods / 10) }, () => ({ ...item, q: 10 }));
-    o = await post('/api/order', { country: 'IL', items: many });
-    assert.equal(loadOrder(o.id).shipping, 0);
-    assert.equal((await post(`/api/order/${o.id}/capture`)).status, 'paid');
+    assert.deepEqual(Object.values(readShip()).map((c) => c.cents), [0, 0]);
+    // A paid rate still works, should one be set later.
+    assert.equal(priceItems([item], readCatalog(), { cents: 500, free: 1e6 }).shipping, 500);
+    assert.equal(priceItems([item], readCatalog(), { cents: 500, free: 1 }).shipping, 0);
     for (const country of ['FR', 'toString', 5]) assert.equal((await post('/api/order', { country, items: [item] })).status, 400);
   });
   const abroad = fakePayPal({ country: 'IL' });
