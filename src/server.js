@@ -579,10 +579,18 @@ export function createApp({ io = whatsappIO } = {}) {
   });
   app.post('/admin/trendsloop/:id/shipped', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
     const o = loadOrder(req.params.id);
-    if (!o || o.status === 'draft') return res.sendStatus(404);
+    if (!o || !['paid', 'pending'].includes(o.status)) return res.sendStatus(404);
     o.tracking = o.shipped ? '' : String(req.body?.tracking || '').trim().slice(0, 60);
     o.shipped = o.shipped ? null : new Date().toISOString();
     saveOrder(o);
+    res.redirect('/admin/trendsloop');
+  });
+
+  // A Bit payment: only the owner can see that the money arrived.
+  app.post('/admin/trendsloop/:id/bit', adminAuth, express.urlencoded({ extended: false }), (req, res) => {
+    const o = loadOrder(req.params.id);
+    if (o?.method !== 'bit') return res.sendStatus(404);
+    if (['bit', 'claimed'].includes(o.status)) saveOrder({ ...o, ...(req.body?.ok === '1' ? { status: 'paid', amountOk: true, paidAt: new Date().toISOString() } : { status: 'cancelled' }) });
     res.redirect('/admin/trendsloop');
   });
 

@@ -9,16 +9,27 @@ import { accountsRouter, currentUser, countUsers } from './trendsloopAccounts.js
  * Trendsloop checkout: PayPal payment and order storage.
  * The browser only sends which products it wants. Prices always come from our own catalog, the money is
  * captured by the server, and every paid order is written to disk before the buyer is thanked.
+ * Orders to Israel are priced and charged in shekels, and can also be paid in Bit: there the buyer sends the money
+ * by hand and the owner confirms it arrived, so such an order waits as 'bit' (not paid yet) or 'claimed' (buyer says it was sent).
  * Orders are JSON files under DATA_DIR, listed for the owner at /admin/trendsloop.
  */
 const MAX_LINES = 30, MAX_QTY = 10;
 const PER_IP = { max: 20, windowMs: 10 * 60e3 };
-const DRAFT_DAYS = 7;
+const DRAFT_DAYS = 7, BIT_DAYS = 30;
 
 const dir = () => path.join(config.dataDir, 'trendsloop-orders');
 const file = (id) => path.join(dir(), `${id}.json`);
 const goodId = (id) => /^[A-Z0-9]{8,40}$/.test(String(id));
 const money = (cents) => (cents / 100).toFixed(2);
+const sum = (o, cents = o.total) => `${o.currency === 'ILS' ? '₪' : '$'}${money(cents)}`;
+/** Catalog price (US cents) in the currency of the destination. In shekels: times the rate, up to the next .90. The page does the same sum. */
+export const unitPrice = (usd, ship) => (ship.rate ? Math.ceil((usd * ship.rate - 90) / 100) * 100 + 90 : usd);
+/** Where Bit money goes, if the owner set it: { link } or { phone }. Anything else counts as not set. */
+export function bitPay(raw = String(config.trendsloop?.bit || '').trim()) {
+  if (/^https:\/\/[^\s"<>]+$/i.test(raw)) return { link: raw };
+  const n = raw.replace(/[\s-]/g, '').replace(/^\+?972/, '0');
+  return /^05\d{8}$/.test(n) ? { phone: `${n.slice(0, 3)}-${n.slice(3)}` } : null;
+}
 
 export const paypalOn = () => !!(config.paypal.clientId && config.paypal.secret);
 const HOST = { live: 'https://api-m.paypal.com', sandbox: 'https://api-m.sandbox.paypal.com' };
@@ -63,7 +74,7 @@ export function listOrders() {
 }
 /** What a customer sees of their own orders. */
 export const ordersOf = (userId) => listOrders().filter((o) => o.customer === userId).map((o) => ({
-  no: o.no, at: o.paidAt, total: o.total, status: o.status === 'pending' ? 'pending' : o.shipped ? 'shipped' : 'paid', tracking: o.tracking || '',
+  no: o.no, id: o.id, at: o.paidAt || o.at, total: o.total, currency: o.currency || 'USD', status: o.status !== 'paid' ? o.status : o.shipped ? 'shipped' : 'paid', tracking: o.tracking || '',
   lines: o.lines.map((l) => ({ h: l.h, title: l.title, options: l.options, q: l.q, cents: l.cents })), ship: shipText(o.ship) }));
 
 /** Checkouts that were opened and never paid. A draft whose capture we tried is kept: it may have been paid. */
@@ -72,7 +83,8 @@ export function deleteOldDrafts(now = Date.now()) {
   try { names = fs.readdirSync(dir()).filter((f) => f.endsWith('.json')); } catch {}
   for (const f of names) {
     const o = loadOrder(f.slice(0, -5));
-    if (o?.status === 'draft' && !o.tried && now - Date.parse(o.at) > DRAFT_DAYS * 864e5) { fs.rmSync(file(o.id), { force: true }); n++; }
+    const age = o && now - Date.parse(o.at);
+    if ((o?.status === 'draft' && !o.tried && age > DRAFT_DAYS * 864e5) || (['bit', 'cancelled'].includes(o?.status) && age > BIT_DAYS * 864e5)) { fs.rmSync(file(o.id), { force: true }); n++; }
   }
   return n;
 }
@@ -87,7 +99,7 @@ export function priceItems(items, catalog, ship = { cents: 0 }) {
     const v = p?.v.find((x) => x[0].length === opts.length && x[0].every((o, i) => o === opts[i]));
     const q = it?.q;
     if (!v || !v[3] || !Number.isInteger(q) || q < 1 || q > MAX_QTY) return null;
-    lines.push({ h: p.h, title: p.t, options: opts, q, cents: Math.round(v[1] * 100) });
+    lines.push({ h: p.h, title: p.t, options: opts, q, cents: unitPrice(Math.round(v[1] * 100), ship) });
   }
   const goods = lines.reduce((a, l) => a + l.cents * l.q, 0);
   const shipping = ship.free && goods >= ship.free ? 0 : ship.cents;
@@ -95,7 +107,7 @@ export function priceItems(items, catalog, ship = { cents: 0 }) {
 }
 
 /** ship: { US: { name, cents, free } } - countries we deliver to, the price, and from what sum it is free. */
-export function shopRouter({ catalog, ship, notify = async () => {}, call = fetch } = {}) {
+export function shopRouter({ catalog, ship, hebrew = {}, notify = async () => {}, call = fetch } = {}) {
   let token = { value: '', until: 0, key: '' };
   async function accessToken() {
     const key = `${mode()}|${config.paypal.clientId}|${config.paypal.secret}`;
@@ -138,7 +150,7 @@ export function shopRouter({ catalog, ship, notify = async () => {}, call = fetc
     const cap = pu.payments?.captures?.[0];
     if (!cap || !['COMPLETED', 'PENDING'].includes(cap.status)) return null;
     const fresh = order.status === 'draft';
-    const right = cap.amount?.currency_code === 'USD' && cap.amount?.value === money(order.total);
+    const right = cap.amount?.currency_code === (order.currency || 'USD') && cap.amount?.value === money(order.total);
     Object.assign(order, {
       status: cap.status === 'COMPLETED' ? 'paid' : 'pending',
       amountOk: right,
@@ -154,7 +166,7 @@ export function shopRouter({ catalog, ship, notify = async () => {}, call = fetc
 
   const r = express.Router();
   r.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-  r.get('/config', (_req, res) => res.json(paypalOn() ? { on: true, clientId: config.paypal.clientId, currency: 'USD' } : { on: false }));
+  r.get('/config', (_req, res) => res.json({ on: paypalOn(), ...(paypalOn() && { clientId: config.paypal.clientId }), bit: !!bitPay() }));
 
   r.use(accountsRouter({ orders: ordersOf, released: (id) => { for (const o of listOrders()) if (o.customer === id) saveOrder({ ...o, customer: null }); } }));
 
@@ -168,19 +180,20 @@ export function shopRouter({ catalog, ship, notify = async () => {}, call = fetc
     const priced = priceItems(req.body?.items, catalog, ship[country]);
     if (!priced) return res.status(400).json({ error: 'items' });
     const no = `T${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-    const usd = (c) => ({ currency_code: 'USD', value: money(c) });
+    const currency = ship[country].currency || 'USD', he = req.body?.lang === 'he';
+    const usd = (c) => ({ currency_code: currency, value: money(c) });
     try {
       const d = await paypal('POST', '/v2/checkout/orders', { requestId: no, body: {
         intent: 'CAPTURE',
         purchase_units: [{
           custom_id: no, description: 'Trendsloop order',
           amount: { ...usd(priced.total), breakdown: { item_total: usd(priced.goods), shipping: usd(priced.shipping) } },
-          items: priced.lines.map((l) => ({ name: l.title.slice(0, 127), description: l.options.join(', ').slice(0, 127) || undefined, quantity: String(l.q), unit_amount: usd(l.cents), category: 'PHYSICAL_GOODS' })),
+          items: priced.lines.map((l) => ({ name: ((he && hebrew[l.h]) || l.title).slice(0, 127), description: l.options.join(', ').slice(0, 127) || undefined, quantity: String(l.q), unit_amount: usd(l.cents), category: 'PHYSICAL_GOODS' })),
         }],
-        application_context: { brand_name: 'Trendsloop', shipping_preference: 'GET_FROM_FILE', user_action: 'PAY_NOW' },
+        application_context: { brand_name: 'Trendsloop', locale: he ? 'he-IL' : 'en-US', shipping_preference: 'GET_FROM_FILE', user_action: 'PAY_NOW' },
       } });
       if (!goodId(d.id)) throw new Error('PayPal: no order id');
-      saveOrder({ id: d.id, no, status: 'draft', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total, country, customer: user.id, account: user.email });
+      saveOrder({ id: d.id, no, status: 'draft', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total, country, currency, customer: user.id, account: user.email });
       res.json({ id: d.id });
     } catch (e) {
       console.error('trendsloop order', e.message);
@@ -193,6 +206,7 @@ export function shopRouter({ catalog, ship, notify = async () => {}, call = fetc
     const order = loadOrder(req.params.id);
     if (!order) return res.status(404).json({ error: 'not found' });
     const done = (o) => res.json({ no: o.no, status: o.status });
+    if (order.method === 'bit') return res.status(404).json({ error: 'not found' });
     if (order.status !== 'draft') return done(order);
     if (!paypalOn()) return res.status(503).json({ error: 'closed' });
     try {
@@ -201,7 +215,7 @@ export function shopRouter({ catalog, ship, notify = async () => {}, call = fetc
       const pu = before.purchase_units?.[0];
       // The shipping price was set for one country, so the address must be there. Checked before any money moves.
       if (pu?.shipping?.address?.country_code !== (order.country || 'US')) return res.status(422).json({ error: 'country' });
-      if (pu.amount?.currency_code !== 'USD' || pu.amount?.value !== money(order.total)) return res.status(409).json({ error: 'amount' });
+      if (pu.amount?.currency_code !== (order.currency || 'USD') || pu.amount?.value !== money(order.total)) return res.status(409).json({ error: 'amount' });
       order.tried = new Date().toISOString();
       order.ship = { name: pu.shipping.name?.full_name || '', ...pu.shipping.address };
       saveOrder(order);
@@ -219,26 +233,58 @@ export function shopRouter({ catalog, ship, notify = async () => {}, call = fetc
       res.status(502).json({ error: now ? 'paypal' : 'unknown', no: order.no });
     }
   });
+  // ---------- Bit, for Israel ----------
+  const waiting = (o) => ({ no: o.no, id: o.id, total: o.total, status: o.status, pay: bitPay() });
+  r.post('/bit', express.json({ limit: '20kb' }), (req, res) => {
+    if (!bitPay()) return res.status(503).json({ error: 'closed' });
+    if (!allow(req.ip || '')) return res.status(429).json({ error: 'busy' });
+    const user = currentUser(req);
+    if (!user) return res.status(401).json({ error: 'signin' });
+    const s = req.body?.ship || {}, t = (v, n) => String(typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const to = { name: t(s.name, 80), phone: t(s.phone, 20), address_line_1: t(s.street, 120), admin_area_2: t(s.city, 60), postal_code: t(s.zip, 10), country_code: 'IL' };
+    if (!to.name || !to.address_line_1 || !to.admin_area_2 || !/^(\+?972|0)[\d -]{8,13}$/.test(to.phone)) return res.status(400).json({ error: 'address' });
+    const priced = ship.IL?.currency === 'ILS' && priceItems(req.body?.items, catalog, ship.IL);
+    if (!priced) return res.status(400).json({ error: 'items' });
+    const no = `T${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const order = { id: `BIT${crypto.randomBytes(10).toString('hex').toUpperCase()}`, no, method: 'bit', status: 'bit', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total,
+      country: 'IL', currency: 'ILS', customer: user.id, account: user.email, buyer: { name: to.name, email: user.email }, ship: to };
+    saveOrder(order);
+    res.json(waiting(order));
+  });
+  const mine = (req) => { const u = currentUser(req), o = loadOrder(req.params.id); return u && o?.method === 'bit' && o.customer === u.id ? o : null; };
+  r.get('/bit/:id', (req, res) => { const o = mine(req); return o ? res.json(waiting(o)) : res.status(404).json({ error: 'not found' }); });
+  // The buyer says the money was sent. Nothing ships on their word: the owner is asked to check Bit.
+  r.post('/bit/:id/sent', express.json({ limit: '1kb' }), (req, res) => {
+    const o = mine(req);
+    if (!o) return res.status(404).json({ error: 'not found' });
+    if (o.status === 'bit') {
+      Object.assign(o, { status: 'claimed', claimedAt: new Date().toISOString() });
+      saveOrder(o);
+      Promise.resolve(notify(o)).catch((e) => console.error('trendsloop order alert', e.message));
+    }
+    res.json(waiting(o));
+  });
   r.use((_req, res) => res.status(404).json({ error: 'not found' }));
   return r;
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const shipText = (s) => (s ? [s.name, s.address_line_1, s.address_line_2, [s.admin_area_2, s.admin_area_1, s.postal_code].filter(Boolean).join(', '), s.country_code].filter(Boolean) : []);
+const shipText = (s) => (s ? [s.name, s.phone, s.address_line_1, s.address_line_2, [s.admin_area_2, s.admin_area_1, s.postal_code].filter(Boolean).join(', '), s.country_code].filter(Boolean) : []);
 
 /** The owner's order list. */
 export function ordersPage(check = null, note = '') {
   const list = listOrders();
-  const state = (o) => (o.status === 'pending' ? '⏳ PayPal עוד מעכב את הכסף, לא לשלוח' : o.amountOk === false ? '⚠️ הסכום לא תואם, לבדוק ב-PayPal' : o.shipped ? '📦 נשלח' : '✅ שולם, צריך להזמין מהספק');
+  const state = (o) => (o.status === 'bit' ? '💸 ביט: הלקוח עוד לא כתב ששילם, לא לשלוח' : o.status === 'claimed' ? '💸 ביט: הלקוח כתב ששילם. לבדוק בביט שהסכום הגיע, ורק אז לאשר' : o.status === 'cancelled' ? '🚫 בוטל' : o.status === 'pending' ? '⏳ PayPal עוד מעכב את הכסף, לא לשלוח' : o.amountOk === false ? '⚠️ הסכום לא תואם, לבדוק ב-PayPal' : o.shipped ? '📦 נשלח' : '✅ שולם, צריך להזמין מהספק');
   return `<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הזמנות Trendsloop</title>
 <style>body{font:16px/1.5 system-ui;margin:0;background:#fff4fa;color:#3a0524}main{max-width:760px;margin:auto;padding:20px}article{background:#fff;border:1px solid #f3c6de;border-radius:14px;padding:16px;margin:14px 0}[dir=ltr]{text-align:left}input{font:inherit;padding:9px;border:1px solid #c98aac;border-radius:10px;max-width:100%}button{font:inherit;padding:10px 18px;border:0;border-radius:10px;background:#3a0524;color:#fff}ul{margin:8px 0;padding:0 20px}</style>
 <main><p><a href="/admin">חזרה לניהול</a></p><h1>הזמנות Trendsloop</h1>
 ${check ? `<p><b>${esc(check.text)}</b></p>` : ''}${lastError && check?.ok ? `<p>השגיאה האחרונה מ-PayPal: <span dir="ltr">${esc(lastError.text)}</span></p>` : ''}
-<p>${paypalOn() ? `מפתחות PayPal מוגדרים${mode() === 'sandbox' ? ' <b>(מצב ניסיון, בלי כסף אמיתי)</b>' : ''}` : '⚠️ עדיין לא הוזנו מפתחות PayPal ב<a href="/admin/settings">הגדרות</a>, ולכן אי אפשר לשלם באתר.'}</p>
-${list.map((o) => `<article><b>${esc(o.no)}</b> · $${money(o.total)} · ${esc(new Date(o.paidAt).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }))}<br>${state(o)}
-<ul dir="ltr">${o.lines.map((l) => `<li>${l.q} × ${esc(l.title)}${l.options.length ? ` (${esc(l.options.join(', '))})` : ''}</li>`).join('')}${o.shipping ? `<li>Shipping $${money(o.shipping)}</li>` : ''}</ul>
+<p>${paypalOn() ? `מפתחות PayPal מוגדרים${mode() === 'sandbox' ? ' <b>(מצב ניסיון, בלי כסף אמיתי)</b>' : ''}` : '⚠️ עדיין לא הוזנו מפתחות PayPal ב<a href="/admin/settings">הגדרות</a>, ולכן אי אפשר לשלם ב-PayPal באתר.'}</p>
+<p>${bitPay() ? `ביט פעיל ללקוחות בישראל: <span dir="ltr">${esc(bitPay().phone || bitPay().link)}</span>` : `⚠️ כפתור הביט כבוי. ${config.trendsloop.bit ? 'מה שנשמר הוא לא מספר נייד ישראלי ולא קישור https.' : 'כדי להפעיל אותו, מזינים מספר ביט'} ב<a href="/admin/settings">הגדרות</a>.`}</p>
+${list.map((o) => `<article><b>${esc(o.no)}</b> · ${sum(o)} · ${esc(new Date(o.paidAt || o.at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }))}<br>${state(o)}
+<ul dir="ltr">${o.lines.map((l) => `<li>${l.q} × ${esc(l.title)}${l.options.length ? ` (${esc(l.options.join(', '))})` : ''}</li>`).join('')}${o.shipping ? `<li>Shipping ${sum(o, o.shipping)}</li>` : ''}</ul>
 <p dir="ltr">${shipText(o.ship).map(esc).join('<br>')}<br>${esc(o.buyer?.email)}${o.account && o.account !== o.buyer?.email ? `<br>Account: ${esc(o.account)}` : ''}</p>
-<form method="post" action="/admin/trendsloop/${esc(o.id)}/shipped">${o.shipped ? `<p>מספר מעקב: <span dir="ltr">${esc(o.tracking || 'אין')}</span></p><button>לבטל סימון "נשלח"</button>` : '<label>מספר מעקב (הלקוח יראה אותו בחשבון שלו) <input name="tracking" dir="ltr" maxlength="60"></label> <button>לסמן שנשלח</button>'}</form></article>`).join('') || '<p>עוד אין הזמנות.</p>'}
+${['bit', 'claimed'].includes(o.status) ? `<form method="post" action="/admin/trendsloop/${esc(o.id)}/bit"><button name="ok" value="1">הכסף הגיע, לאשר (${sum(o)})</button> <button name="ok" value="0">לבטל את ההזמנה</button></form>` : o.status === 'cancelled' ? '' : `<form method="post" action="/admin/trendsloop/${esc(o.id)}/shipped">${o.shipped ? `<p>מספר מעקב: <span dir="ltr">${esc(o.tracking || 'אין')}</span></p><button>לבטל סימון "נשלח"</button>` : '<label>מספר מעקב (הלקוח יראה אותו בחשבון שלו) <input name="tracking" dir="ltr" maxlength="60"></label> <button>לסמן שנשלח</button>'}</form>`}</article>`).join('') || '<p>עוד אין הזמנות.</p>'}
 <article><b>לקוחות רשומים: ${countUsers()}</b><p>לקוח ששכח סיסמה כותב לך במייל. ודא שהוא כותב מאותה כתובת שבה נרשם, הקלד אותה כאן, ושלח לו את הסיסמה הזמנית.</p>
 <form method="post" action="/admin/trendsloop/reset"><input name="email" type="email" dir="ltr" required placeholder="email"> <button>ליצור סיסמה זמנית</button></form>${note ? `<p><b dir="auto">${esc(note)}</b></p>` : ''}</article></main></html>`;
 }
@@ -246,7 +292,7 @@ ${list.map((o) => `<article><b>${esc(o.no)}</b> · $${money(o.total)} · ${esc(n
 /** What the owner gets on WhatsApp when an order comes in. */
 export function orderAlert(o) {
   const items = o.lines.map((l) => `${l.q} × ${l.title}${l.options.length ? ` (${l.options.join(', ')})` : ''}`);
-  const wait = o.status === 'pending' ? '\n⏳ PayPal עוד מעכב את הכסף, לא לשלוח עדיין.' : o.amountOk === false ? '\n⚠️ הסכום לא תואם, לבדוק ב-PayPal.' : '';
-  return { title: '🛍️ הזמנה חדשה ב-Trendsloop', customer: `${o.ship?.name || o.buyer?.name || ''} $${money(o.total)}`, detail: items.join('; ').slice(0, 380),
-    text: `🛍️ הזמנה חדשה ב-Trendsloop!\n${o.no} · $${money(o.total)}${wait}\n\n${items.join('\n')}\n\n${shipText(o.ship).join('\n')}\n\nכל ההזמנות: ${config.publicUrl}/admin/trendsloop` };
+  const wait = o.status === 'claimed' ? '\n💸 הלקוח כתב ששילם בביט. לבדוק בביט שהסכום הגיע, ואז לאשר בקישור.' : o.status === 'pending' ? '\n⏳ PayPal עוד מעכב את הכסף, לא לשלוח עדיין.' : o.amountOk === false ? '\n⚠️ הסכום לא תואם, לבדוק ב-PayPal.' : '';
+  return { title: '🛍️ הזמנה חדשה ב-Trendsloop', customer: `${o.ship?.name || o.buyer?.name || ''} ${sum(o)}`, detail: items.join('; ').slice(0, 380),
+    text: `🛍️ הזמנה חדשה ב-Trendsloop!\n${o.no} · ${sum(o)}${wait}\n\n${items.join('\n')}\n\n${shipText(o.ship).join('\n')}\n\nכל ההזמנות: ${config.publicUrl}/admin/trendsloop` };
 }
