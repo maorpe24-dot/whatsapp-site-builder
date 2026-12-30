@@ -20,7 +20,29 @@ const goodId = (id) => /^[A-Z0-9]{8,40}$/.test(String(id));
 const money = (cents) => (cents / 100).toFixed(2);
 
 export const paypalOn = () => !!(config.paypal.clientId && config.paypal.secret);
-const api = () => (config.paypal.env === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com');
+const HOST = { live: 'https://api-m.paypal.com', sandbox: 'https://api-m.sandbox.paypal.com' };
+const mode = () => (String(config.paypal.env).trim().toLowerCase() === 'sandbox' ? 'sandbox' : 'live');
+const api = () => HOST[mode()];
+let lastError = null; // the latest PayPal refusal, for the owner's page
+
+/** Can we log in to PayPal with the saved keys? If not, say which mistake it looks like. Never returns the keys. */
+export async function checkPaypal(call = fetch) {
+  if (!paypalOn()) return { ok: false, text: '⚠️ עדיין לא הוזנו מפתחות PayPal.' };
+  const login = async (m) => {
+    try {
+      const res = await call(`${HOST[m]}/v1/oauth2/token`, { method: 'POST', body: 'grant_type=client_credentials', signal: AbortSignal.timeout(15_000),
+        headers: { Authorization: `Basic ${Buffer.from(`${config.paypal.clientId}:${config.paypal.secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' } });
+      const d = await res.json().catch(() => ({}));
+      return { ok: res.ok && !!d.access_token, why: `${res.status} ${d.error || ''}`.trim() };
+    } catch (e) { return { ok: false, why: e.message, down: true }; }
+  };
+  const now = mode(), other = now === 'live' ? 'sandbox' : 'live';
+  const a = await login(now);
+  if (a.ok) return { ok: true, text: `✅ החיבור ל-PayPal תקין (${now === 'live' ? 'כסף אמיתי' : 'מצב ניסיון'}).` };
+  if (a.down) return { ok: false, text: `⚠️ PayPal לא ענה (${a.why}). לנסות שוב בעוד דקה.` };
+  if ((await login(other)).ok) return { ok: false, text: `❌ המפתחות הם של ${other}, אבל בהגדרות כתוב ${now}. ${now === 'live' ? 'צריך להעתיק ב-PayPal את המפתחות מהלשונית Live.' : 'צריך לכתוב live בשורה השלישית.'}` };
+  return { ok: false, text: `❌ PayPal דוחה את המפתחות (${a.why}). ה-Client ID וה-Secret צריכים להיות מאותה אפליקציה, מ-developer.paypal.com, ב-Apps & Credentials, לשונית Live.` };
+}
 
 export function loadOrder(id) {
   if (!goodId(id)) return null;
@@ -67,7 +89,7 @@ export function priceItems(items, catalog) {
 export function shopRouter({ catalog, notify = async () => {}, call = fetch } = {}) {
   let token = { value: '', until: 0, key: '' };
   async function accessToken() {
-    const key = `${config.paypal.env}|${config.paypal.clientId}|${config.paypal.secret}`;
+    const key = `${mode()}|${config.paypal.clientId}|${config.paypal.secret}`;
     if (token.key === key && token.until > Date.now()) return token.value;
     const res = await call(`${api()}/v1/oauth2/token`, {
       method: 'POST',
@@ -147,6 +169,7 @@ export function shopRouter({ catalog, notify = async () => {}, call = fetch } = 
       res.json({ id: d.id });
     } catch (e) {
       console.error('trendsloop order', e.message);
+      lastError = { at: new Date().toISOString(), text: e.message };
       res.status(502).json({ error: 'paypal' });
     }
   });
@@ -189,13 +212,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const shipText = (s) => (s ? [s.name, s.address_line_1, s.address_line_2, [s.admin_area_2, s.admin_area_1, s.postal_code].filter(Boolean).join(', '), s.country_code].filter(Boolean) : []);
 
 /** The owner's order list. */
-export function ordersPage() {
+export function ordersPage(check = null) {
   const list = listOrders();
   const state = (o) => (o.status === 'pending' ? '⏳ PayPal עוד מעכב את הכסף, לא לשלוח' : o.amountOk === false ? '⚠️ הסכום לא תואם, לבדוק ב-PayPal' : o.shipped ? '📦 נשלח' : '✅ שולם, צריך להזמין מהספק');
   return `<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הזמנות Trendsloop</title>
 <style>body{font:16px/1.5 system-ui;margin:0;background:#fff4fa;color:#3a0524}main{max-width:760px;margin:auto;padding:20px}article{background:#fff;border:1px solid #f3c6de;border-radius:14px;padding:16px;margin:14px 0}[dir=ltr]{text-align:left}button{font:inherit;padding:10px 18px;border:0;border-radius:10px;background:#3a0524;color:#fff}ul{margin:8px 0;padding:0 20px}</style>
 <main><p><a href="/admin">חזרה לניהול</a></p><h1>הזמנות Trendsloop</h1>
-<p>${paypalOn() ? `תשלום PayPal פעיל${config.paypal.env === 'sandbox' ? ' <b>(מצב ניסיון, בלי כסף אמיתי)</b>' : ''}` : '⚠️ עדיין לא הוזנו מפתחות PayPal ב<a href="/admin/settings">הגדרות</a>, ולכן אי אפשר לשלם באתר.'}</p>
+${check ? `<p><b>${esc(check.text)}</b></p>` : ''}${lastError && check?.ok ? `<p>השגיאה האחרונה מ-PayPal: <span dir="ltr">${esc(lastError.text)}</span></p>` : ''}
+<p>${paypalOn() ? `מפתחות PayPal מוגדרים${mode() === 'sandbox' ? ' <b>(מצב ניסיון, בלי כסף אמיתי)</b>' : ''}` : '⚠️ עדיין לא הוזנו מפתחות PayPal ב<a href="/admin/settings">הגדרות</a>, ולכן אי אפשר לשלם באתר.'}</p>
 ${list.map((o) => `<article><b>${esc(o.no)}</b> · $${money(o.total)} · ${esc(new Date(o.paidAt).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }))}<br>${state(o)}
 <ul dir="ltr">${o.lines.map((l) => `<li>${l.q} × ${esc(l.title)}${l.options.length ? ` (${esc(l.options.join(', '))})` : ''}</li>`).join('')}</ul>
 <p dir="ltr">${shipText(o.ship).map(esc).join('<br>')}<br>${esc(o.buyer?.email)}</p>
