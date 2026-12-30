@@ -37,6 +37,7 @@ import { trashSite, deleteExpiredPreviews } from './preview.js';
 import { syncAll as syncCosts, syncStatus } from './costsync.js';
 import { milimRouter, deleteOldRooms } from './milim.js';
 import { englishRouter } from './english.js';
+import { authUrl, connect, hasKeys } from './aliexpress.js';
 import { addFromLink, changeAdded, productsPage } from './trendsloopAdd.js';
 import { trendsloopRouter, readShip, SHOP_DOMAIN, shopHost, isShopHost, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
 import { temporaryPassword, deleteOldSessions } from './trendsloopAccounts.js';
@@ -576,7 +577,21 @@ export function createApp({ io = whatsappIO } = {}) {
   app.get('/admin/trendsloop', adminAuth, async (_req, res) => res.set('Cache-Control', 'no-store').send(ordersPage(await checkPaypal())));
   // Products from an AliExpress link: read, translated, priced at cost + 30% and put on the site.
   const shopRate = readShip().IL.rate;
-  app.get('/admin/trendsloop/products', adminAuth, (_req, res) => res.set('Cache-Control', 'no-store').send(productsPage({ rate: shopRate, unitPrice, shopUrl: `https://${SHOP_DOMAIN}/?lang=he&to=IL` })));
+  // One sign-in at AliExpress. A code is only taken within 15 minutes of the owner pressing the button here.
+  let aeStarted = 0;
+  app.get('/admin/trendsloop/aliexpress', adminAuth, (_req, res) => {
+    if (!hasKeys()) return res.redirect('/admin/settings');
+    aeStarted = Date.now();
+    res.redirect(authUrl());
+  });
+  app.get('/admin/trendsloop/aliexpress/callback', adminAuth, async (req, res) => {
+    const fresh = Date.now() - aeStarted < 15 * 60e3;
+    aeStarted = 0;
+    let ok = false;
+    if (fresh && typeof req.query.code === 'string') { try { await connect(req.query.code); ok = true; } catch (e) { console.error('aliexpress connect', e.message); } }
+    res.redirect(`/admin/trendsloop/products?ae=${ok ? 'ok' : 'no'}`);
+  });
+  app.get('/admin/trendsloop/products', adminAuth, (req, res) => res.set('Cache-Control', 'no-store').send(productsPage({ rate: shopRate, unitPrice, shopUrl: `https://${SHOP_DOMAIN}/?lang=he&to=IL`, msg: { ok: 'אלי אקספרס מחובר.', no: 'החיבור לא הצליח. לבדוק שה-App Key, ה-Secret וכתובת ה-Callback נכונים, ולנסות שוב.' }[req.query.ae] || '' })));
   app.post('/admin/trendsloop/products', adminAuth, express.json({ limit: '30mb' }), async (req, res) => {
     const { text, price, options, photos, shots } = req.body || {};
     try {

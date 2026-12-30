@@ -221,20 +221,22 @@ You get a supplier's title (any language, stuffed with keywords) and photos. The
 - category: jewelry; bags (also sunglasses and wallets); hair; beauty; cozy (winter clothing, slippers, sleep); more (anything else).
 - groups: when the owner lists options, one group with each of them translated, same order and number, every English name different.
   When there are screenshots of the AliExpress choice window, list every group and every value you can read in them, joined over all screenshots, without repeats. Leave out greyed out or crossed out values, "Ships from" and quantity. If a value is only a picture, name what the picture shows. Don't guess values you can't see. With neither, groups is empty.
+  When <choices> has a list, it is the supplier's full list: translate every group and every value, same order and number, nothing added or dropped. Clean up the wording, keep model codes and sizes as they are, and keep all English names in a group different.
+- facts: the supplier's own specification. Use what helps a buyer (material, size), under the same rules about claims.
 - prices: for each screenshot that clearly shows which value is selected in every group, give those values and the price to pay now (not the crossed out one, not a coupon price for new customers). Otherwise leave it out.
 - hold=true when selling it needs an approval or is likely unlawful or unsafe without a check: anything that plugs into or is wired to mains electricity (switches, sockets, plugs, chargers, power strips, lamps, heaters), gas, children's toys and baby products, car seats, helmets and protective gear, cosmetics that stay on or go into the body, food and supplements, medical or massage devices with a health claim, lasers, weapons, knives sold as weapons, drones, radio transmitters, e-bikes and scooters, loose lithium batteries, adult products, tobacco and vapes, and copies of known brands, characters or logos. When unsure, hold.`;
 
 /** Returns the listing in both languages, or null when Claude isn't set up or didn't answer properly. */
-export async function describeProduct({ title, options = [], photos = [], shots = [] }) {
+export async function describeProduct({ title, options = [], photos = [], shots = [], groups = [], facts = [] }) {
   if (!config.ai.apiKey) return null;
   try {
     const img = (b) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b.toString('base64') } });
     const images = [...photos.map(img), ...(shots.length ? [{ type: 'text', text: 'Screenshots of the choice window:' }, ...shots.map(img)] : [])];
     const res = await getClient().beta.messages.create({
-      model: config.ai.model, max_tokens: 12000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      model: config.ai.model, max_tokens: 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
       output_config: { effort: shots.length ? 'medium' : 'low', format: { type: 'json_schema', schema: PRODUCT_SCHEMA } },
       system: PRODUCT_SYSTEM,
-      messages: [{ role: 'user', content: [...images, { type: 'text', text: `<supplier_title>${title || '(none, use the photos)'}</supplier_title>\n<options>${options.join(' | ') || 'none'}</options>` }] }],
+      messages: [{ role: 'user', content: [...images, { type: 'text', text: `<supplier_title>${title || '(none, use the photos)'}</supplier_title>\n<options>${options.join(' | ') || 'none'}</options>${groups.length ? `\n<choices>${JSON.stringify(groups)}</choices>` : ''}${facts.length ? `\n<facts>${facts.join('\n').slice(0, 3000)}</facts>` : ''}` }] }],
     });
     trackClaude(res);
     if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') throw new Error(`stop_reason ${res.stop_reason}`);
