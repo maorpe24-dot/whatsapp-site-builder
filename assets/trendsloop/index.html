@@ -382,7 +382,7 @@ const wasShow=$('cart').show;$('cart').show=function(){only(this);dress(true);wa
 $('cart').addEventListener('close',()=>{dress(false);$('openbag').focus({preventScroll:true})});$('shade').onclick=()=>$('cart').close();
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('cart').open&&!document.querySelector('dialog:modal'))$('cart').close()});
 // ---------- paying: PayPal takes the payment, our server sets the price and keeps the order ----------
-let shop=null,drawn=false,user=null,back=false;
+let shop=null,drawn=false,again=false,user=null,back=false;
 let closed=false;
 const post=async(u,b)=>{const x=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b||{})}),d=await x.json().catch(()=>({}));if(!x.ok)throw Object.assign(new Error(d.error||'server'),d);return d};
 const SAY={signin:'You were signed out. Sign in and try again. You weren’t charged.',country:'The address in PayPal is in a different country than the one you picked here, so you weren’t charged. Match the two and try again. We ship to the United States and Israel.',declined:'That payment method was declined. Choose another one and try again.',items:'Something in your bag just changed or sold out. Take it out and try again.',busy:'Too many tries in a short time. Wait a few minutes and try again.',amount:'Your bag changed while you were paying, so you weren’t charged. Try again.'};for(const k in SAY)SAY[k]=L(SAY[k]);
@@ -392,15 +392,17 @@ function checkout(){$('ask').hidden=!bag.length||!!user||closed;$('pay').hidden=
   // PayPal’s script is made for one currency, so a new country needs a new one
   document.getElementById('ppjs')?.remove();try{delete window.paypal}catch{}
   const t=document.createElement('script');t.id='ppjs';t.src='https://www.paypal.com/sdk/js?currency='+(SHIP[to].currency||'USD')+'&intent=capture&components=buttons&locale='+(HE?'he_IL':'en_US')+'&client-id='+encodeURIComponent(c.clientId);
-  t.onerror=()=>{if(drawn!==kit)return;drawn=false;t.remove();shop=null;$('note').textContent=L('PayPal didn’t load. Check your connection and open the bag again.')};
-  t.onload=()=>drawn===kit&&paypal.Buttons({style:{shape:'pill',height:50},
+  t.onerror=()=>{if(drawn!==kit)return;drawn=false;t.remove();shop=null;
+   // one quiet second try before saying anything
+   if(!again){again=true;return void setTimeout(checkout,1200)}again=false;$('note').textContent=L('PayPal didn’t load. Check your connection and open the bag again.')};
+  t.onload=()=>drawn===kit&&(again=false,$('note').textContent='',paypal.Buttons({style:{shape:'pill',height:50},
    createOrder:()=>{$('note').textContent='';return post('api/order',{country:to,lang:PREF.lang,items:bag.map(l=>({h:l.h,s:l.s,q:l.q}))}).then(d=>d.id).catch(e=>{$('note').textContent=SAY[e.message]||L('PayPal didn’t answer, and you weren’t charged. Try again in a minute.');throw e})},
    onApprove:async(d,a)=>{$('note').textContent=L('Finishing your order. Keep this page open.');
     try{const o=await post('api/order/'+d.orderID+'/capture');bag=[];save();guest=user?null:d.orderID;$('textin').innerHTML='<h2>'+L('Thank you')+'</h2><p>'+L(o.status==='pending'?'We have your order. PayPal is still checking the payment, and we’ll ship as soon as it clears.':'Your order is paid and we’re getting it ready.')+'</p><p>'+L('Order number:')+' <strong>'+esc(o.no)+'</strong></p><p>'+L(user?'PayPal emails you the receipt. The tracking number will show in your account once your order ships. You can follow this order in your account.':'PayPal emails you the receipt. Keep the order number: with it and your PayPal email you can check the order here, including the tracking number.')+'</p>'+(user?'':'<p style="margin-top:14px"><button class="btn" data-keep>'+L('Save it in a new account')+'</button></p>');$('text').showModal()}
     catch(e){if(e.message==='declined'){$('note').textContent=SAY.declined;return a.restart()}
      $('note').textContent=SAY[e.message]||L('We couldn’t confirm the payment. Before you try again, check PayPal for a charge, or email maorpe24@gmail.com')+(e.no?' '+L('with order')+' '+e.no:'')+'.'}},
    onError:()=>{if(!$('note').textContent)$('note').textContent=L('PayPal ran into a problem. Try again in a minute.')}
-  }).render('#pay');
+  }).render('#pay'));
   document.head.append(t)})}
 const bitBtn=c=>{const b=$('bitgo'),bit=c.bit&&to==='IL';$('how').textContent=L(c.on&&bit?'Pay with PayPal, a credit card or Bit':c.on?'Pay with PayPal or a credit card':bit?'Pay with Bit':'');b.hidden=!(bit&&bag.length);b.style.display=b.hidden?'none':''};
 const tell=x=>{if((closed||x)&&bag.length)$('note').textContent=L('Checkout opens soon. Your bag is saved on this device.')};$('openbag').onclick=openBag;
