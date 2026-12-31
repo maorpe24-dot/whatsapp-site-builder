@@ -39,7 +39,7 @@ import { milimRouter, deleteOldRooms } from './milim.js';
 import { englishRouter } from './english.js';
 import { authUrl, connect, hasKeys } from './aliexpress.js';
 import { addFromLink, changeAdded, productsPage } from './trendsloopAdd.js';
-import { trendsloopRouter, readShip, SHOP_DOMAIN, shopHost, isShopHost, copyAll as copyTrendsloopPhotos } from './trendsloop.js';
+import { trendsloopRouter, readShip, SHOP_DOMAIN, shopHost, isShopHost, copyAll as copyTrendsloopPhotos, warmPhotos as warmTrendsloopPhotos } from './trendsloop.js';
 import { temporaryPassword, deleteOldSessions } from './trendsloopAccounts.js';
 import { unitPrice, ordersPage, checkPaypal, orderAlert, loadOrder, saveOrder, deleteOldDrafts } from './trendsloopShop.js';
 import { voiceFile } from './leadMessages.js';
@@ -1240,5 +1240,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // Example sites for the homepage (needs stock photos); missing ones are built in the background.
   setTimeout(() => ensureDemoSites().then((n) => n && console.log(`built ${n} demo sites`)).catch((e) => console.error('demo sites failed', e.message)), 5000);
   // Our own copies of the Trendsloop product photos: only missing ones are fetched, so later starts do nothing.
-  setTimeout(() => copyTrendsloopPhotos().catch((e) => console.error('trendsloop photos', e.message)), 8000);
+  setTimeout(() => copyTrendsloopPhotos().then(() => warmTrendsloopPhotos()).catch((e) => console.error('trendsloop photos', e.message)), 8000);
 }

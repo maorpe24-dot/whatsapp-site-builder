@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
 import { config } from './config.js';
-import { accountsRouter, currentUser, countUsers } from './trendsloopAccounts.js';
+import { cleanEmail, accountsRouter, currentUser, countUsers } from './trendsloopAccounts.js';
 
 /**
  * Trendsloop checkout: PayPal payment and order storage.
@@ -173,8 +173,7 @@ export function shopRouter({ catalog, ship, hebrew = {}, notify = async () => {}
   r.post('/order', express.json({ limit: '20kb' }), async (req, res) => {
     if (!paypalOn()) return res.status(503).json({ error: 'closed' });
     if (!allow(req.ip || '')) return res.status(429).json({ error: 'busy' });
-    const user = currentUser(req);
-    if (!user) return res.status(401).json({ error: 'signin' });
+    const user = currentUser(req); // null: ordering as a guest
     const country = req.body?.country ?? 'US';
     if (typeof country !== 'string' || !Object.hasOwn(ship, country)) return res.status(400).json({ error: 'country' });
     const priced = priceItems(req.body?.items, catalog, ship[country]);
@@ -193,7 +192,7 @@ export function shopRouter({ catalog, ship, hebrew = {}, notify = async () => {}
         application_context: { brand_name: 'Trendsloop', locale: he ? 'he-IL' : 'en-US', shipping_preference: 'GET_FROM_FILE', user_action: 'PAY_NOW' },
       } });
       if (!goodId(d.id)) throw new Error('PayPal: no order id');
-      saveOrder({ id: d.id, no, status: 'draft', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total, country, currency, customer: user.id, account: user.email });
+      saveOrder({ id: d.id, no, status: 'draft', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total, country, currency, customer: user?.id || null, account: user?.email || null });
       res.json({ id: d.id });
     } catch (e) {
       console.error('trendsloop order', e.message);
@@ -239,19 +238,21 @@ export function shopRouter({ catalog, ship, hebrew = {}, notify = async () => {}
     if (!bitPay()) return res.status(503).json({ error: 'closed' });
     if (!allow(req.ip || '')) return res.status(429).json({ error: 'busy' });
     const user = currentUser(req);
-    if (!user) return res.status(401).json({ error: 'signin' });
     const s = req.body?.ship || {}, t = (v, n) => String(typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, n);
     const to = { name: t(s.name, 80), phone: t(s.phone, 20), address_line_1: t(s.street, 120), admin_area_2: t(s.city, 60), postal_code: t(s.zip, 10), country_code: 'IL' };
     if (!to.name || !to.address_line_1 || !to.admin_area_2 || !/^(\+?972|0)[\d -]{8,13}$/.test(to.phone)) return res.status(400).json({ error: 'address' });
+    const email = user?.email || cleanEmail(s.email);
+    if (!email) return res.status(400).json({ error: 'email' });
     const priced = ship.IL?.currency === 'ILS' && priceItems(req.body?.items, catalog, ship.IL);
     if (!priced) return res.status(400).json({ error: 'items' });
     const no = `T${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const order = { id: `BIT${crypto.randomBytes(10).toString('hex').toUpperCase()}`, no, method: 'bit', status: 'bit', at: new Date().toISOString(), lines: priced.lines, shipping: priced.shipping, total: priced.total,
-      country: 'IL', currency: 'ILS', customer: user.id, account: user.email, buyer: { name: to.name, email: user.email }, ship: to };
+      country: 'IL', currency: 'ILS', customer: user?.id || null, account: user?.email || null, buyer: { name: to.name, email }, ship: to };
     saveOrder(order);
     res.json(waiting(order));
   });
-  const mine = (req) => { const u = currentUser(req), o = loadOrder(req.params.id); return u && o?.method === 'bit' && o.customer === u.id ? o : null; };
+  // An order of an account opens only for that account. A guest order opens for whoever holds its long random id: the browser that placed it.
+  const mine = (req) => { const u = currentUser(req), o = loadOrder(req.params.id); return o?.method === 'bit' && (o.customer ? o.customer === u?.id : !o.account) ? o : null; };
   r.get('/bit/:id', (req, res) => { const o = mine(req); return o ? res.json(waiting(o)) : res.status(404).json({ error: 'not found' }); });
   // The buyer says the money was sent. Nothing ships on their word: the owner is asked to check Bit.
   r.post('/bit/:id/sent', express.json({ limit: '1kb' }), (req, res) => {
@@ -263,6 +264,30 @@ export function shopRouter({ catalog, ship, hebrew = {}, notify = async () => {}
       Promise.resolve(notify(o)).catch((e) => console.error('trendsloop order alert', e.message));
     }
     res.json(waiting(o));
+  });
+  // ---------- an order without an account ----------
+  const looks = new Map();
+  const tooManyLooks = (ip, now = Date.now()) => {
+    const l = (looks.get(ip) || []).filter((t) => now - t < 15 * 60e3);
+    if (looks.size > 5000) looks.clear();
+    looks.set(ip, [...l, now]);
+    return l.length >= 15;
+  };
+  // Order number and email together. The answer has no name, address or list of products.
+  r.post('/track', express.json({ limit: '1kb' }), (req, res) => {
+    if (tooManyLooks(req.ip || '')) return res.status(429).json({ error: 'busy' });
+    const no = String(req.body?.no || '').trim().toUpperCase(), email = cleanEmail(req.body?.email);
+    const o = no && email && listOrders().find((x) => x.no === no && [x.buyer?.email, x.account].some((e) => String(e || '').toLowerCase() === email));
+    if (!o) return res.status(404).json({ error: 'nofind' });
+    res.json({ no: o.no, at: o.paidAt || o.at, total: o.total, currency: o.currency || 'USD', status: o.status !== 'paid' ? o.status : o.shipped ? 'shipped' : 'paid', tracking: o.tracking || '' });
+  });
+  // After ordering as a guest, a new account can take that order along. Only the browser that placed it knows the id.
+  r.post('/claim', express.json({ limit: '1kb' }), (req, res) => {
+    const u = currentUser(req), o = u && typeof req.body?.id === 'string' && loadOrder(req.body.id);
+    if (!u) return res.status(401).json({ error: 'signin' });
+    if (!o || o.customer || o.account || o.status === 'draft') return res.status(404).json({ error: 'not found' });
+    saveOrder({ ...o, customer: u.id, account: u.email });
+    res.json({ ok: true });
   });
   r.use((_req, res) => res.status(404).json({ error: 'not found' }));
   return r;
@@ -283,8 +308,8 @@ ${check ? `<p><b>${esc(check.text)}</b></p>` : ''}${lastError && check?.ok ? `<p
 <p>${bitPay() ? `ביט פעיל ללקוחות בישראל: <span dir="ltr">${esc(bitPay().phone || bitPay().link)}</span>` : `⚠️ כפתור הביט כבוי. ${config.trendsloop.bit ? 'מה שנשמר הוא לא מספר נייד ישראלי ולא קישור https.' : 'כדי להפעיל אותו, מזינים מספר ביט'} ב<a href="/admin/settings">הגדרות</a>.`}</p>
 ${list.map((o) => `<article><b>${esc(o.no)}</b> · ${sum(o)} · ${esc(new Date(o.paidAt || o.at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }))}<br>${state(o)}
 <ul dir="ltr">${o.lines.map((l) => `<li>${l.q} × ${esc(l.title)}${l.options.length ? ` (${esc(l.options.join(', '))})` : ''}</li>`).join('')}${o.shipping ? `<li>Shipping ${sum(o, o.shipping)}</li>` : ''}</ul>
-<p dir="ltr">${shipText(o.ship).map(esc).join('<br>')}<br>${esc(o.buyer?.email)}${o.account && o.account !== o.buyer?.email ? `<br>Account: ${esc(o.account)}` : ''}</p>
-${['bit', 'claimed'].includes(o.status) ? `<form method="post" action="/admin/trendsloop/${esc(o.id)}/bit"><button name="ok" value="1">הכסף הגיע, לאשר (${sum(o)})</button> <button name="ok" value="0">לבטל את ההזמנה</button></form>` : o.status === 'cancelled' ? '' : `<form method="post" action="/admin/trendsloop/${esc(o.id)}/shipped">${o.shipped ? `<p>מספר מעקב: <span dir="ltr">${esc(o.tracking || 'אין')}</span></p><button>לבטל סימון "נשלח"</button>` : '<label>מספר מעקב (הלקוח יראה אותו בחשבון שלו) <input name="tracking" dir="ltr" maxlength="60"></label> <button>לסמן שנשלח</button>'}</form>`}</article>`).join('') || '<p>עוד אין הזמנות.</p>'}
+<p dir="ltr">${shipText(o.ship).map(esc).join('<br>')}<br>${esc(o.buyer?.email)}${o.account && o.account !== o.buyer?.email ? `<br>Account: ${esc(o.account)}` : ''}${o.account ? '' : '<br>(guest)'}</p>
+${['bit', 'claimed'].includes(o.status) ? `<form method="post" action="/admin/trendsloop/${esc(o.id)}/bit"><button name="ok" value="1">הכסף הגיע, לאשר (${sum(o)})</button> <button name="ok" value="0">לבטל את ההזמנה</button></form>` : o.status === 'cancelled' ? '' : `<form method="post" action="/admin/trendsloop/${esc(o.id)}/shipped">${o.shipped ? `<p>מספר מעקב: <span dir="ltr">${esc(o.tracking || 'אין')}</span></p><button>לבטל סימון "נשלח"</button>` : '<label>מספר מעקב (הלקוח יראה אותו בחשבון או ב״בדיקת הזמנה״) <input name="tracking" dir="ltr" maxlength="60"></label> <button>לסמן שנשלח</button>'}</form>`}</article>`).join('') || '<p>עוד אין הזמנות.</p>'}
 <article><b>לקוחות רשומים: ${countUsers()}</b><p>לקוח ששכח סיסמה כותב לך במייל. ודא שהוא כותב מאותה כתובת שבה נרשם, הקלד אותה כאן, ושלח לו את הסיסמה הזמנית.</p>
 <form method="post" action="/admin/trendsloop/reset"><input name="email" type="email" dir="ltr" required placeholder="email"> <button>ליצור סיסמה זמנית</button></form>${note ? `<p><b dir="auto">${esc(note)}</b></p>` : ''}</article></main></html>`;
 }

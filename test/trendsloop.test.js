@@ -59,7 +59,7 @@ test('Trendsloop photos: copied once, served resized from our server, only liste
     const s = await copyAll({ get });
     assert.equal(calls, names.length - 1);
     assert.deepEqual([s.saved, s.total, s.failed.length], [names.length - 1, names.length, 1]);
-    assert.deepEqual(await (await fetch(`${base}/status`)).json(), { total: names.length, saved: names.length - 1 });
+    assert.deepEqual(await (await fetch(`${base}/status`)).json(), { ready: 1, sizes: names.length * 5, total: names.length, saved: names.length - 1 });
     assert.equal(imageStatus().saved, names.length - 1);
   } finally {
     server.close();
@@ -196,8 +196,26 @@ test('accounts: sign up, sign in, own orders only, sign out, delete', async () =
     assert.deepEqual([mine.orders.length, mine.orders[0].status, mine.orders[0].tracking], [1, 'shipped', 'TRK1']);
     const other = await signup('other@example.com');
     assert.equal((await as(other, '/api/orders')).orders.length, 0);
-    // nobody signed in: no order, no list
-    assert.deepEqual(await post('/api/order', { items: [item] }, { cookie: '' }).then((x) => [x.http, x.error]), [401, 'signin']);
+    // no account: ordering works, and the order can be checked with its number and email only
+    const g = await post('/api/order', { items: [item] }, { cookie: '' });
+    const paid = await post(`/api/order/${g.id}/capture`, {}, { cookie: '' });
+    assert.equal(paid.status, 'paid');
+    const saved = loadOrder(g.id);
+    assert.deepEqual([saved.customer, saved.account], [null, null]);
+    const buyer = saved.buyer.email || 'guest@example.com';
+    saveOrder({ ...saved, buyer: { ...saved.buyer, email: buyer }, shipped: 'x', tracking: 'TRK2' });
+    const look = await post('/api/track', { no: ` ${saved.no.toLowerCase()} `, email: buyer.toUpperCase() }, { cookie: '' });
+    assert.deepEqual([look.status, look.tracking], ['shipped', 'TRK2']);
+    assert.deepEqual(Object.keys(look).filter((k) => k !== 'http').sort(), ['at', 'currency', 'no', 'status', 'total', 'tracking']);
+    for (const b of [{ no: saved.no, email: 'wrong@example.com' }, { no: 'TS-0', email: buyer }, { no: saved.no }, {}]) assert.equal((await post('/api/track', b, { cookie: '' })).http, 404);
+    // it joins an account only through the browser that placed it, and never one that has an owner
+    assert.equal((await post('/api/claim', { id: g.id }, { cookie: '' })).http, 401);
+    assert.equal((await post('/api/claim', { id: o.id }, { cookie: other })).http, 404);
+    assert.equal((await post('/api/claim', { id: g.id }, { cookie: other })).http, 200);
+    assert.equal((await post('/api/claim', { id: g.id }, { cookie: dana })).http, 404);
+    assert.equal((await as(other, '/api/orders')).orders.length, 1);
+    let t; for (let i = 0; i < 16; i++) t = await post('/api/track', { no: 'TS-1', email: 'a@b.co' }, { cookie: '' });
+    assert.equal(t.http, 429);
     assert.equal((await as('', '/api/orders')).error, 'signin');
     assert.equal((await as('ts_session=' + 'a'.repeat(64), '/api/me')).user, null);
     // refused: used email, weak password, bad email, wrong password, another site's page
@@ -289,7 +307,10 @@ test('Bit: waits for the owner, never counts as paid on the buyer\'s word', asyn
     config.trendsloop.bit = '0501234567';
     try {
       assert.equal((await (await fetch(`${base}/api/config`)).json()).bit, true);
-      assert.equal((await post('/api/bit', { items, ship }, { cookie: '' })).error, 'signin');
+      assert.equal((await post('/api/bit', { items, ship }, { cookie: '' })).error, 'email'); // a guest has to leave one
+      const g = await post('/api/bit', { items, ship: { ...ship, email: 'Guest@Example.com' } }, { cookie: '' });
+      assert.deepEqual([g.status, loadOrder(g.id).buyer.email, loadOrder(g.id).customer], ['bit', 'guest@example.com', null]);
+      assert.equal((await fetch(`${base}/api/bit/${g.id}`)).status, 200);
       assert.equal((await post('/api/bit', { items, ship: { ...ship, city: '' } })).error, 'address');
       const o = await post('/api/bit', { items, ship });
       assert.deepEqual([o.status, o.pay.phone, alerts.length], ['bit', '050-1234567', 0]);

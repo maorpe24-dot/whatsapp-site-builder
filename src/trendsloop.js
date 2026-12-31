@@ -43,7 +43,25 @@ async function copyOne(name, get = fetch) {
   return file;
 }
 
-export const imageStatus = () => ({ total: FILES.size, saved: [...FILES.keys()].filter((n) => saved(origFile(n))).length });
+const sizedFile = (name, w) => path.join(dir(), String(w), `${name}.webp`);
+const makeSize = async (name, w, orig) => writeSafe(sizedFile(name, w), await sharp(orig).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer());
+
+let warming = null;
+/** Makes every size of every saved photo ahead of time, so no visitor waits for it. One at a time with a rest: the server has other work. */
+export function warmPhotos({ rest = 60 } = {}) {
+  return warming ||= (async () => {
+    let made = 0;
+    for (const w of [500, 200, 1000, 160, 700]) for (const name of FILES.keys()) {
+      if (!WIDTHS.has(w) || saved(sizedFile(name, w)) || !saved(origFile(name))) continue;
+      await makeSize(name, w, origFile(name)).then(() => { made++; }, (e) => console.error('trendsloop size', name, w, e.message));
+      if (rest) await new Promise((ok) => setTimeout(ok, rest));
+    }
+    if (made) console.log(`trendsloop photos: ${made} sizes ready`);
+    return made;
+  })().finally(() => { warming = null; });
+}
+
+export const imageStatus = () => ({ ready: [...WIDTHS].reduce((n, w) => n + [...FILES.keys()].filter((f) => saved(sizedFile(f, w))).length, 0), sizes: FILES.size * WIDTHS.size, total: FILES.size, saved: [...FILES.keys()].filter((n) => saved(origFile(n))).length });
 
 let running = null;
 /** Copies every missing original, a few at a time. Safe to call again: it only fetches what is missing. */
@@ -91,11 +109,8 @@ export function trendsloopRouter({ get = fetch, call = fetch, notify } = {}) {
     const added = isAddedPhoto(name) && saved(origFile(name));
     if (!(FILES.has(name) || added) || !WIDTHS.has(w)) return res.sendStatus(404);
     try {
-      const out = path.join(dir(), String(w), `${name}.webp`);
-      if (!saved(out)) {
-        const orig = added ? origFile(name) : await copyOne(name, get);
-        await writeSafe(out, await sharp(orig).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer());
-      }
+      const out = sizedFile(name, w);
+      if (!saved(out)) await makeSize(name, w, added ? origFile(name) : await copyOne(name, get));
       res.sendFile(out, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=2592000' } });
     } catch (e) {
       console.error('trendsloop photo', name, e.message);
