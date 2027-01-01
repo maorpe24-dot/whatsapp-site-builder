@@ -459,3 +459,26 @@ test('a product the owner took down leaves the site once, and he can publish it 
   assert.equal(A.liveAdded().length, 2);
   fs.rmSync(f);
 });
+
+test('Melery switches: in the owner page once, held with photos, in their own category after he approves', async () => {
+  const A = await import('../src/trendsloopAdd.js'), { addMelery, MELERY } = await import('../src/trendsloopMelery.js');
+  const { readCatalog } = await import('../src/trendsloop.js'), sharp = (await import('sharp')).default;
+  const jpg = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+  const get = async (u) => { assert.ok(u.startsWith('https://img-va.myshopline.com/')); return new Response(jpg); };
+  assert.equal(await addMelery({ rate: 3.321, get: async () => new Response('', { status: 404 }) }), 0);
+  assert.equal(await addMelery({ rate: 3.321, get }), 14);
+  assert.equal(A.liveAdded().length, 0);
+  assert.equal(new Set(MELERY.map((m) => m.id)).size, 14);
+  for (const x of A.listAdded()) {
+    assert.ok(x.p.i.length && x.p.v.length && x.p.v.every((v) => v[1] >= x.cost.amount * 1.3), x.id);
+    assert.ok(x.p.i.every(A.isAddedPhoto));
+    for (const [n, vs] of x.p.o) { assert.ok(x.he.v[n]); assert.equal(new Set(vs).size, vs.length); for (const v of vs) { assert.ok(x.he.v[v]); assert.ok(!v.includes('/')); } }
+  }
+  A.changeAdded('900000014', { action: 'approve' }, 3.321);
+  A.changeAdded('900000001', { action: 'delete' }, 3.321);
+  assert.equal(await addMelery({ rate: 3.321, get }), 0);
+  assert.equal(A.listAdded().length, 13);
+  const html = A.withAdded(fs.readFileSync(new URL('../assets/trendsloop/index.html', import.meta.url), 'utf8'));
+  assert.equal(readCatalog(html).get('il-900000014').c, 'smart');
+  fs.rmSync(path.join(process.env.DATA_DIR, 'trendsloop-products.json'));
+});

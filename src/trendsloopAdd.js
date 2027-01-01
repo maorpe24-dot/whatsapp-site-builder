@@ -15,8 +15,8 @@ import { callbackUrl, connection, getProduct, hasKeys } from './aliexpress.js';
  * until the owner says he has the approval. Everything is one JSON file in DATA_DIR; photos sit with the other store photos.
  */
 export const MARKUP = 1.3;
-export const CATEGORIES = ['jewelry', 'bags', 'hair', 'beauty', 'cozy', 'more'];
-const CAT_HE = { jewelry: 'תכשיטים', bags: 'תיקים ומשקפיים', hair: 'שיער', beauty: 'יופי', cozy: 'חם ונעים', more: 'לבית ועוד' };
+export const CATEGORIES = ['jewelry', 'bags', 'hair', 'beauty', 'cozy', 'more', 'smart'];
+const CAT_HE = { jewelry: 'תכשיטים', bags: 'תיקים ומשקפיים', hair: 'שיער', beauty: 'יופי', cozy: 'חם ונעים', more: 'לבית ועוד', smart: 'מפסקי WiFi ושקעים' };
 const MAX_HTML = 4e6, MAX_IMG = 15e6;
 
 const file = () => path.join(config.dataDir, 'trendsloop-products.json');
@@ -36,6 +36,7 @@ function save(list) {
   fs.renameSync(tmp, file());
   cache = { at: -1, list: [] };
 }
+export const putAdded = (item) => save([item, ...listAdded().filter((x) => x.id !== item.id)]);
 export const liveAdded = () => listAdded().filter((x) => x.status === 'live');
 export const findAdded = (h) => liveAdded().find((x) => x.p.h === h);
 export const isAddedPhoto = (name) => /^add-\d{6,20}-\d{1,2}\.jpg$/.test(name);
@@ -104,7 +105,7 @@ export function sellPrice({ amount, currency }, rate) {
   return Math.ceil((usd - 99 - 1e-6) / 100) * 100 + 99;
 }
 
-async function keepPhoto(name, buf) {
+export async function keepPhoto(name, buf) {
   if (!buf.length || buf.length > MAX_IMG) throw new Error('photo size');
   const out = await sharp(buf).rotate().resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#fff' }).jpeg({ quality: 88 }).toBuffer();
   fs.mkdirSync(path.dirname(origFile(name)), { recursive: true });
@@ -255,7 +256,7 @@ export function productsPage({ rate, unitPrice, shopUrl, msg = '' }) {
     const all = x.p.v.map((v) => Math.round(v[1] * 100)), cents = Math.max(...all), low = Math.min(...all), il = (c) => (unitPrice(c, { rate }) / 100).toFixed(2), ils = unitPrice(cents, { rate }) / 100, cost = x.cost.currency === 'ILS' ? x.cost.amount : x.cost.amount * rate;
     const btn = (a, t) => `<button name="action" value="${a}">${t}</button>`;
     return `<article id="p${x.id}"><img src="/trendsloop/img/${esc(x.p.i[0])}?width=200" alt=""><div><b>${esc(x.he.t)}</b><br><span dir="ltr">${esc(x.p.t)}</span>
-<p>${x.status === 'live' ? `✅ באתר. <a href="${shopUrl}#p-${x.p.h}" target="_blank" rel="noopener">לראות</a>` : x.status === 'held' ? `⛔ לא עלה לאתר: ${esc(x.why)}` : '🙈 מוסתר'}<br>${CAT_HE[x.p.c]} · עלות ${sign(x.cost.currency)}${x.cost.amount.toFixed(2)} · מחיר ${low < cents ? `₪${il(low)} עד ` : ''}₪${il(cents)} / $${(cents / 100).toFixed(2)} · נשאר בערך ₪${(ils - cost).toFixed(2)} לפני עמלת PayPal</p>${x.p.o.length ? `<details><summary>${x.p.v.length} אפשרויות</summary>${x.p.o.map(([n, vs]) => `<p><b>${esc(x.he.v[n] || n)}:</b> ${vs.map((v) => esc(x.he.v[v] || v)).join(', ')}</p>`).join('')}<ul>${x.p.v.map((v) => `<li>${v[0].map((o) => esc(x.he.v[o] || o)).join(', ')}: ₪${il(Math.round(v[1] * 100))}</li>`).join('')}</ul></details>${x.guessed ? `<p>⚠️ ל-${x.guessed} אפשרויות לא היה מחיר בצילומים. נתתי להן את המחיר הגבוה ביותר.</p>` : ''}` : '<p>בלי אפשרויות בחירה.</p>'}<p><button type="button" ${on ? 'hidden' : ''} data-fill="${esc(x.url)}" data-cost="${sign(x.cost.currency)}${x.cost.amount}">להוסיף צבעים ומידות מצילום מסך</button></p><p><a href="${esc(x.url)}" target="_blank" rel="noopener">המוצר באלי אקספרס</a></p>
+<p>${x.status === 'live' ? `✅ באתר. <a href="${shopUrl}#p-${x.p.h}" target="_blank" rel="noopener">לראות</a>` : x.status === 'held' ? `⛔ לא עלה לאתר: ${esc(x.why)}` : '🙈 מוסתר'}<br>${CAT_HE[x.p.c]} · עלות ${sign(x.cost.currency)}${x.cost.amount.toFixed(2)} · מחיר ${low < cents ? `₪${il(low)} עד ` : ''}₪${il(cents)} / $${(cents / 100).toFixed(2)} · נשאר בערך ₪${(ils - cost).toFixed(2)} לפני עמלת PayPal</p>${x.p.o.length ? `<details><summary>${x.p.v.length} אפשרויות</summary>${x.p.o.map(([n, vs]) => `<p><b>${esc(x.he.v[n] || n)}:</b> ${vs.map((v) => esc(x.he.v[v] || v)).join(', ')}</p>`).join('')}<ul>${x.p.v.map((v) => `<li>${v[0].map((o) => esc(x.he.v[o] || o)).join(', ')}: ₪${il(Math.round(v[1] * 100))}</li>`).join('')}</ul></details>${x.guessed ? `<p>⚠️ ל-${x.guessed} אפשרויות לא היה מחיר בצילומים. נתתי להן את המחיר הגבוה ביותר.</p>` : ''}` : '<p>בלי אפשרויות בחירה.</p>'}<p><button type="button" ${on || x.supplier ? 'hidden' : ''} data-fill="${esc(x.url)}" data-cost="${sign(x.cost.currency)}${x.cost.amount}">להוסיף צבעים ומידות מצילום מסך</button></p><p><a href="${esc(x.url)}" target="_blank" rel="noopener">המוצר אצל ${x.supplier ? esc(x.supplier) : 'אלי אקספרס'}</a></p>
 <form method="post" action="/admin/trendsloop/products/${x.id}">${x.status === 'live' ? btn('hide', 'להסתיר') : x.status === 'hidden' ? btn('show', 'להחזיר לאתר') : btn('approve', x.kind === 'options' ? 'אין בו מה לבחור, לפרסם' : x.kind === 'shipping' ? 'בדקתי את המשלוח, לפרסם' : 'יש לי אישור מתאים, לפרסם')} ${btn('delete', 'למחוק')}</form>
 <form method="post" action="/admin/trendsloop/products/${x.id}"><label>עלות חדשה כולל משלוח <input name="price" size="8" dir="ltr" placeholder="₪55"></label> ${btn('price', 'לעדכן מחיר')}</form></div></article>`;
   };
